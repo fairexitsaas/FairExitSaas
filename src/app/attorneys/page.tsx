@@ -5,6 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import FloatingActions from "@/components/landing/FloatingActions";
 import { CountryContext, CountryCode } from "@/context/CountryContext";
+import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
+import { getSiteVideoPath } from "@/lib/site-videos";
 
 interface FaqItem {
   q: string;
@@ -236,20 +238,19 @@ export default function AttorneysPage() {
             How the partnership works.
           </h2>
 
-          <div className="relative max-w-[760px] mx-auto h-[220px] sm:h-[427px] rounded-[18px] bg-gradient-to-br from-[#0e3560] to-[#06264a] shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)] flex items-center justify-center overflow-hidden">
-            <span className="absolute top-4 right-4 bg-white/15 text-[#cfe0f0] text-[11px] font-extrabold tracking-[0.5px] uppercase px-3 py-1 rounded-full">
-              COMING SOON
-            </span>
-
-            <div className="w-[76px] h-[76px] rounded-full bg-white/15 border-2 border-white/55 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform">
-              <span className="text-white text-[26px] ml-1">▶</span>
-            </div>
+          <div className="max-w-[760px] mx-auto">
+            <SiteVideoPlayer
+              src={getSiteVideoPath("lawyerPartnership", "US")}
+              title="How the partnership works"
+              roundedClassName="rounded-[18px]"
+              className="shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)]"
+            />
           </div>
 
           <p className="mt-5 text-[14px] text-[#5a6b78] dark:text-[#9ab1c6] max-w-[620px] mx-auto leading-relaxed">
-            <strong className="font-bold text-[#062c55] dark:text-white mr-1">
+            {/* <strong className="font-bold text-[#062c55] dark:text-white mr-1">
               Explainer video coming soon.
-            </strong>
+            </strong> */}
             How the intake is organized, what a clean summary looks like, and how the flat advertising fee works.
           </p>
         </section>

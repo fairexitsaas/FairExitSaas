@@ -6,6 +6,8 @@ import Image from "next/image";
 import Footer from "@/components/layout/Footer";
 import FloatingActions from "@/components/landing/FloatingActions";
 import { CountryContext, CountryCode } from "@/context/CountryContext";
+import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
+import { getSiteVideoPath } from "@/lib/site-videos";
 
 interface FaqItem {
   q: string;
@@ -244,19 +246,19 @@ export default function LawyersPage() {
             How the partnership works.
           </h2>
 
-          <div className="relative max-w-[760px] mx-auto h-[220px] sm:h-[427px] rounded-[18px] bg-gradient-to-br from-[#0e3560] to-[#06264a] shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)] flex items-center justify-center overflow-hidden">
-            <span className="absolute top-4 right-4 bg-white/15 text-[#cfe0f0] text-[11px] font-extrabold tracking-[0.5px] uppercase px-3 py-1 rounded-full">
-              COMING SOON
-            </span>
-            <div className="w-16 h-16 sm:w-[76px] sm:h-[76px] rounded-full bg-white/15 border-2 border-white/55 flex items-center justify-center text-white text-2xl sm:text-[26px] pl-1 cursor-default select-none shadow-lg">
-              ▶
-            </div>
+          <div className="max-w-[760px] mx-auto">
+            <SiteVideoPlayer
+              src={getSiteVideoPath("lawyerPartnership", "CA")}
+              title="How the partnership works"
+              roundedClassName="rounded-[18px]"
+              className="shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)]"
+            />
           </div>
 
           <p className="text-xs sm:text-sm text-[#5a6b78] dark:text-[#9ab1c6] text-center mt-4 max-w-[620px] mx-auto leading-relaxed">
-            <strong className="font-bold text-[#062c55] dark:text-white">
+            {/* <strong className="font-bold text-[#062c55] dark:text-white">
               Explainer video coming soon.
-            </strong>{" "}
+            </strong>{" "} */}
             How the intake is organized, what a clean summary looks like, and how the flat advertising fee works.
           </p>
         </section>

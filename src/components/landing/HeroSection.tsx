@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Image from "next/image";
 import { CountryCode } from "@/context/CountryContext";
 import { triggerGetApp } from "@/context/GetAppContext";
+import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
+import { getSiteVideoPath } from "@/lib/site-videos";
 import QuickCheckForm from "./QuickCheckForm";
 
 interface HeroSectionProps {
@@ -16,7 +18,7 @@ export default function HeroSection({
   onOpenAppModal,
 }: HeroSectionProps) {
   const isCanada = country === "CA";
-  const [videoPlaying, setVideoPlaying] = useState(false);
+  const homepageVideoSrc = getSiteVideoPath("homepage", country);
 
   const handleOpenApp = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -142,28 +144,13 @@ export default function HeroSection({
             </h2>
           </div>
           <div className="max-w-[760px] mx-auto mt-[26px] text-center">
-            <div
-              className="relative w-full aspect-video bg-[#062c55] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_16px_40px_rgba(6,44,85,0.18)] group"
-              role="button"
-              tabIndex={0}
-              onClick={() => setVideoPlaying(!videoPlaying)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setVideoPlaying(!videoPlaying);
-                }
-              }}
-              aria-label="Explainer video coming soon"
-            >
-              {/* Coming soon pill in top right */}
-              <span className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[10.5px] font-bold tracking-[1px] uppercase bg-white/15 text-white border border-white/20 backdrop-blur-sm pointer-events-none select-none">
-                COMING SOON
-              </span>
-
-              <div className="w-[68px] h-[68px] rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white text-[26px] border-[1.5px] border-white/40 group-hover:scale-110 group-hover:bg-white/30 transition-all duration-200">
-                ▶
-              </div>
-            </div>
+            <SiteVideoPlayer
+              key={homepageVideoSrc}
+              src={homepageVideoSrc}
+              title={isCanada ? "See how FairExit works" : "See how it works"}
+              roundedClassName="rounded-[20px]"
+              className="shadow-[0_16px_40px_rgba(6,44,85,0.18)]"
+            />
             <div className="mt-3.5 text-[13.5px] text-[#5a6b78] leading-[1.5]">
               <b className="font-bold text-[#062c55]">
                 Our explainer video is on the way.

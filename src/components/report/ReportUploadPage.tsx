@@ -9,6 +9,8 @@ import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifySuccess } from "@/lib/notifications";
 import NoContractModal from "@/components/dialogs/NoContractModal";
+import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
+import { getSiteVideoPath } from "@/lib/site-videos";
 
 export interface UploadedFileItem {
   id: string;
@@ -790,6 +792,16 @@ export default function ReportUploadPage({
             <div className="w-[161.5px] h-[30.5px] rounded-[6px] border border-[#E7E4DD] bg-white flex items-center justify-center font-sans font-[700] text-[12px] leading-[18px] text-[#062C55] mb-[13.5px]">
               Your Severance Report
             </div>
+
+            {/* Regional "What's in your report" Video Block */}
+            <SiteVideoPlayer
+              key={getSiteVideoPath("reportPage", country)}
+              src={getSiteVideoPath("reportPage", country)}
+              title="What's in your report"
+              label="What's in your report"
+              roundedClassName="rounded-[14px]"
+              className="mb-6 shadow-md"
+            />
 
             {/* Headline */}
             <h1 className="font-serif font-[500] text-[22px] sm:text-[24px] leading-[27px] tracking-[-0.5px] text-[#062C55] mb-[8.5px]">

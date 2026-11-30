@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { CountryCode } from "@/context/CountryContext";
+import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
+import { getSiteVideoPath } from "@/lib/site-videos";
 
 interface FirstGetFreeCheckProps {
   country: CountryCode;
@@ -10,6 +12,7 @@ interface FirstGetFreeCheckProps {
 export default function FirstGetFreeCheck({ country }: FirstGetFreeCheckProps) {
   const isCanada = country === "CA";
   const [activePath, setActivePath] = useState<"report" | "lawyer" | null>(null);
+  const seeWhatsInsideVideoSrc = getSiteVideoPath("seeWhatsInside", country);
 
   const handleStartRead = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -219,7 +222,9 @@ export default function FirstGetFreeCheck({ country }: FirstGetFreeCheckProps) {
           onClick={() => setActivePath(null)}
         >
           <div
-            className="relative bg-white dark:bg-[#071829] rounded-[20px] p-6 sm:p-7 max-w-[500px] w-full z-[71] shadow-[0_40px_80px_-30px_rgba(6,44,85,0.55)] border-0 dark:border dark:border-[#1e3b5c] box-border animate-dlgup max-h-[92vh] overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className={`relative bg-white dark:bg-[#071829] rounded-[20px] p-6 sm:p-7 ${
+              activePath === "report" ? "max-w-[580px]" : "max-w-[500px]"
+            } w-full z-[71] shadow-[0_40px_80px_-30px_rgba(6,44,85,0.55)] border-0 dark:border dark:border-[#1e3b5c] box-border animate-dlgup max-h-[92vh] overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
             id="pmodal"
             role="dialog"
             aria-modal="true"
@@ -235,14 +240,26 @@ export default function FirstGetFreeCheck({ country }: FirstGetFreeCheckProps) {
                   {modalContent.h}
                 </h3>
 
-                <div className="bg-[#0e3560] rounded-[14px] h-[150px] flex flex-col items-center justify-center text-white gap-2 mb-4">
-                  <div className="w-12 h-12 rounded-full bg-white/[0.18] flex items-center justify-center text-lg text-white pl-0.5">
-                    ▶
+                {activePath === "report" ? (
+                  <SiteVideoPlayer
+                    key={seeWhatsInsideVideoSrc}
+                    src={seeWhatsInsideVideoSrc}
+                    title={modalContent.vid}
+                    label={modalContent.vid}
+                    playButtonSize="sm"
+                    roundedClassName="rounded-[14px]"
+                    className="mb-4 shadow-sm"
+                  />
+                ) : (
+                  <div className="bg-[#0e3560] rounded-[14px] h-[150px] flex flex-col items-center justify-center text-white gap-2 mb-4">
+                    <div className="w-12 h-12 rounded-full bg-white/[0.18] flex items-center justify-center text-lg text-white pl-0.5">
+                      ▶
+                    </div>
+                    <small className="text-xs text-[#9fc0da] font-medium">
+                      {modalContent.vid} — video coming soon
+                    </small>
                   </div>
-                  <small className="text-xs text-[#9fc0da] font-medium">
-                    {modalContent.vid} — video coming soon
-                  </small>
-                </div>
+                )}
 
                 <ul className="list-none m-0 mb-4 p-0 space-y-1.5 text-left">
                   {modalContent.items.map((item, idx) => (
