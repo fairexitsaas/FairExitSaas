@@ -673,7 +673,9 @@ export default function ReportUploadPage({
           {/* Mobile Menu Hamburger */}
           <button
             type="button"
-            aria-label="Open menu"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="report-upload-mobile-menu"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden w-[36px] h-[36px] flex items-center justify-center rounded-[10px] border border-[#E7E4DD] bg-white text-[#062C55]"
           >
@@ -697,6 +699,52 @@ export default function ReportUploadPage({
           </button>
         </div>
       </header>
+
+      {/* Mobile dropdown */}
+      {mobileMenuOpen && (
+        <div
+          id="report-upload-mobile-menu"
+          className="md:hidden bg-[#f6f4ef] border-b border-[#e7e4dd] px-5 py-2 text-sm font-bold text-[#062c55] animate-fade"
+        >
+          <Link
+            href="/#how"
+            className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            How it works
+          </Link>
+          <Link
+            href="/#paths"
+            className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            Pricing
+          </Link>
+          <Link
+            href="/faq"
+            className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            FAQ
+          </Link>
+          <Link
+            href="/about"
+            className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            About
+          </Link>
+          <div className="pt-3 pb-2 flex justify-end text-xs text-[#5a6b78]">
+            <Link
+              href="/"
+              className="font-bold text-[#5a6b78] hover:text-[#062c55] transition-colors"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Exit ✕
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* ── Stepper Header ── */}
       <section className="w-full max-w-[1200px] mx-auto px-4 lg:px-[80px] pt-[26px]">

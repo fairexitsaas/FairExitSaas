@@ -1354,6 +1354,7 @@ export default function USFlow() {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="lg:hidden w-9 h-9 rounded-[10px] border border-[#d5dde4] bg-white text-[#062c55] flex items-center justify-center shadow-xs focus:outline-none cursor-pointer"
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1362,7 +1363,15 @@ export default function USFlow() {
                 strokeWidth="2.2"
                 className="w-5 h-5"
               >
-                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d={
+                    mobileMenuOpen
+                      ? "M6 18L18 6M6 6l12 12"
+                      : "M4 7h16M4 12h16M4 17h16"
+                  }
+                />
               </svg>
             </button>
           </div>
