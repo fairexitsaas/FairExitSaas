@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { CountryCode } from "@/context/CountryContext";
 import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
-import { getSiteVideoPath } from "@/lib/site-videos";
+import { getSiteVideoPath, getSiteVideoPosterPath } from "@/lib/site-videos";
 
 interface FirstGetFreeCheckProps {
   country: CountryCode;
@@ -244,6 +244,7 @@ export default function FirstGetFreeCheck({ country }: FirstGetFreeCheckProps) {
                   <SiteVideoPlayer
                     key={seeWhatsInsideVideoSrc}
                     src={seeWhatsInsideVideoSrc}
+                    poster={getSiteVideoPosterPath("seeWhatsInside", country)}
                     title={modalContent.vid}
                     label={modalContent.vid}
                     playButtonSize="sm"

@@ -6,7 +6,7 @@ import Image from "next/image";
 import FloatingActions from "@/components/landing/FloatingActions";
 import { CountryContext, CountryCode } from "@/context/CountryContext";
 import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
-import { getSiteVideoPath } from "@/lib/site-videos";
+import { getSiteVideoPath, getSiteVideoPosterPath } from "@/lib/site-videos";
 
 interface FaqItem {
   q: string;
@@ -241,6 +241,7 @@ export default function AttorneysPage() {
           <div className="max-w-[760px] mx-auto">
             <SiteVideoPlayer
               src={getSiteVideoPath("lawyerPartnership", "US")}
+              poster={getSiteVideoPosterPath("lawyerPartnership", "US")}
               title="How the partnership works"
               roundedClassName="rounded-[18px]"
               className="shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)]"

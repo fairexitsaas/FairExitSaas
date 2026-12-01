@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 
 export interface SiteVideoPlayerProps {
   src: string;
+  poster?: string;
   title: string;
   label?: string;
   playButtonSize?: "sm" | "md";
@@ -17,6 +18,7 @@ export interface SiteVideoPlayerProps {
  */
 export default function SiteVideoPlayer({
   src,
+  poster,
   title,
   label,
   playButtonSize = "md",
@@ -56,6 +58,7 @@ export default function SiteVideoPlayer({
       <video
         ref={videoRef}
         src={src}
+        poster={poster}
         controls
         preload="none"
         playsInline
@@ -73,7 +76,11 @@ export default function SiteVideoPlayer({
           type="button"
           onClick={handleStartPlay}
           aria-label={`Play ${title}`}
-          className="absolute inset-0 z-10 w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#0e3560] to-[#06264a] cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0eb28d] focus-visible:ring-inset"
+          className={`absolute inset-0 z-10 w-full h-full flex flex-col items-center justify-center gap-3 ${
+            poster
+              ? "bg-black/15"
+              : "bg-gradient-to-br from-[#0e3560] to-[#06264a]"
+          } cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0eb28d] focus-visible:ring-inset`}
         >
           <span
             className={`${circleSizeClasses} rounded-full bg-white/20 border-2 border-white/45 flex items-center justify-center text-white shadow-[0_10px_30px_rgba(0,0,0,0.35)] transition-all duration-200 group-hover:scale-105 group-hover:bg-white/30 group-hover:border-white`}

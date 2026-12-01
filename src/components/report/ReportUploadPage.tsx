@@ -10,7 +10,7 @@ import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifySuccess } from "@/lib/notifications";
 import NoContractModal from "@/components/dialogs/NoContractModal";
 import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
-import { getSiteVideoPath } from "@/lib/site-videos";
+import { getSiteVideoPath, getSiteVideoPosterPath } from "@/lib/site-videos";
 
 export interface UploadedFileItem {
   id: string;
@@ -845,6 +845,7 @@ export default function ReportUploadPage({
             <SiteVideoPlayer
               key={getSiteVideoPath("reportPage", country)}
               src={getSiteVideoPath("reportPage", country)}
+              poster={getSiteVideoPosterPath("reportPage", country)}
               title="What's in your report"
               label="What's in your report"
               roundedClassName="rounded-[14px]"

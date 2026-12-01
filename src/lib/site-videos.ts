@@ -29,3 +29,12 @@ export function getSiteVideoPath(
   const filename = SITE_VIDEO_FILES[placement][country];
   return `/videos/${encodeURIComponent(filename)}`;
 }
+
+/** Return the encoded `/videos/Thumbnails/...` public URL for a placement and country. */
+export function getSiteVideoPosterPath(
+  placement: SiteVideoPlacement,
+  country: CountryCode,
+): string {
+  const filename = SITE_VIDEO_FILES[placement][country].replace(/\.mp4$/i, ".jpg");
+  return `/videos/Thumbnails/${encodeURIComponent(filename)}`;
+}

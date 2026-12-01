@@ -5,7 +5,7 @@ import Image from "next/image";
 import { CountryCode } from "@/context/CountryContext";
 import { triggerGetApp } from "@/context/GetAppContext";
 import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
-import { getSiteVideoPath } from "@/lib/site-videos";
+import { getSiteVideoPath, getSiteVideoPosterPath } from "@/lib/site-videos";
 import QuickCheckForm from "./QuickCheckForm";
 
 interface HeroSectionProps {
@@ -147,6 +147,7 @@ export default function HeroSection({
             <SiteVideoPlayer
               key={homepageVideoSrc}
               src={homepageVideoSrc}
+              poster={getSiteVideoPosterPath("homepage", country)}
               title={isCanada ? "See how FairExit works" : "See how it works"}
               roundedClassName="rounded-[20px]"
               className="shadow-[0_16px_40px_rgba(6,44,85,0.18)]"
