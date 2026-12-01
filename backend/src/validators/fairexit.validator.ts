@@ -75,7 +75,7 @@ export const patchAnswersSchema = z.object({
 
 export const caseParams = z.object({ caseId: uuid })
 export const docParams = z.object({ caseId: uuid, docId: uuid })
-export const rowParams = z.object({ caseId: uuid, key: z.string().regex(/^[a-z_]{2,40}$/) })
+export const rowParams = z.object({ caseId: uuid, key: z.string().regex(/^[a-z0-9_]{2,40}$/) })
 
 export const checkoutPrepareSchema = z.object({
   email: z.string().email().optional(),
