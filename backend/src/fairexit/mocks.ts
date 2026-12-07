@@ -5,6 +5,7 @@
  */
 import type { CallAOutput, CallA2Output } from './types'
 import type { Jurisdiction } from './jurisdictions'
+import { fmtLongDate, resolveCustomerTimeZone } from './values'
 
 export function mockCallA(j: Jurisdiction, hasContract: boolean): CallAOutput {
   if (j.country === 'US') {
@@ -73,8 +74,14 @@ export function mockCallB(input: Record<string, any>) {
   const rows = input.confirmed_facts?.rows || {}
   const ids: string[] = (input.sources || []).map((s: any) => s.id)
   const first = ids[0] || null
-  const date = String(input.confirmed_facts?.attested_at || new Date().toISOString()).slice(0, 10)
-  const longDate = new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  const tz = resolveCustomerTimeZone(
+    input.timezone,
+    input.confirmed_facts?.timezone,
+    input.answers?.timezone,
+    input.answers?.raw?.timezone,
+  )
+  const rawDate = input.confirmed_facts?.attested_at || new Date().toISOString()
+  const longDate = fmtLongDate(rawDate, tz)
   const role = rows.role?.value || rows.job_title_contract?.value || 'Your role'
   const years = rows.years?.value
   const empName = rows.employee_name?.value ? String(rows.employee_name.value) : (input.confirmed_facts?.employee_name ? String(input.confirmed_facts.employee_name) : null)

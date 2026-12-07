@@ -29,6 +29,16 @@ export interface FairExitClientOptions {
   getAccessToken?: () => string | null | undefined // Supabase session, optional
 }
 
+export function getBrowserTimeZone(): string | null {
+  if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') return null
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return typeof tz === 'string' && tz.trim() ? tz.trim() : null
+  } catch {
+    return null
+  }
+}
+
 export function createFairExitClient(opts: FairExitClientOptions) {
   const base = opts.baseUrl.replace(/\/$/, '')
 
@@ -41,6 +51,8 @@ export function createFairExitClient(opts: FairExitClientOptions) {
     stage?: string,
   ): Promise<T> {
     const headers: Record<string, string> = { 'X-Platform': opts.platform || 'web' }
+    const tz = typeof window !== 'undefined' ? getBrowserTimeZone() : null
+    if (tz) headers['X-Timezone'] = tz
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const ct = caseId && opts.getCaseToken?.(caseId)
     if (ct) headers['X-Case-Token'] = ct
@@ -332,7 +344,8 @@ export const fairexit = createFairExitClient({
 export function answersFromFlowState(state: Record<string, unknown>): Record<string, unknown> {
   const { agreed, ...rest } = state
   void agreed
-  return rest
+  const tz = typeof rest.timezone === 'string' && rest.timezone.trim() ? rest.timezone.trim() : getBrowserTimeZone()
+  return tz ? { ...rest, timezone: tz } : rest
 }
 
 /** Called from the free check results: saves the case and remembers its token. */

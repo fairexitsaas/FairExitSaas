@@ -1362,6 +1362,12 @@ export default function ReportUploadPage({
                 )}
               </button>
 
+              {!isPaidCase && (
+                <p className="mt-[10px] text-center font-sans font-normal text-[12.5px] leading-[18px] text-[#5A6B78]">
+                  Your report can take 5–8 minutes to build. Keep this page open; we&apos;ll also email it to you.
+                </p>
+              )}
+
               {/* Centered Footnote Matching Photo 10 */}
               <div className="mt-[12px] text-center">
                 <p className="font-sans font-normal text-[13px] leading-[20px] text-[#5A6B78]">

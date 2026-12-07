@@ -106,6 +106,7 @@ export function createCorsOptions(allowedOrigins: string[], nodeEnv: string): Co
       'X-Request-Id',
       'X-Case-Token',
       'X-Platform',
+      'X-Timezone',
       'Cache-Control',
       'Pragma',
     ],

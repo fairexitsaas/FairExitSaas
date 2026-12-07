@@ -26,7 +26,6 @@ import {
   InteracBadge,
 } from "./PaymentBadges";
 import ReportVideoModal from "./ReportVideoModal";
-import ReportVideoPlayer from "./ReportVideoPlayer";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import TermsConditionsModal from "@/components/dialogs/TermsConditionsModal";
 import CheckoutDialog from "@/components/dialogs/CheckoutDialog";
@@ -823,9 +822,6 @@ export default function ReportSalesPage({
               </div>
             </div>
 
-            {/* ── VIDEO / 45 SEC REPORT PREVIEW TEASER CARD ── */}
-            <ReportVideoPlayer />
-
             {/* ── SECTION: YOUR OFFER, AT A GLANCE [FREE] ── */}
             <div className="border border-[#E7E4DD] rounded-[14px] p-4 sm:p-5 mb-6 bg-white">
               <div className="flex items-center gap-2 mb-3">
@@ -1088,7 +1084,7 @@ export default function ReportSalesPage({
                   <div className="px-4 pb-3 pt-1 text-[13px] text-[#5A6B78] leading-relaxed border-t border-[#E7E4DD]/60">
                     {isUS
                       ? "You receive an immediate, downloadable PDF severance report on screen and sent to your email. It includes federal and state rule checks, clause-by-clause interpretations, tailored negotiation questions, and tactical next steps to keep or share with counsel."
-                      : "You receive an immediate, downloadable 13+ page PDF severance report on screen and sent to your email. It includes full common law calculations, clause interpretations, tailored negotiation questions, and tactical next steps to keep or share with counsel."}
+                      : "You receive an immediate, downloadable about 25-page report (PDF) on screen and sent to your email. It includes full common law calculations, clause interpretations, tailored negotiation questions, and tactical next steps to keep or share with counsel."}
                   </div>
                 )}
               </div>

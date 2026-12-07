@@ -23,6 +23,7 @@ import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
 import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
+import { formatThingsToCheckLabel, resolveLowVerdictCopy } from "@/lib/free-check-verdict";
 
 const US_STATES = [
   "Alabama",
@@ -1404,7 +1405,7 @@ export default function USFlow() {
                   LIVE READ · NOT AN ASSESSMENT
                 </span>
                 <h4 className="font-serif font-[600] text-[18px] leading-[22px] text-[#0c8f72] mt-0.5 mb-2.5">
-                  {thingsToCheck.length} things to check
+                  {formatThingsToCheckLabel(thingsToCheck.length)}
                 </h4>
                 <ul className="space-y-2 font-sans font-normal text-[13px] leading-[19px] text-[#5a6b78] mb-3.5">
                   {thingsToCheck.map((item, idx) => (
@@ -3176,11 +3177,11 @@ export default function USFlow() {
                   h: "A few things are worth understanding before you sign.",
                   p: "Most of what you told us looks routine, but a couple of items are worth understanding. A quick, free attorney call can help.",
                 },
-                low: {
-                  tag: "Nothing flagged here",
-                  h: "We didn't spot the things we check for.",
-                  p: "Based on what you told us, we didn't flag the federal items we look at — but that isn't the same as saying it was handled correctly or that you have no claim. If anything felt unfair or you're unsure, an attorney can tell you.",
-                },
+                low: resolveLowVerdictCopy({
+                  country: "US",
+                  reasons: verdict.reasons,
+                  warn: verdict.warn,
+                }),
               }[verdict.level];
 
               const src = verdict.warn
@@ -3492,7 +3493,7 @@ export default function USFlow() {
                     LIVE READ · NOT AN ASSESSMENT
                   </span>
                   <h4 className="font-serif font-[600] text-[18px] leading-[22px] text-[#0c8f72] mt-0.5 mb-2.5">
-                    {thingsToCheck.length} things to check
+                    {formatThingsToCheckLabel(thingsToCheck.length)}
                   </h4>
                   <ul className="space-y-2 font-sans font-normal text-[13px] leading-[19px] text-[#5a6b78] mb-3.5">
                     {thingsToCheck.map((item, idx) => (

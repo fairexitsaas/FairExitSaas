@@ -245,7 +245,7 @@ export default function FaqSection({ country }: FaqSectionProps) {
               style={questionTypographyStyle}
               className="text-[#062c55] dark:text-white list-none flex items-center justify-between gap-4 [&::-webkit-details-marker]:hidden select-none hover:text-[#0c8f72] transition-colors"
             >
-              <span style={questionTypographyStyle}>Do I need a lawyer?</span>
+              <span style={questionTypographyStyle}>Do I need an attorney?</span>
               <span className="text-xl sm:text-2xl text-greend font-light leading-none group-open:hidden shrink-0 select-none" aria-hidden="true">+</span>
               <span className="text-xl sm:text-2xl text-greend font-light leading-none hidden group-open:inline shrink-0 select-none" aria-hidden="true">−</span>
             </summary>

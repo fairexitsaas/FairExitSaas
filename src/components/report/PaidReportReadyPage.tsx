@@ -3,10 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS } from "@/lib/report-storage";
-import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { saveReportInputs, detectIsUS } from "@/lib/report-storage";
 import { formatDurationForMeta } from "@/lib/duration";
-import { formatCourtDollarRangeK, normalizeDuplicateRangeText } from "@/lib/court-range";
+import { buildReportReadySidebarModel } from "@/lib/report-ready-sidebar";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { fairexit, caseStore, FairExitApiError, FAIREXIT_API_URL } from "@/lib/api/fairexit";
 import { toPlainReportErrorMessage } from "@/lib/confirmation-mismatch";
@@ -41,7 +40,6 @@ export default function PaidReportReadyPage({
   onDone,
 }: PaidReportReadyPageProps) {
   const { showErrorModal } = useErrorModal();
-  const [data] = useState<ReportInputs>(() => getReportInputs());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lawyerModalOpen, setLawyerModalOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -94,14 +92,42 @@ export default function PaidReportReadyPage({
   const [emailError, setEmailError] = useState(initialDelivery?.error || "");
   const [isRetryingEmail, setIsRetryingEmail] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [postPayName, setPostPayName] = useState(() => (cs?.customerName || (cs?.answers as any)?.customer_name || data.employee_name || ""));
-  const [postPayEmail, setPostPayEmail] = useState(() => (cs?.email || data.email || ""));
+  const [postPayName, setPostPayName] = useState(() => (cs?.customerName || (cs?.answers as any)?.customer_name || (cs?.answers as any)?.name || ""));
+  const [postPayEmail, setPostPayEmail] = useState(() => (cs?.email || (cs?.consent as any)?.email || ""));
   const [isSubmittingCustomer, setIsSubmittingCustomer] = useState(false);
   const [postPayError, setPostPayError] = useState("");
+  const [reportData, setReportData] = useState<any>(null);
 
   const activeId = caseId || cs?.id;
-  const userEmail = postPayEmail || cs?.email || data.email || "";
+  const userEmail = postPayEmail || cs?.email || (cs?.consent as any)?.email || "";
   const [deliveryPollVersion, setDeliveryPollVersion] = useState(0);
+
+  // Sync customer name/email and clear stale report payload when switching cases
+  useEffect(() => {
+    setReportData(null);
+    setPostPayName(cs?.customerName || (cs?.answers as any)?.customer_name || (cs?.answers as any)?.name || "");
+    setPostPayEmail(cs?.email || (cs?.consent as any)?.email || "");
+  }, [activeId, cs?.customerName, cs?.email]);
+
+  // Fetch authoritative report payload (numbers, confirmedFacts, answers) tied to activeId
+  useEffect(() => {
+    if (!activeId || buildStatus !== "ready") return;
+    let cancelled = false;
+    fairexit
+      .report(activeId)
+      .then((res) => {
+        if (cancelled || !res) return;
+        if (res.caseId && res.caseId !== activeId) return;
+        if (cs?.report?.reportId && res.reportId && res.reportId !== cs.report.reportId) return;
+        setReportData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setReportData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, buildStatus, cs?.report?.reportId]);
 
   // Sync actual email delivery status from backend in live mode when report is ready
   useEffect(() => {
@@ -296,7 +322,6 @@ export default function PaidReportReadyPage({
   const isUS = detectIsUS({
     country: cs?.country,
     cs,
-    data,
   });
   const isCanada = !isUS;
   const answers = (cs?.answers as Record<string, unknown>) || {};
@@ -471,73 +496,13 @@ export default function PaidReportReadyPage({
     }
   };
 
-  // Sidebar detail values (dynamically resolved from answers, props, then storage)
-  const provinceOrState =
-    answers.provinceName ||
-    answers.province ||
-    answers.state ||
-    answers.stateName ||
-    cs?.jurisdiction?.name ||
-    (isCanada ? data.provinceName || "Ontario" : data.state || "California");
-
-  const ageVal = String(answers.age !== undefined && answers.age !== null ? answers.age : (data.age || 52));
-  const hasAnswersYears = answers.years !== undefined && answers.years !== null;
-  const yearsRaw = hasAnswersYears ? answers.years : (data.years ?? 14);
-  const yearsVal =
-    formatDurationForMeta(yearsRaw, hasAnswersYears ? answers : data, "short") ||
-    `${yearsRaw} yrs`;
-
-  const rawSalary = Number(answers.salary ?? answers.pay ?? data.salary ?? 110000);
-  const salaryVal = `$${rawSalary >= 1000 ? `${Math.round(rawSalary / 1000)}k` : rawSalary}/yr`;
-
-  const roleVal = answers.role || data.role || "Middle management / Senior / Director";
-
-  const docOfferFromCs = resolveDocumentOfferFromFacts(
-    Array.isArray(cs?.extractedFacts)
-      ? (cs.extractedFacts as Parameters<typeof resolveDocumentOfferFromFacts>[0])
-      : undefined,
-  );
-  const hasOffer =
-    answers.offer !== undefined &&
-    answers.offer !== null &&
-    answers.offer !== "" &&
-    answers.offer !== "—"
-      ? Number(answers.offer) > 0
-      : (docOfferFromCs.amount !== null && docOfferFromCs.amount > 0) ||
-        (typeof data.offer === "number"
-          ? data.offer > 0
-          : Boolean(data.offer && data.offer !== "—"));
-
-  const rawOffer = hasOffer
-    ? Number(answers.offer ?? (docOfferFromCs.amount && docOfferFromCs.amount > 0 ? docOfferFromCs.amount : null) ?? data.offer)
-    : null;
-  const hasConditionalSplit = Boolean(
-    docOfferFromCs.hasConditionalSplit &&
-      docOfferFromCs.paidEitherWay !== null &&
-      docOfferFromCs.ifSigned !== null &&
-      (answers.offer == null ||
-        Math.abs(Number(answers.offer) - docOfferFromCs.ifSigned) < 1 ||
-        (docOfferFromCs.paidEitherWay > 0 && Math.abs(Number(answers.offer) - docOfferFromCs.paidEitherWay) < 1))
-  );
-  const fmtOfferK = (n: number) => `$${n >= 1000 ? `${Math.round(n / 1000)}k` : n}`;
-  const guaranteedOfferVal = hasConditionalSplit && docOfferFromCs.paidEitherWay !== null
-    ? fmtOfferK(docOfferFromCs.paidEitherWay)
-    : rawOffer !== null && Number.isFinite(rawOffer)
-      ? fmtOfferK(rawOffer)
-      : data.documentsExtracted
-        ? "Not in documents"
-        : "From your documents";
-  const ifSignedOfferVal = hasConditionalSplit && docOfferFromCs.ifSigned !== null
-    ? fmtOfferK(docOfferFromCs.ifSigned)
-    : guaranteedOfferVal;
-  const offerVal = hasConditionalSplit
-    ? `${guaranteedOfferVal} either way · ${ifSignedOfferVal} if signed`
-    : guaranteedOfferVal;
-  const readyRangeFormatted = formatCourtDollarRangeK(
-    data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000,
-    data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000,
-  );
-  const readyCourtMonths = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
+  // Build sidebar strictly from the current case/report's confirmed answers (null hides sidebar)
+  const sidebarModel = buildReportReadySidebarModel({
+    activeCaseId: activeId,
+    formatDuration: formatDurationForMeta,
+    cs: cs as any,
+    reportData,
+  });
 
   const handleDownload = async () => {
     if (onDownload) {
@@ -590,24 +555,23 @@ export default function PaidReportReadyPage({
 
   if (buildStatus === "building" || buildStatus === "failed") {
     const hasContract = Boolean(
-      data.hasContract ?? (
-        ((cs?.documents as any)?.contractPages ? (cs?.documents as any).contractPages > 0 : false) ||
-        (Array.isArray((cs?.documents as any)?.uploaded) &&
-          (cs?.documents as any).uploaded.some((d: any) => d.kind === "contract")) ||
-        (Array.isArray(cs?.documents) && cs.documents.some((d: any) => d.kind === "contract"))
-      )
+      cs?.contractStatus === "added" ||
+      ((cs?.documents as any)?.contractPages ? (cs?.documents as any).contractPages > 0 : false) ||
+      (Array.isArray((cs?.documents as any)?.uploaded) &&
+        (cs?.documents as any).uploaded.some((d: any) => d.kind === "contract")) ||
+      (Array.isArray(cs?.documents) && cs.documents.some((d: any) => d.kind === "contract"))
     );
 
-    const regionName = cs?.jurisdiction?.name || (isCanada ? data.provinceName : data.state);
+    const regionName = cs?.jurisdiction?.name || (isCanada ? (answers.provinceName as string) || (answers.province as string) : (answers.usState as string) || (answers.state as string));
     const regionCode =
       (cs as any)?.jurisdiction_code ||
       (cs?.jurisdiction as any)?.code ||
       (!isCanada
-        ? data.state
-          ? `US-${data.state}`
+        ? answers.usState || answers.state
+          ? `US-${String(answers.usState || answers.state)}`
           : "US-*"
-        : data.province
-        ? `CA-${data.province}`
+        : answers.province
+        ? `CA-${String(answers.province)}`
         : "CA-ON");
 
     const loadingMode: "reading" | "building" =
@@ -1003,116 +967,106 @@ export default function PaidReportReadyPage({
 
           {/* ══════════════════════════════════════════════════
               RIGHT SIDEBAR: FairExit summary (300px, desktop)
+              Hidden if reliable current answers are unavailable (L11)
              ══════════════════════════════════════════════════ */}
-          <aside className="hidden lg:block w-[300px] shrink-0 bg-[#EEF1F4] border border-[#DDE3E9] rounded-[12px] p-5 shadow-xs">
-            {/* Header */}
-            <span className="font-sans font-[800] text-[11px] leading-[17px] tracking-[0.5px] uppercase text-[#5A6B78] block">
-              YOUR DETAILS SO FAR
-            </span>
-            <h2 className="font-serif font-[400] text-[16px] leading-[25px] text-[#062C55] mt-1 mb-3">
-              FairExit summary
-            </h2>
+          {sidebarModel && (
+            <aside className="hidden lg:block w-[300px] shrink-0 bg-[#EEF1F4] border border-[#DDE3E9] rounded-[12px] p-5 shadow-xs">
+              {/* Header */}
+              <span className="font-sans font-[800] text-[11px] leading-[17px] tracking-[0.5px] uppercase text-[#5A6B78] block">
+                YOUR DETAILS SO FAR
+              </span>
+              <h2 className="font-serif font-[400] text-[16px] leading-[25px] text-[#062C55] mt-1 mb-3">
+                FairExit summary
+              </h2>
 
-            {/* Detail Rows */}
-            <div className="space-y-0 text-[13px] leading-[20px]">
-              {[
-                { label: "Union member", value: data.union || "No" },
-                { label: "Employment", value: data.employment || "Regular employee" },
-                ...(data.signed ? [{ label: "Signed yet?", value: data.signed }] : []),
-                ...(data.federal && isCanada ? [{ label: "Federally regulated", value: data.federal }] : []),
-                { label: isCanada ? "Province" : "State", value: provinceOrState },
-                { label: "Age", value: ageVal },
-                { label: "Years of service", value: yearsVal },
-                { label: "Pay", value: salaryVal },
-                { label: "Occupation", value: roleVal },
-                ...(isCanada && ((!answers.province && !data.province && provinceOrState === "Ontario") || answers.province === "ON" || data.province === "ON" || provinceOrState === "Ontario") && data.federal !== "Yes"
-                  ? [{ label: "Employer payroll ≥ $2.5M", value: data.payroll || "Not sure" }]
-                  : !isCanada
-                    ? [{ label: "Employer size (100+ employees)", value: data.payroll || "100+" }]
-                    : []),
-                { label: "Other pay", value: data.otherPay || "None" },
-                { label: "New job yet?", value: data.newJob || "Not yet" },
-                { label: "Min-only clause", value: data.minClause || "No" },
-                { label: "Contract", value: data.contract || "Signed · role changed" },
-                { label: "How it ended", value: data.howEnded || "Laid off" },
-                { label: "Similar jobs nearby", value: data.market || "Some" },
-                { label: "Anything flagged", value: data.flagged || "Nothing unusual" },
-                { label: "Offer", value: offerVal },
-              ].map((row, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between py-[7px] border-b border-[#D3DAE1]"
-                >
-                  <span className="font-sans font-[400] text-[#5A6B78] shrink-0 pr-2">
-                    {row.label}
-                  </span>
-                  <span className="font-sans font-[700] text-[#062C55] text-right truncate">
-                    {row.label === "Other pay" && String(row.value).toLowerCase() === "benefits"
-                      ? isCanada
-                        ? "Benefits"
-                        : "Health benefits"
-                      : row.label === "Anything flagged" && String(row.value).toLowerCase() === "discrim"
-                      ? "Possible discrimination / retaliation"
-                      : String(row.value)}
-                  </span>
-                </div>
-              ))}
-            </div>
+              {/* Detail Rows */}
+              <div className="space-y-0 text-[13px] leading-[20px]">
+                {sidebarModel.rows.map((row, idx) => (
+                  <div
+                    key={`${row.label}-${idx}`}
+                    className="flex items-center justify-between py-[7px] border-b border-[#D3DAE1]"
+                  >
+                    <span className="font-sans font-[400] text-[#5A6B78] shrink-0 pr-2">
+                      {row.label}
+                    </span>
+                    <span className="font-sans font-[700] text-[#062C55] text-right truncate">
+                      {row.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
 
-            {/* Live Estimate Card (Canada) or Severance Summary Card (US) */}
-            {isCanada ? (
-              <div className="pt-3.5">
-                <span className="font-sans font-[800] text-[10.5px] leading-[16px] tracking-[0.5px] uppercase text-[#5A6B78] block">
-                  LIVE ESTIMATE · NOT WHAT YOU&apos;RE OWED
-                </span>
-                <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mt-1 mb-1">
-                  {readyRangeFormatted}
-                </div>
-                <div className="font-sans font-[400] text-[11.5px] leading-[16px] text-[#5A6B78]">
-                  {data.noticeWeeks ? Number(Number(data.noticeWeeks).toFixed(2)) : 8} wks notice · court-awarded {readyCourtMonths}
-                </div>
-                <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
-                  {hasOffer ? (
-                    <>
-                      <span className="font-[700]">Your offer {guaranteedOfferVal}{hasConditionalSplit ? " either way" : ""}</span>
-                      <span className="font-[400]">{hasConditionalSplit ? ` (${ifSignedOfferVal} if signed)` : ""} — near the floor</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-[700]">Your offer</span>
-                      <span className="font-[400]"> — {data.documentsExtracted ? "not specified in documents" : "will be added from your documents"}</span>
-                    </>
+              {/* Live Estimate Card (Canada) or Severance Summary Card (US) */}
+              {sidebarModel.isCanada ? (
+                <div className="pt-3.5">
+                  <span className="font-sans font-[800] text-[10.5px] leading-[16px] tracking-[0.5px] uppercase text-[#5A6B78] block">
+                    LIVE ESTIMATE · NOT WHAT YOU&apos;RE OWED
+                  </span>
+                  {sidebarModel.rangeFormatted && (
+                    <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mt-1 mb-1">
+                      {sidebarModel.rangeFormatted}
+                    </div>
                   )}
-                </div>
+                  {(sidebarModel.noticeWeeksText || sidebarModel.courtMonthsText) && (
+                    <div className="font-sans font-[400] text-[11.5px] leading-[16px] text-[#5A6B78]">
+                      {[
+                        sidebarModel.noticeWeeksText ? `${sidebarModel.noticeWeeksText} wks notice` : null,
+                        sidebarModel.courtMonthsText ? `court-awarded ${sidebarModel.courtMonthsText}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
+                  <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
+                    {sidebarModel.hasOffer ? (
+                      <>
+                        <span className="font-[700]">
+                          Your offer {sidebarModel.guaranteedOfferText}
+                          {sidebarModel.hasConditionalSplit ? " either way" : ""}
+                        </span>
+                        <span className="font-[400]">
+                          {sidebarModel.hasConditionalSplit ? ` (${sidebarModel.ifSignedOfferText} if signed)` : ""}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-[700]">Your offer</span>
+                        <span className="font-[400]"> — {sidebarModel.offerText || "not specified in documents"}</span>
+                      </>
+                    )}
+                  </div>
 
-                {/* Enough badge */}
-                <div className="bg-[#E5F5EE] border border-[#C7E6D6] rounded-[9px] h-[36.5px] flex items-center px-3 gap-1.5 mt-3">
-                  <span className="font-sans font-[700] text-[12px] leading-[18px] text-[#0C8F72]">
-                    ✓ Enough to show your results
+                  {/* Enough badge */}
+                  <div className="bg-[#E5F5EE] border border-[#C7E6D6] rounded-[9px] h-[36.5px] flex items-center px-3 gap-1.5 mt-3">
+                    <span className="font-sans font-[700] text-[12px] leading-[18px] text-[#0C8F72]">
+                      ✓ Enough to show your results
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-3.5">
+                  <span className="font-sans font-[800] text-[10.5px] leading-[16px] tracking-[0.5px] uppercase text-[#5A6B78] block">
+                    SEVERANCE REVIEW READY
                   </span>
-                </div>
-              </div>
-            ) : (
-              <div className="pt-3.5">
-                <span className="font-sans font-[800] text-[10.5px] leading-[16px] tracking-[0.5px] uppercase text-[#5A6B78] block">
-                  SEVERANCE REVIEW READY
-                </span>
-                <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mt-1 mb-1">
-                  {offerVal}
-                </div>
-                <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
-                  Federal &amp; state rules · Release terms &amp; deadlines
-                </div>
+                  {sidebarModel.offerText && (
+                    <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mt-1 mb-1">
+                      {sidebarModel.offerText}
+                    </div>
+                  )}
+                  <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
+                    Federal &amp; state rules · Release terms &amp; deadlines
+                  </div>
 
-                {/* Enough badge */}
-                <div className="bg-[#E5F5EE] border border-[#C7E6D6] rounded-[9px] h-[36.5px] flex items-center px-3 gap-1.5 mt-3">
-                  <span className="font-sans font-[700] text-[12px] leading-[18px] text-[#0C8F72]">
-                    ✓ Enough to show your results
-                  </span>
+                  {/* Enough badge */}
+                  <div className="bg-[#E5F5EE] border border-[#C7E6D6] rounded-[9px] h-[36.5px] flex items-center px-3 gap-1.5 mt-3">
+                    <span className="font-sans font-[700] text-[12px] leading-[18px] text-[#0C8F72]">
+                      ✓ Enough to show your results
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )}
-          </aside>
+              )}
+            </aside>
+          )}
         </div>
       </div>
 
@@ -1121,7 +1075,7 @@ export default function PaidReportReadyPage({
         isOpen={lawyerModalOpen}
         onClose={() => setLawyerModalOpen(false)}
         country={isCanada ? "CA" : "US"}
-        regionName={String(provinceOrState)}
+        regionName={sidebarModel?.regionName || cs?.jurisdiction?.name || ""}
         caseId={caseId || cs?.id}
         sourcePage="/report/ready"
         enquiryType="ask_lawyer"

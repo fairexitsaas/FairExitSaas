@@ -12,7 +12,7 @@ import { regionRulesFor, sourcesFor, latestCheckedDate } from './regionData'
 import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS, resolveRoleOption } from './checkPage'
 import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
-import { fmtMoney, parseDate, parseWeeks, yearsBetween } from './values'
+import { fmtMoney, parseDate, parseWeeks, resolveValidTimeZone, yearsBetween } from './values'
 import { resolveOfferAndPayments } from './payments'
 import { formatDurationForMeta, formatDurationValue } from './duration'
 
@@ -315,9 +315,14 @@ export function buildCallBInput(c: CaseRow, ctx: CheckCtx) {
       }
     }
   }
+  const customerTimezone =
+    resolveValidTimeZone(c.answers?.timezone) ||
+    resolveValidTimeZone((c.consent as any)?.timezone) ||
+    resolveValidTimeZone((c.report_inputs as any)?.timezone)
   const input: Record<string, unknown> = {
     jurisdiction: j,
     answers: answersForPrompt(c, j, ctx),
+    ...(customerTimezone ? { timezone: customerTimezone } : {}),
     contract: c.contract_status || 'missing',
     call_a: c.call_a,
     confirmed_facts: confirmedFacts,

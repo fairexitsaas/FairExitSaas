@@ -7,7 +7,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { fmtLongDate, fmtMoney, parseDate, yearsBetween } from './values'
+import { fmtLongDate, fmtMoney, isPlaceholderValue, parseDate, resolveCustomerTimeZone, yearsBetween } from './values'
 import { reportQrSvg, reportLawyerUrl } from './reportQr'
 import type { SourceRow } from './regionData'
 import type { Jurisdiction } from './jurisdictions'
@@ -371,6 +371,8 @@ export interface RenderMeta {
   rulesAsOf: string | null
   attestedAt: string | null
   generatedAt: string
+  timezone?: string | null
+  customerName?: string | null
   pages?: Record<string, number>
   numbers?: ReportNumbers | null
   answers?: Record<string, any>
@@ -661,6 +663,140 @@ function extractAmountStr(text?: string | null): string | null {
   return m ? `$${m[1]}` : null
 }
 
+export function resolveReportTimeZone(m: Pick<RenderMeta, 'timezone' | 'answers' | 'input'>): string {
+  return resolveCustomerTimeZone(
+    m.timezone,
+    m.input?.timezone,
+    m.input?.answers?.timezone,
+    m.input?.answers?.raw?.timezone,
+    m.input?.confirmed_facts?.timezone,
+    m.answers?.timezone,
+    m.answers?.raw?.timezone,
+  )
+}
+
+export function formatConfirmedLineForTimezone(
+  confirmedLine: string | null | undefined,
+  attestedOrGeneratedIso: string | null | undefined,
+  timeZone?: string | null,
+): string {
+  const line = typeof confirmedLine === 'string' ? confirmedLine : ''
+  if (!line || !attestedOrGeneratedIso) return line
+  const formatted = fmtLongDate(attestedOrGeneratedIso, timeZone)
+  if (!formatted) return line
+  if (/confirmed on [A-Za-z]+ \d{1,2}, \d{4}/i.test(line)) {
+    return line.replace(/confirmed on [A-Za-z]+ \d{1,2}, \d{4}/i, `confirmed on ${formatted}`)
+  }
+  return line
+}
+
+function normalizePersonName(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).trim()
+  if (!s || isPlaceholderValue(s)) return null
+  const lower = s.toLowerCase()
+  if (lower === 'not found' || lower === 'unknown' || lower === 'n/a' || lower === 'missing') return null
+  let cleaned = lower.replace(/\s+/g, ' ').replace(/^[.,\s]+|[.,\s]+$/g, '')
+  const commaParts = cleaned.split(',')
+  if (commaParts.length === 2) {
+    const last = commaParts[0].trim()
+    const first = commaParts[1].trim()
+    if (last && first) {
+      cleaned = `${first} ${last}`.replace(/\s+/g, ' ').trim()
+    }
+  }
+  return cleaned || null
+}
+
+export function isDocumentOwnershipCheck(check: {
+  topic?: string | null
+  letter_says?: string | null
+  contract_says?: string | null
+  rule_says?: string | null
+  why?: string | null
+} | null | undefined): boolean {
+  if (!check) return false
+  const topic = String(check.topic || '')
+  const combined = [check.topic, check.letter_says, check.contract_says, check.rule_says, check.why]
+    .filter(Boolean)
+    .join(' ')
+  if (!combined) return false
+  if (/\b(?:document\s*ownership|whose\s+documents?|are\s+these\s+your\s+documents?|do\s+(?:these|the)\s+documents?\s+belong)\b/i.test(combined)) {
+    return true
+  }
+  if (/\b(?:the\s+)?documents?\s+are\s+for\b/i.test(combined) && /\b(?:not\s+yours|your\s+own\s+documents?|belong\s+to\s+you)\b/i.test(combined)) {
+    return true
+  }
+  if (/\bbelong(?:s)?\s+to\s+(?:you|someone\s+else)\b/i.test(combined) && /\bdocuments?\b/i.test(combined)) {
+    return true
+  }
+  if (/\byour\s+name\s+on\s+(?:the\s+)?documents?\b/i.test(topic)) {
+    return true
+  }
+  return false
+}
+
+export function shouldHideDocumentOwnershipRow(
+  check: ReportJson['checks'][number],
+  m: Pick<RenderMeta, 'answers' | 'input' | 'customerName'>,
+): boolean {
+  if (!isDocumentOwnershipCheck(check)) return false
+
+  const cfRows = m.input?.confirmed_facts?.rows || {}
+  const empRow = cfRows.employee_name
+  if (empRow && (empRow.status === 'not_sure' || empRow.status === 'not_in_docs')) {
+    return false
+  }
+
+  const callAFacts: Array<{ key?: string; value?: unknown; confidence?: string | null }> = Array.isArray(m.input?.call_a?.facts)
+    ? m.input.call_a.facts
+    : []
+  const empFacts = callAFacts.filter((f) => f && f.key === 'employee_name' && normalizePersonName(f.value))
+  const highConfFact = empFacts.find((f) => f.confidence !== 'low')
+  const anyFact = empFacts[0]
+  if (anyFact && !highConfFact && !(empRow && (empRow.status === 'confirmed' || (empRow.status === 'corrected' && empRow.change_ack)))) {
+    return false
+  }
+
+  const docNameRaw =
+    highConfFact?.value ??
+    empRow?.doc_value ??
+    (empRow?.source && empRow.source !== 'answers' ? empRow.value : null) ??
+    m.input?.confirmed_facts?.employee_name ??
+    anyFact?.value ??
+    null
+  const docNorm = normalizePersonName(docNameRaw)
+  if (!docNorm) return false
+
+  const customerCandidates = [
+    m.customerName,
+    m.answers?.customer_name,
+    m.answers?.name,
+    m.answers?.full_name,
+    m.input?.answers?.raw?.customer_name,
+    m.input?.answers?.raw?.name,
+    m.input?.answers?.raw?.full_name,
+    m.input?.answers?.customer_name,
+    m.input?.answers?.name,
+    empRow?.user_value,
+  ]
+  for (const cand of customerCandidates) {
+    const custNorm = normalizePersonName(cand)
+    if (custNorm && custNorm === docNorm) {
+      return true
+    }
+  }
+  return false
+}
+
+export function filterVisibleChecks(
+  checks: ReportJson['checks'] | undefined | null,
+  m: Pick<RenderMeta, 'answers' | 'input' | 'customerName'>,
+): ReportJson['checks'] {
+  if (!Array.isArray(checks)) return []
+  return checks.filter((c) => !shouldHideDocumentOwnershipRow(c, m))
+}
+
 function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const isUS = m.jurisdiction.country === 'US'
   const a = m.answers || {}
@@ -687,9 +823,12 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const salaryNum = confirmedPayNum ?? (typeof a.salary === 'number' ? a.salary : typeof a.pay === 'number' ? a.pay : null)
   const weeklyPayNum = salaryNum ? Math.round((salaryNum / 52) * 100) / 100 : null
 
-  // 2. Dates
+  // 2. Dates (L4: customer timezone with UTC fallback, keeping timestamps intact)
+  const reportTz = resolveReportTimeZone(m)
+  const reportDateIso = m.attestedAt || m.generatedAt
+  const formattedReportDate = reportDateIso ? fmtLongDate(reportDateIso, reportTz) : ''
   const confirmedDateMatch = r.confirmed_line ? r.confirmed_line.match(/confirmed on ([A-Za-z]+ \d{1,2}, \d{4})/i) : null
-  const dateFormatted = confirmedDateMatch ? confirmedDateMatch[1] : fmtLongDate(m.attestedAt || m.generatedAt)
+  const dateFormatted = formattedReportDate || (confirmedDateMatch ? confirmedDateMatch[1] : ((m as any).generatedDate || ''))
 
   // 3. Employer
   const confirmedEmployerRow = isRowConfirmed(cfRows.employer_name) ? cfRows.employer_name : null
@@ -1243,7 +1382,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   // -------------------------------------------------------------------------
   // 4.3 CHECKS TABLE: "Did they do it right?" (ca7.png / us7.png)
   // -------------------------------------------------------------------------
-  const allChecks = r.checks || []
+  const allChecks = filterVisibleChecks(r.checks, m)
   const countOk = allChecks.filter((c) => c.status === 'ok').length
   const countBad = allChecks.filter((c) => c.status === 'bad').length
   const countAsk = allChecks.filter((c) => c.status === 'ask').length
@@ -2403,7 +2542,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   if (!isUS && dyn.minAmount !== null) srcRows.push({ item: 'Legal minimum', value: dyn.minAmtStr, how: minHow || 'Weeks owed × your regular weekly pay', src: statuteSrc })
   if (!isUS && dyn.rangeHigh !== null) srcRows.push({ item: 'Range', value: dyn.rangeExactStr || (dyn.lowAmt ? `${dyn.lowAmt}–${dyn.highAmt}` : `up to ${dyn.highAmt}`), how: `FairExit estimate${dyn.rangeMonthsLong ? `: ${dyn.rangeMonthsLong} of base pay` : ''}, from the four factors courts use`, srcText: 'FairExit estimate based on how courts decide notice, not a rule' })
   const seen = new Set<string>()
-  for (const c of r.checks || []) {
+  for (const c of allChecks) {
     const src = byId(c.source_id)
     if (!src) continue
     seen.add(src.id)
@@ -2488,6 +2627,9 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   const aLawyerTitle = isUS ? 'an attorney' : 'a lawyer'
   const lawyerClientRel = isUS ? 'an attorney–client' : 'a lawyer–client'
   const lawyersPlural = isUS ? 'attorneys' : `${w.lawyer}s`
+  const reportTz = resolveReportTimeZone(m)
+  const displayConfirmedLine = formatConfirmedLineForTimezone(r.confirmed_line, m.attestedAt || m.generatedAt, reportTz)
+  const generatedLabel = m.generatedAt ? ` · generated ${esc(fmtLongDate(m.generatedAt, reportTz))}` : ''
   const s7Html = `
     <div class="page lawyer-handover-page">
       <div class="section-kicker">IF YOU'D RATHER NOT DO IT ALONE</div>
@@ -2515,9 +2657,9 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
       </div>
 
       <div class="before-use-footer">
-        <p>${esc(r.confirmed_line)}</p>
-        ${rulesAsOfLine ? `<p>${esc(rulesAsOfLine)}</p>` : (m.rulesAsOf && !/rules as of/i.test(r.confirmed_line || '') ? `<p>Rules as of ${esc(fmtLongDate(m.rulesAsOf))}.</p>` : '')}
-        <p class="rid">Report ID ${esc(m.reportId)} · generated ${esc(fmtLongDate(m.generatedAt))}</p>
+        <p>${esc(displayConfirmedLine)}</p>
+        ${rulesAsOfLine ? `<p>${esc(rulesAsOfLine)}</p>` : (m.rulesAsOf && !/rules as of/i.test(displayConfirmedLine || '') ? `<p>Rules as of ${esc(fmtLongDate(m.rulesAsOf))}.</p>` : '')}
+        <p class="rid">Report ID ${esc(m.reportId)}${generatedLabel}</p>
       </div>
       ${pageFooter(curPage, effTotal)}
     </div>

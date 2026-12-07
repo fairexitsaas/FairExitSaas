@@ -17,7 +17,19 @@ import * as CP from '../fairexit/checkPage'
 import { computeFreeResult } from '../fairexit/freeCheck'
 import { buildJurisdiction, normalizeCode, type Country } from '../fairexit/jurisdictions'
 import { buildCallBInput } from '../fairexit/reportInputs'
-import { validateShape, ruleWarnings, allowedAmounts, renderReportHtml, reportNumbers, ReportJson, RenderMeta } from '../fairexit/reportOutput'
+import {
+  validateShape,
+  ruleWarnings,
+  allowedAmounts,
+  renderReportHtml,
+  reportNumbers,
+  filterVisibleChecks,
+  formatConfirmedLineForTimezone,
+  resolveReportTimeZone,
+  ReportJson,
+  RenderMeta,
+} from '../fairexit/reportOutput'
+import { resolveValidTimeZone } from '../fairexit/values'
 import { sourcesFor, latestCheckedDate, regionRulesFor } from '../fairexit/regionData'
 import { PROMPT_VERSION, promptSha256 } from '../fairexit/prompts'
 import { RULES_VERSION } from '../fairexit/severanceRules'
@@ -227,6 +239,7 @@ async function executeReportBuildJob(
       await caseService.update(c.id, { status_detail: 'pdf' })
       const j = claimed.jurisdiction || jurisdictionOf(c)
       const sources = sourcesFor(j)
+      const candidateAnswers = (claimed.answers || c.answers || {}) as Record<string, any>
       const candidateMeta: RenderMeta = {
         reportId,
         jurisdiction: j,
@@ -234,8 +247,15 @@ async function executeReportBuildJob(
         rulesAsOf: rulesAsOf || latestCheckedDate(sources),
         attestedAt: claimed.attested_at || c.attested_at,
         generatedAt: now.toISOString(),
+        timezone:
+          resolveValidTimeZone((claimed.report_inputs as any)?.timezone) ||
+          resolveValidTimeZone((input as any)?.timezone) ||
+          resolveValidTimeZone(candidateAnswers?.timezone) ||
+          resolveValidTimeZone((claimed.consent as any)?.timezone) ||
+          null,
+        customerName: candidateAnswers?.customer_name || candidateAnswers?.name || (claimed.consent as any)?.name || null,
         numbers: reportNumbers(input),
-        answers: (claimed.answers || c.answers || {}) as Record<string, any>,
+        answers: candidateAnswers,
         input,
       }
       const newPdfPath = `${c.id}/${reportId}-${generationId.slice(0, 8)}.pdf`
@@ -677,10 +697,14 @@ export const flowService = {
     return CP.buildModel(ctxOf(saved))
   },
 
-  async attest(c: CaseRow, agreed: boolean) {
+  async attest(c: CaseRow, agreed: boolean, timezone?: string | null) {
     this.assertCheckable(c)
     if (!agreed) throw ApiError.unprocessable('Tick the final agreement to continue')
     const ctx = ctxOf(c)
+    const validTz = resolveValidTimeZone(timezone)
+    if (validTz && !resolveValidTimeZone(ctx.answers.timezone)) {
+      ctx.answers.timezone = validTz
+    }
     const openMismatch = CP.conflicts(ctx).find((x) => x.key === 'age' || x.key === 'pay')
     if (openMismatch) {
       throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
@@ -813,8 +837,12 @@ export const flowService = {
   // -------------------------------------------------------------------------
   // Build the report (Call B)
   // -------------------------------------------------------------------------
-  async startBuild(c: CaseRow, requestId?: string) {
+  async startBuild(c: CaseRow, requestId?: string, timezone?: string | null) {
     const requestedAt = Date.now()
+    const validHeaderTz = resolveValidTimeZone(timezone)
+    if (validHeaderTz && !resolveValidTimeZone(c.answers?.timezone)) {
+      c = { ...c, answers: { ...(c.answers || {}), timezone: validHeaderTz } }
+    }
     const generationKey = `build:${c.id}`
     logger.info('[REPORT][REQUESTED]', { requestId, caseId: c.id, reportId: c.report_id, status: c.status })
 
@@ -875,6 +903,7 @@ export const flowService = {
           input,
           engine,
           rulesAsOf,
+          ...(resolveValidTimeZone((input as any)?.timezone) ? { timezone: resolveValidTimeZone((input as any)?.timezone) } : {}),
           generationId,
           rules_version: RULES_VERSION,
           prompt_version: PROMPT_VERSION,
@@ -964,6 +993,14 @@ export const flowService = {
     const sources = sourcesFor(j)
     const activeReport = rec ? rec.report : (c.report as any)
     const activeInput = rec ? rec.input : (c.report_inputs as any)?.input
+    const activeAnswers = rec ? rec.answers : ((c.answers || {}) as Record<string, any>)
+    const resolvedTz =
+      resolveValidTimeZone((c.report_inputs as any)?.timezone) ||
+      resolveValidTimeZone(activeInput?.timezone) ||
+      resolveValidTimeZone(activeAnswers?.timezone) ||
+      resolveValidTimeZone(c.answers?.timezone) ||
+      resolveValidTimeZone((c.consent as any)?.timezone) ||
+      null
     return {
       reportId: (rec?.report_id ?? c.report_id) || 'RPT-PENDING',
       jurisdiction: j,
@@ -971,8 +1008,10 @@ export const flowService = {
       rulesAsOf: activeReport?._meta?.rules_as_of || latestCheckedDate(sources),
       attestedAt: rec ? rec.attested_at : c.attested_at,
       generatedAt: (rec?.report_ready_at ?? c.report_ready_at) || new Date().toISOString(),
+      timezone: resolvedTz,
+      customerName: activeAnswers?.customer_name || activeAnswers?.name || (c.consent as any)?.name || null,
       numbers: reportNumbers(activeInput),
-      answers: rec ? rec.answers : ((c.answers || {}) as Record<string, any>),
+      answers: activeAnswers,
       input: activeInput,
     }
   },
@@ -980,16 +1019,30 @@ export const flowService = {
   report(c: CaseRow) {
     const rec = completedReportRecord(c)
     if (!rec) throw ApiError.conflict(c.report_id && !c.report && c.report_ready_at ? 'This report was deleted under the 12-month retention rule' : 'Your report is not ready yet')
-    const { _meta, ...report } = rec.report
+    const { _meta, ...rawReport } = rec.report
     const meta = this.renderMeta(c)
+    const tz = resolveReportTimeZone(meta)
+    const report: Record<string, any> = {
+      ...rawReport,
+      ...(typeof rawReport.confirmed_line === 'string'
+        ? { confirmed_line: formatConfirmedLineForTimezone(rawReport.confirmed_line, meta.attestedAt || meta.generatedAt, tz) }
+        : {}),
+      ...(Array.isArray(rawReport.checks)
+        ? { checks: filterVisibleChecks(rawReport.checks, meta) }
+        : {}),
+    }
     return {
+      caseId: c.id,
       reportId: rec.report_id,
       readyAt: rec.report_ready_at,
       deleteAfter: rec.report_delete_after,
+      timezone: tz,
       jurisdiction: meta.jurisdiction,
       rulesAsOf: meta.rulesAsOf,
       report,
       numbers: meta.numbers || null,
+      answers: meta.answers || null,
+      confirmedFacts: meta.input?.confirmed_facts?.rows || null,
       sources: meta.sources.filter((s) => (report.citations_used || []).includes(s.id)),
       isPreviousReport: rec.isPreviousFallback,
     }

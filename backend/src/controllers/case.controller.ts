@@ -12,7 +12,12 @@ import { iapService } from '../services/iap.service'
 import { leadService } from '../services/lead.service'
 import { computeFreeResult } from '../fairexit/freeCheck'
 import { buildJurisdiction, codeFromAnswers } from '../fairexit/jurisdictions'
+import { resolveValidTimeZone } from '../fairexit/values'
 import type { CaseRow, Platform } from '../fairexit/types'
+
+function requestTimeZone(req: Request): string | null {
+  return resolveValidTimeZone(req.headers['x-timezone']) || resolveValidTimeZone(req.body?.timezone)
+}
 
 const C = (req: Request): CaseRow => {
   if (!req.caseRow) throw ApiError.internal('caseAccess middleware missing')
@@ -28,8 +33,10 @@ export const caseController = {
   // ---------------------------------------------------------------- free check
   create: async (req: Request, res: Response) => {
     const { country, answers, platform, industry } = req.body
-    logger.info('[FREE_CHECK][COMPLETED] Free questions finished. All user answers for free report:', { country, answers, platform, industry })
-    const { row, token } = await caseService.create({ country, answers, platform: (req.headers['x-platform'] as Platform) || platform, industry, userId: req.user?.id || null })
+    const tz = requestTimeZone(req)
+    const answersWithTz = tz && !resolveValidTimeZone(answers?.timezone) ? { ...answers, timezone: tz } : answers
+    logger.info('[FREE_CHECK][COMPLETED] Free questions finished. All user answers for free report:', { country, answers: answersWithTz, platform, industry })
+    const { row, token } = await caseService.create({ country, answers: answersWithTz, platform: (req.headers['x-platform'] as Platform) || platform, industry, userId: req.user?.id || null })
     return ApiResponse.created(res, { caseId: row.id, caseToken: token, case: caseService.view(row, []) }, 'Free check saved. Keep caseToken: it is the only way to reopen this case without an account.')
   },
 
@@ -76,7 +83,8 @@ export const caseController = {
   updateAnswers: async (req: Request, res: Response) => {
     const c = C(req)
     if (c.call_a) throw ApiError.conflict('After your documents are read, change answers on the check page instead')
-    const answers = { ...c.answers, ...req.body.answers }
+    const tz = requestTimeZone(req)
+    const answers = { ...c.answers, ...req.body.answers, ...(tz && !resolveValidTimeZone(req.body.answers?.timezone) && !resolveValidTimeZone(c.answers?.timezone) ? { timezone: tz } : {}) }
     const code = codeFromAnswers(c.country, answers)
     const jurisdiction = code ? buildJurisdiction(code) : null
     if (!jurisdiction) throw ApiError.unprocessable('jurisdiction_not_covered')
@@ -141,7 +149,8 @@ export const caseController = {
 
   submitCustomerInfo: async (req: Request, res: Response) => {
     const c = C(req)
-    const result = await caseService.submitCustomerInfo(c.id, req.body, req.id)
+    const tz = requestTimeZone(req)
+    const result = await caseService.submitCustomerInfo(c.id, { ...req.body, ...(tz ? { timezone: tz } : {}) }, req.id)
     return ApiResponse.ok(res, result, 'Customer delivery information saved')
   },
 
@@ -227,14 +236,14 @@ export const caseController = {
   check: async (req: Request, res: Response) => ApiResponse.ok(res, flowService.checkModel(C(req))),
   rowAction: async (req: Request, res: Response) => ApiResponse.ok(res, await flowService.rowAction(C(req), req.params.key, req.body)),
   conflict: async (req: Request, res: Response) => ApiResponse.ok(res, await flowService.resolveConflict(C(req), req.params.key, req.body)),
-  attest: async (req: Request, res: Response) => ApiResponse.ok(res, await flowService.attest(C(req), req.body.agreed === true)),
+  attest: async (req: Request, res: Response) => ApiResponse.ok(res, await flowService.attest(C(req), req.body.agreed === true, requestTimeZone(req))),
   changeJurisdiction: async (req: Request, res: Response) => ApiResponse.ok(res, await flowService.changeJurisdiction(C(req), req.body.country, req.body.region), 'Jurisdiction updated successfully'),
 
   // ---------------------------------------------------------------- report
   startBuild: async (req: Request, res: Response) => {
     const c = C(req)
     if (!caseService.isPaid(c)) throw ApiError.badRequest('Payment required before building severance report')
-    const r = await flowService.startBuild(c, req.id)
+    const r = await flowService.startBuild(c, req.id, requestTimeZone(req))
     const statusCode = r.status === 'ready' ? 200 : 202
     return res.status(statusCode).json({ success: true, statusCode, message: r.started ? 'Building your report' : r.status === 'ready' ? 'Report is already ready' : 'Report is already processing', data: r })
   },

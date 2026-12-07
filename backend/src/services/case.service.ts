@@ -5,6 +5,7 @@ import { ApiError } from '../utils/ApiError'
 import { computeFreeResult } from '../fairexit/freeCheck'
 import { buildJurisdiction, codeFromAnswers, Country } from '../fairexit/jurisdictions'
 import { RULES_VERSION } from '../fairexit/severanceRules'
+import { resolveValidTimeZone } from '../fairexit/values'
 import type { CaseRow, CaseDocumentRow, Platform, CaseStatus } from '../fairexit/types'
 import { PAID_STATUSES } from '../fairexit/types'
 import { env } from '../config/env'
@@ -253,7 +254,7 @@ export const caseService = {
     }
   },
 
-  async submitCustomerInfo(caseId: string, input: { name: string; email: string; consentNews?: boolean }, requestId?: string) {
+  async submitCustomerInfo(caseId: string, input: { name: string; email: string; consentNews?: boolean; timezone?: string }, requestId?: string) {
     const c = await this.get(caseId)
     if (!this.isPaid(c)) {
       throw ApiError.badRequest('Payment required before submitting customer details')
@@ -274,11 +275,13 @@ export const caseService = {
       throw ApiError.badRequest('Valid email is required')
     }
 
+    const validTz = resolveValidTimeZone(input.timezone)
     const answers = {
       ...(c.answers || {}),
       customer_name: cleanName,
       name: cleanName,
       ...(c.answers?.employee_name ? {} : { employee_name: cleanName }),
+      ...(validTz && !resolveValidTimeZone(c.answers?.timezone) ? { timezone: validTz } : {}),
     }
 
     const consent = {
@@ -288,6 +291,7 @@ export const caseService = {
       remind: !!input.consentNews,
       submitted_at: new Date().toISOString(),
       source: 'post-payment-collection',
+      ...(validTz ? { timezone: validTz } : {}),
     }
 
     const token = await this.addToken(c)

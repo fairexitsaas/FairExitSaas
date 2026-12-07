@@ -315,7 +315,7 @@ export default function FullScreenLoadingExperience({
 
         {/* Subtitle */}
         <p className="text-[#5a6b78] text-[14px] sm:text-[15px] mb-5">
-          About 2–3 minutes. You can keep this page open; we&apos;ll also email it to you.
+          Your report can take 5–8 minutes to build. Keep this page open; we&apos;ll also email it to you.
         </p>
 
         {/* Progress bar */}

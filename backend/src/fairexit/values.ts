@@ -111,18 +111,52 @@ export function fmtMoney(n: unknown, country: 'CA' | 'US' = 'CA'): string {
   return '$' + Math.round(v).toLocaleString(country === 'US' ? 'en-US' : 'en-CA')
 }
 
-export function fmtDate(isoDate: unknown): string {
-  const s = String(isoDate ?? '')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-  const d = new Date(s + 'T12:00:00Z')
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export function resolveValidTimeZone(candidate: unknown): string | null {
+  if (typeof candidate !== 'string') return null
+  const tz = candidate.trim()
+  if (!tz) return null
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return tz
+  } catch {
+    return null
+  }
 }
 
-export function fmtLongDate(isoLike: unknown): string {
-  const s = String(isoLike ?? '').slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return String(isoLike ?? '')
-  const d = new Date(s + 'T12:00:00Z')
-  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export function resolveCustomerTimeZone(...candidates: unknown[]): string {
+  for (const c of candidates) {
+    const valid = resolveValidTimeZone(c)
+    if (valid) return valid
+  }
+  return 'UTC'
+}
+
+function formatIsoDateWithZone(rawInput: unknown, month: 'short' | 'long', timeZone?: string | null): string {
+  const raw = String(rawInput ?? '').trim()
+  if (!raw) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const d = new Date(raw + 'T12:00:00Z')
+    return d.toLocaleDateString('en-US', { month, day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  }
+  const parsed = new Date(raw)
+  if (!Number.isNaN(parsed.getTime())) {
+    const tz = resolveValidTimeZone(timeZone) || 'UTC'
+    return parsed.toLocaleDateString('en-US', { month, day: 'numeric', year: 'numeric', timeZone: tz })
+  }
+  const datePart = raw.slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    const d = new Date(datePart + 'T12:00:00Z')
+    return d.toLocaleDateString('en-US', { month, day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  }
+  return raw
+}
+
+export function fmtDate(isoDate: unknown, timeZone?: string | null): string {
+  return formatIsoDateWithZone(isoDate, 'short', timeZone)
+}
+
+export function fmtLongDate(isoLike: unknown, timeZone?: string | null): string {
+  return formatIsoDateWithZone(isoLike, 'long', timeZone)
 }
 
 export function isPlaceholderValue(v: unknown): boolean {

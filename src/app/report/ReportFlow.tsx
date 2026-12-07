@@ -486,8 +486,8 @@ export default function ReportFlow() {
           />
         )}
         {step === "building" && (
-          <Card><Kicker>Step 4 of 4</Kicker><H1>Building your report…</H1><Spinner text="This takes a minute or two." />
-            <p className="text-[13px] text-[#5a6b78] mt-3">We&apos;ll also email it to {cs?.email || "you"}.</p></Card>
+          <Card><Kicker>Step 4 of 4</Kicker><H1>Building your report…</H1><Spinner text="Your report can take 5–8 minutes to build. Keep this page open; we'll also email it to you." />
+            {cs?.email && <p className="text-[13px] text-[#5a6b78] mt-3">Delivery email: {cs.email}.</p>}</Card>
         )}
         {step === "ready" && <ReadyStep cs={cs} caseId={caseId || cs?.id || ""} words={words} onLawyer={() => setLawyerOpen(true)} />}
         {cs?.status === "failed" && (
@@ -702,6 +702,9 @@ function UploadStep({ cs, words, onDone }: { cs: any; words: any; onDone?: () =>
       <Btn className="w-full mt-2" disabled={(!list("letter").length || (!list("contract").length && !docs?.contractStatus)) || !!busy} onClick={() => { if (onDone) onDone(); }}>
         {list("letter").length && list("contract").length ? "Continue to payment — both added →" : docs?.contractStatus === "never" ? "Continue to payment — no written contract →" : docs?.contractStatus === "missing" ? "Continue to payment — contract not added →" : "Add both to continue"}
       </Btn>
+      <p className="text-[12.5px] text-[#5a6b78] text-center mt-2">
+        Your report can take 5–8 minutes to build. Keep this page open; we&apos;ll also email it to you.
+      </p>
     </div>
   );
 }

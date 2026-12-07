@@ -28,6 +28,7 @@ import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
 import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
+import { resolveLowVerdictCopy, shouldShowSeverancePayBox } from "@/lib/free-check-verdict";
 
 const US_STATES = [
   "California",
@@ -4122,16 +4123,19 @@ function QuestionsContent() {
                 const offerAmt = state.offer || 0;
                 const termWeeks = st.terminationWeeks;
                 const sevWeeks = st.severanceWeeks || 0;
+                const showSeverancePayBox = shouldShowSeverancePayBox(state.province, state.federal);
                 const sevLine =
                   st.potentialSeveranceMessage
                     ? st.potentialSeveranceMessage
                     : sevWeeks > 0
                       ? `${fmtMax2(sevWeeks)} wks severance pay`
-                      : state.province === "ON"
-                        ? (parseFloat(state.years) >= 5
-                            ? "no ESA severance pay (payroll under $2.5M)"
-                            : "no ESA severance pay (needs 5+ years)")
-                        : "see provincial rules";
+                      : state.federal === "yes"
+                        ? "no federal severance pay (needs 12+ months)"
+                        : state.province === "ON"
+                          ? (parseFloat(state.years) >= 5
+                              ? "no ESA severance pay (payroll under $2.5M)"
+                              : "no ESA severance pay (needs 5+ years)")
+                          : "see provincial rules";
                 const clMonths =
                   cl && !clauseHolds
                     ? formatCourtMonthsRange(cl.lowMonths, cl.highMonths, "long")
@@ -4148,11 +4152,7 @@ function QuestionsContent() {
                     h: "A few things here are worth understanding better.",
                     p: "Some of what you told us is worth understanding before you decide. A quick lawyer conversation is a good way to do that — you choose whether to go further.",
                   },
-                  low: {
-                    tag: "Nothing flagged here",
-                    h: "We didn't spot the things we check for.",
-                    p: "Based on what you told us, we didn't flag the things we look at — but that isn't the same as saying the offer is fair or that you have no claim. If anything felt off (how it ended, unpaid amounts), a lawyer can tell you.",
-                  },
+                  low: resolveLowVerdictCopy({ country: "CA", reasons: verdict.reasons }),
                 }[verdict.level];
 
                 // Gauge percentage relative to span
@@ -4229,8 +4229,8 @@ function QuestionsContent() {
                           Where it falls helps frame the questions worth asking.
                         </div>
 
-                        {/* 3 Column Grid Breakdown */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3.5 text-left max-w-[540px] mx-auto">
+                        {/* Breakdown Grid (3 columns for Ontario / federal, 2 columns otherwise) */}
+                        <div className={`grid grid-cols-1 ${showSeverancePayBox ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-2 mt-3.5 text-left max-w-[540px] mx-auto`}>
                           <div className="border border-[#e7e4dd] rounded-[10px] p-2.5 sm:p-3 bg-[#fafcfb] text-xs text-[#5a6b78]">
                             <b className="block text-xs font-bold text-[#062c55] mb-0.5">
                               1 · Notice pay
@@ -4243,15 +4243,17 @@ function QuestionsContent() {
                                   : `${fmtMax2(termWeeks)} wks · your ${state.federal === "yes" ? "federal " : ""}statutory minimum notice pay`}
                             </span>
                           </div>
+                          {showSeverancePayBox && (
+                            <div className="border border-[#e7e4dd] rounded-[10px] p-2.5 sm:p-3 bg-[#fafcfb] text-xs text-[#5a6b78]">
+                              <b className="block text-xs font-bold text-[#062c55] mb-0.5">
+                                2 · Severance pay
+                              </b>
+                              <span>{sevLine}</span>
+                            </div>
+                          )}
                           <div className="border border-[#e7e4dd] rounded-[10px] p-2.5 sm:p-3 bg-[#fafcfb] text-xs text-[#5a6b78]">
                             <b className="block text-xs font-bold text-[#062c55] mb-0.5">
-                              2 · Severance pay
-                            </b>
-                            <span>{sevLine}</span>
-                          </div>
-                          <div className="border border-[#e7e4dd] rounded-[10px] p-2.5 sm:p-3 bg-[#fafcfb] text-xs text-[#5a6b78]">
-                            <b className="block text-xs font-bold text-[#062c55] mb-0.5">
-                              3 · What courts award
+                              {showSeverancePayBox ? "3" : "2"} · What courts award
                             </b>
                             <span>
                               {clauseHolds
@@ -4424,7 +4426,7 @@ function QuestionsContent() {
                           </div>
                           <p className="font-sans font-normal text-[13px] leading-[19.5px] text-[#5a6b78] mb-5">
                             Your offer organized, your dates, your questions —
-                            a 13-page report to take into any conversation.
+                            about 25-page report to take into any conversation.
                           </p>
                         </div>
                         <button
@@ -4649,7 +4651,7 @@ function QuestionsContent() {
                     <span className="text-[#0c8f72] font-[800] text-[13px] leading-[19px] flex-shrink-0">
                       ✓
                     </span>
-                    <span>A 13-page PDF you can hand to HR or a lawyer</span>
+                    <span>About 25-page report (PDF) you can hand to HR or a lawyer</span>
                   </li>
                   <li className="flex items-start gap-2.5 font-sans font-normal text-[13px] leading-[19px] text-[#17242f]">
                     <span className="text-[#0c8f72] font-[800] text-[13px] leading-[19px] flex-shrink-0">
