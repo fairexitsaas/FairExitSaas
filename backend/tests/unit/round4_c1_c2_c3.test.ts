@@ -43,6 +43,7 @@ import {
 import {
   toDecimalYears as feToDecimalYears,
   formatDuration as feFormatDuration,
+  formatDurationValue as feFormatDurationValue,
   isValidMonthsInput as feIsValidMonthsInput,
   parseDurationQueryParams as feParseDurationQueryParams,
   parseDurationInput as feParseDurationInput,
@@ -514,18 +515,114 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       }
     })
 
-    it('parses new (?y=4&m=10) and legacy (?y=2.1 without turning 2.1 into 21) URL params accurately', () => {
-      const modern = parseDurationQueryParams('4', '10')
-      expect(modern.yearsWhole).toBe('4')
-      expect(modern.months).toBe('10')
-      expect(modern.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
-      expect(modern.text).toBe('4 years, 10 months')
+    it('parses new (?y=4&m=10, ?y=2&m=0, ?y=0&m=6) and legacy (?y=2.1, ?y=4.5, ?y=2) URL params without converting decimals into months', () => {
+      // Legacy decimal-only URLs (m absent)
+      const legacy21 = parseDurationQueryParams('2.1', null)
+      const feLegacy21 = feParseDurationQueryParams('2.1', null)
+      for (const res of [legacy21, feLegacy21]) {
+        expect(res.decimalYears).toBe(2.1)
+        expect(res.yearsWhole).toBe('')
+        expect(res.months).toBe('')
+        expect(res.isLegacyDecimal).toBe(true)
+        expect(res.text).toBe('2.1 years')
+      }
+      expect(
+        feFormatDurationValue(feLegacy21.decimalYears, feLegacy21.yearsWhole, feLegacy21.months, 'short', {
+          preserveLegacyDecimal: feLegacy21.isLegacyDecimal,
+        }),
+      ).toBe('2.1 yrs')
 
-      const legacy = parseDurationQueryParams('2.1', null)
-      expect(legacy.decimalYears).toBe(2.1)
-      expect(legacy.yearsWhole).toBe('2')
-      expect(legacy.months).toBe('1')
-      expect(feParseDurationQueryParams('2.1', null).decimalYears).toBe(2.1)
+      const legacy45 = parseDurationQueryParams('4.5', null)
+      const feLegacy45 = feParseDurationQueryParams('4.5', null)
+      for (const res of [legacy45, feLegacy45]) {
+        expect(res.decimalYears).toBe(4.5)
+        expect(res.yearsWhole).toBe('')
+        expect(res.months).toBe('')
+        expect(res.isLegacyDecimal).toBe(true)
+        expect(res.text).toBe('4.5 years')
+        expect(res.text).not.toContain('month')
+      }
+      expect(
+        feFormatDurationValue(feLegacy45.decimalYears, feLegacy45.yearsWhole, feLegacy45.months, 'short', {
+          preserveLegacyDecimal: feLegacy45.isLegacyDecimal,
+        }),
+      ).toBe('4.5 yrs')
+
+      const legacy2 = parseDurationQueryParams('2', null)
+      const feLegacy2 = feParseDurationQueryParams('2', null)
+      for (const res of [legacy2, feLegacy2]) {
+        expect(res.decimalYears).toBe(2)
+        expect(res.yearsWhole).toBe('')
+        expect(res.months).toBe('')
+        expect(res.isLegacyDecimal).toBe(true)
+        expect(res.text).toBe('2 years')
+      }
+
+      // New separate Years & Months URLs (m present)
+      const modern410 = parseDurationQueryParams('4', '10')
+      const feModern410 = feParseDurationQueryParams('4', '10')
+      for (const res of [modern410, feModern410]) {
+        expect(res.yearsWhole).toBe('4')
+        expect(res.months).toBe('10')
+        expect(res.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
+        expect(res.isLegacyDecimal).toBe(false)
+        expect(res.text).toBe('4 years, 10 months')
+      }
+      expect(
+        feFormatDurationValue(feModern410.decimalYears, feModern410.yearsWhole, feModern410.months, 'short', {
+          preserveLegacyDecimal: feModern410.isLegacyDecimal,
+        }),
+      ).toBe('4 yrs 10 mos')
+
+      const modern20 = parseDurationQueryParams('2', '0')
+      const feModern20 = feParseDurationQueryParams('2', '0')
+      for (const res of [modern20, feModern20]) {
+        expect(res.yearsWhole).toBe('2')
+        expect(res.months).toBe('0')
+        expect(res.decimalYears).toBe(2)
+        expect(res.isLegacyDecimal).toBe(false)
+        expect(res.text).toBe('2 years')
+      }
+
+      const modern06 = parseDurationQueryParams('0', '6')
+      const feModern06 = feParseDurationQueryParams('0', '6')
+      for (const res of [modern06, feModern06]) {
+        expect(res.yearsWhole).toBe('0')
+        expect(res.months).toBe('6')
+        expect(res.decimalYears).toBe(0.5)
+        expect(res.isLegacyDecimal).toBe(false)
+        expect(res.text).toBe('6 months')
+      }
+      expect(
+        feFormatDurationValue(feModern06.decimalYears, feModern06.yearsWhole, feModern06.months, 'short', {
+          preserveLegacyDecimal: feModern06.isLegacyDecimal,
+        }),
+      ).toBe('6 mos')
+
+      // Refresh / repeated parsing stability
+      expect(feParseDurationQueryParams('2.1', null)).toEqual(feLegacy21)
+      expect(feParseDurationQueryParams('4', '10')).toEqual(feModern410)
+
+      // Calculation engine receives exact decimals for both formats (5-year Ontario ESA cutoff intact)
+      const calcLegacy21 = computeFreeResult('CA', {
+        province: 'ON',
+        age: 50,
+        years: feLegacy21.decimalYears,
+        salary: 104000,
+        payroll: 'yes',
+      }) as { covered: true; minimum: { weeks: number; severanceWeeks: number } }
+      expect(calcLegacy21.minimum.severanceWeeks).toBe(0)
+      expect(calcLegacy21.minimum.weeks).toBe(2)
+
+      const calcModern410 = computeFreeResult('CA', {
+        province: 'ON',
+        age: 50,
+        years: feModern410.decimalYears,
+        salary: 104000,
+        payroll: 'yes',
+      }) as { covered: true; minimum: { weeks: number; severanceWeeks: number } }
+      expect(calcModern410.minimum.severanceWeeks).toBe(0)
+      expect(calcModern410.minimum.weeks).toBe(4)
 
       // Text round-trip never concatenates "4 years, 10 months" into 410
       const parsedStr = parseDurationInput('4 years, 10 months')
@@ -574,7 +671,7 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(yearsRow?.display).toBe('4 years, 10 months')
     })
 
-    it('verifies frontend quick-start and question flows do not strip decimal points via .replace(/\\D/g, "") on y param', () => {
+    it('verifies frontend quick-start and question flows preserve legacy decimal URLs without stripping dots or auto-converting to months', () => {
       const caFlow = fs.readFileSync(path.resolve(__dirname, '../../../src/app/questions/CanadaFlow.tsx'), 'utf8')
       const usFlow = fs.readFileSync(path.resolve(__dirname, '../../../src/app/questions/USFlow.tsx'), 'utf8')
       const quickForm = fs.readFileSync(path.resolve(__dirname, '../../../src/components/landing/QuickCheckForm.tsx'), 'utf8')
@@ -583,6 +680,10 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(usFlow).not.toContain('y.replace(/\\D/g')
       expect(caFlow).toContain('parseDurationQueryParams')
       expect(usFlow).toContain('parseDurationQueryParams')
+      expect(caFlow).toContain('preserveLegacyDecimal')
+      expect(usFlow).toContain('preserveLegacyDecimal')
+      expect(caFlow).not.toContain('decimalToYearsAndMonths(parseFloat(state.years))')
+      expect(usFlow).not.toContain('decimalToYearsAndMonths(parseFloat(state.years))')
       expect(quickForm).toContain('qsMonths')
       expect(quickForm).toContain('How long did you work there?')
     })

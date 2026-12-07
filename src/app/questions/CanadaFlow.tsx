@@ -11,7 +11,6 @@ import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { saveFreeCheck } from "@/lib/api/fairexit";
 import { saveReportInputs } from "@/lib/report-storage";
 import {
-  decimalToYearsAndMonths,
   formatDurationValue,
   isValidMonthsInput,
   isValidYearsInput,
@@ -130,6 +129,7 @@ function getCanadaVerdict(s: {
   province: string;
   age: number;
   years: number;
+  isLegacyDecimal?: boolean;
   salary: number;
   roleF: number;
   pay: Record<string, boolean>;
@@ -154,10 +154,10 @@ function getCanadaVerdict(s: {
   }
   if (s.years >= 10) {
     score += 3;
-    reasons.push([`${formatDurationValue(s.years)} of service — long tenure`, 1]);
+    reasons.push([`${formatDurationValue(s.years, undefined, undefined, "long", { preserveLegacyDecimal: s.isLegacyDecimal })} of service — long tenure`, 1]);
   } else if (s.years >= 5) {
     score += 2;
-    reasons.push([`${formatDurationValue(s.years)} of service`, 1]);
+    reasons.push([`${formatDurationValue(s.years, undefined, undefined, "long", { preserveLegacyDecimal: s.isLegacyDecimal })} of service`, 1]);
   } else if (s.years >= 2) {
     score += 1;
   }
@@ -419,14 +419,14 @@ function QuestionsContent() {
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
       const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
+      const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
+      const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
       const payload: Record<string, unknown> = {
         ...state,
         province: prov,
         years: yrsNum,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
-        ...(formatDurationValue(yrsNum, state.yearsWhole, state.months, "long")
-          ? { yearsText: formatDurationValue(yrsNum, state.yearsWhole, state.months, "long") }
-          : {}),
+        ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         ...(latest || {}),
       };
       caseSaving.current = saveFreeCheck("CA", payload)
@@ -465,7 +465,8 @@ function QuestionsContent() {
         }
       } catch {}
       const provName = PROVINCE_NAMES[state.province] || state.province || "Ontario";
-      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long");
+      const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
+      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
 
       saveReportInputs({
         country: "CA",
@@ -545,7 +546,9 @@ function QuestionsContent() {
     if (provName) parts.push(provName);
     const yrs =
       userAnswers.years ||
-      formatDurationValue(state.years, state.yearsWhole, state.months, "short");
+      formatDurationValue(state.years, state.yearsWhole, state.months, "short", {
+        preserveLegacyDecimal: Boolean(state.years !== "" && state.yearsWhole === "" && state.months === ""),
+      });
     if (yrs) parts.push(yrs);
     else {
       const a = userAnswers.age || state.age;
@@ -620,7 +623,9 @@ function QuestionsContent() {
       province: PROVINCE_NAMES[s.province] || s.province || "—",
       age: s.age || "—",
       years:
-        formatDurationValue(s.years, s.yearsWhole, s.months, "short") || "—",
+        formatDurationValue(s.years, s.yearsWhole, s.months, "short", {
+          preserveLegacyDecimal: Boolean(s.years !== "" && !s.yearsWhole && !s.months),
+        }) || "—",
       salary: s.salary ? `${kMoney(parseFloat(s.salary))}/yr` : "—",
       occupation: occLabel,
       payroll:
@@ -715,11 +720,16 @@ function QuestionsContent() {
     }));
   };
 
+  const isLegacyDecimalDuration = Boolean(
+    state.years !== "" && state.yearsWhole === "" && state.months === "",
+  );
+
   const formattedDurationShort = formatDurationValue(
     state.years,
     state.yearsWhole,
     state.months,
     "short",
+    { preserveLegacyDecimal: isLegacyDecimalDuration },
   );
 
   const hasPrefilledBasics = Boolean(
@@ -801,7 +811,7 @@ function QuestionsContent() {
     } else if (stepParam === "union") {
       setCurrentStep("union");
       if (a) saveAnswer("age", a);
-      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short"));
+      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short", { preserveLegacyDecimal: parsedDur.isLegacyDecimal }));
       if (s) saveAnswer("salary", `${Math.round(parseFloat(s) / 1000)}k/yr`);
       if (off) saveAnswer("offer", `$${off}`);
     } else if (
@@ -811,7 +821,7 @@ function QuestionsContent() {
     ) {
       setCurrentStep("province-stop");
       if (a) saveAnswer("age", a);
-      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short"));
+      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short", { preserveLegacyDecimal: parsedDur.isLegacyDecimal }));
       if (s) saveAnswer("salary", `${Math.round(parseFloat(s) / 1000)}k/yr`);
       if (off) saveAnswer("offer", `$${off}`);
     } else if (stepParam === "step-results" || stepParam === "results") {
@@ -896,6 +906,7 @@ function QuestionsContent() {
       province: state.province,
       age: parseInt(state.age, 10) || 0,
       years: parseFloat(state.years) || 0,
+      isLegacyDecimal: isLegacyDecimalDuration,
       salary: parseFloat(state.salary) || 0,
       roleF: state.roleFactor || 1,
       pay: state.pay,
@@ -2610,17 +2621,7 @@ function QuestionsContent() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (state.years && state.yearsWhole === "") {
-                            const parts = decimalToYearsAndMonths(parseFloat(state.years));
-                            setState((prev) => ({
-                              ...prev,
-                              yearsWhole: String(parts.years),
-                              months: String(parts.months),
-                            }));
-                          }
-                          setEditingBasics(true);
-                        }}
+                        onClick={() => setEditingBasics(true)}
                         className="ml-auto text-xs sm:text-[12.5px] font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3.5 py-1 hover:bg-[#f3faf6] transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         Change something
@@ -2764,6 +2765,11 @@ function QuestionsContent() {
                             </span>
                           </div>
                         </div>
+                        {isLegacyDecimalDuration && (
+                          <p className="mt-1 text-[11px] font-medium text-[#5a6b78]">
+                            From your link: {formatDurationValue(state.years, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: true })} (leave blank to keep, or enter years &amp; months)
+                          </p>
+                        )}
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">
@@ -2983,17 +2989,7 @@ function QuestionsContent() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (state.years && state.yearsWhole === "") {
-                            const parts = decimalToYearsAndMonths(parseFloat(state.years));
-                            setState((prev) => ({
-                              ...prev,
-                              yearsWhole: String(parts.years),
-                              months: String(parts.months),
-                            }));
-                          }
-                          setEditingBasics(true);
-                        }}
+                        onClick={() => setEditingBasics(true)}
                         className="ml-auto text-xs sm:text-[12.5px] font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3.5 py-1 hover:bg-[#f3faf6] transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         Change something
@@ -3137,6 +3133,11 @@ function QuestionsContent() {
                             </span>
                           </div>
                         </div>
+                        {isLegacyDecimalDuration && (
+                          <p className="mt-1 text-[11px] font-medium text-[#5a6b78]">
+                            From your link: {formatDurationValue(state.years, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: true })} (leave blank to keep, or enter years &amp; months)
+                          </p>
+                        )}
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">

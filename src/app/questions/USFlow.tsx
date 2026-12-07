@@ -385,7 +385,8 @@ export default function USFlow() {
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
       const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
-      const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long");
+      const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
+      const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
       const payload: Record<string, unknown> = {
         ...state,
         years: yrsNum,
@@ -414,7 +415,8 @@ export default function USFlow() {
         : yInt !== null
           ? toDecimalYears(yInt, mInt ?? 0)
           : 0;
-      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long");
+      const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
+      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
 
       saveReportInputs({
         country: "US",
@@ -593,10 +595,16 @@ export default function USFlow() {
     }));
   };
 
+  const isLegacyDecimalDuration = Boolean(
+    state.years !== "" && state.yearsWhole === "" && state.months === "",
+  );
+
   const getMobileSummarySnippet = () => {
     const parts: string[] = [];
     if (state.usState) parts.push(state.usState);
-    const durShort = formatDurationValue(state.years, state.yearsWhole, state.months, "short");
+    const durShort = formatDurationValue(state.years, state.yearsWhole, state.months, "short", {
+      preserveLegacyDecimal: isLegacyDecimalDuration,
+    });
     if (durShort) parts.push(durShort);
     else if (state.age) parts.push(`Age ${state.age}`);
 
@@ -756,7 +764,9 @@ export default function USFlow() {
       case "age":
         return state.age || "";
       case "years":
-        return formatDurationValue(state.years, state.yearsWhole, state.months, "short");
+        return formatDurationValue(state.years, state.yearsWhole, state.months, "short", {
+          preserveLegacyDecimal: isLegacyDecimalDuration,
+        });
       case "salary":
         return state.salary
           ? `$${Math.round(parseFloat(state.salary.replace(/[^0-9.]/g, "")) / 1000)}k/yr`
@@ -1912,6 +1922,11 @@ export default function USFlow() {
                             </span>
                           </div>
                         </div>
+                        {isLegacyDecimalDuration && (
+                          <p className="mt-1.5 text-[11px] font-medium text-[#5a6b78]">
+                            From your link: {formatDurationValue(state.years, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: true })} (leave blank to keep, or enter years &amp; months)
+                          </p>
+                        )}
                       </div>
                     </div>
 

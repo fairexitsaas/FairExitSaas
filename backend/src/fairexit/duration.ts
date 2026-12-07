@@ -82,6 +82,22 @@ export function formatDuration(years: number, months: number, style: 'long' | 's
 }
 
 /**
+ * Format a legacy decimal-year value verbatim (e.g. 2.1 -> "2.1 years", 4.5 -> "4.5 years", 2 -> "2 years")
+ * without interpreting the fractional part as months.
+ */
+export function formatLegacyDecimalDuration(
+  decimalYears: unknown,
+  style: 'long' | 'short' = 'long',
+): string {
+  const num = typeof decimalYears === 'number' ? decimalYears : parseFloat(String(decimalYears ?? ''))
+  if (!Number.isFinite(num) || num < 0) return ''
+  if (style === 'short') {
+    return num === 1 ? '1 yr' : `${num} yrs`
+  }
+  return num === 1 ? '1 year' : `${num} years`
+}
+
+/**
  * Format duration from either explicit (yearsWhole, months) or internal decimalYears.
  * Cleanly converts twelfths (e.g. 4.833333... -> "4 years, 10 months") while preserving
  * arbitrary legacy decimals like "14.6" when no explicit months were given.
@@ -91,6 +107,7 @@ export function formatDurationValue(
   explicitYears?: unknown,
   explicitMonths?: unknown,
   style: 'long' | 'short' = 'long',
+  opts?: { preserveLegacyDecimal?: boolean },
 ): string {
   const yInt = parseValidWholeInt(explicitYears)
   const mInt = explicitMonths === '' || explicitMonths === null || explicitMonths === undefined
@@ -98,6 +115,10 @@ export function formatDurationValue(
     : parseValidWholeInt(explicitMonths)
   if (yInt !== null && mInt !== null && mInt >= 0 && mInt <= 11) {
     return formatDuration(yInt, mInt, style)
+  }
+
+  if (opts?.preserveLegacyDecimal) {
+    return formatLegacyDecimalDuration(decimalYears, style)
   }
 
   const num = typeof decimalYears === 'number' ? decimalYears : parseFloat(String(decimalYears ?? ''))
@@ -126,12 +147,12 @@ export function formatDurationValue(
 export function parseDurationQueryParams(
   yParam?: string | null,
   mParam?: string | null,
-): { yearsWhole: string; months: string; decimalYears: number | null; text: string } {
+): { yearsWhole: string; months: string; decimalYears: number | null; isLegacyDecimal: boolean; text: string } {
   const yRaw = yParam != null ? String(yParam).trim() : ''
   const mRaw = mParam != null ? String(mParam).trim() : ''
 
   if (!yRaw && !mRaw) {
-    return { yearsWhole: '', months: '', decimalYears: null, text: '' }
+    return { yearsWhole: '', months: '', decimalYears: null, isLegacyDecimal: false, text: '' }
   }
 
   if (mRaw !== '') {
@@ -145,22 +166,26 @@ export function parseDurationQueryParams(
       yearsWhole: String(y),
       months: String(m),
       decimalYears: dec,
+      isLegacyDecimal: false,
       text: formatDuration(y, m),
     }
   }
 
-  // Legacy URL without `m` param: preserve decimal points (e.g. `?y=2.1` -> 2.1, NOT 21)
+  // Legacy URL without `m` param: preserve decimal points as pure decimal years (e.g. `?y=2.1` -> 2.1, `?y=4.5` -> 4.5)
+  if (/^-/.test(yRaw)) {
+    return { yearsWhole: '', months: '', decimalYears: null, isLegacyDecimal: false, text: '' }
+  }
   const cleanedDecimal = yRaw.replace(/[^0-9.]/g, '')
   const parsed = parseFloat(cleanedDecimal)
   if (!Number.isFinite(parsed) || parsed < 0) {
-    return { yearsWhole: '', months: '', decimalYears: null, text: '' }
+    return { yearsWhole: '', months: '', decimalYears: null, isLegacyDecimal: false, text: '' }
   }
-  const { years, months } = decimalToYearsAndMonths(parsed)
   return {
-    yearsWhole: String(years),
-    months: String(months),
+    yearsWhole: '',
+    months: '',
     decimalYears: parsed,
-    text: formatDurationValue(parsed, years, months),
+    isLegacyDecimal: true,
+    text: formatLegacyDecimalDuration(parsed, 'long'),
   }
 }
 
