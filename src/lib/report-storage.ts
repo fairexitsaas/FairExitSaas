@@ -5,6 +5,9 @@ export interface ReportInputs {
   state?: string;
   age?: number | string;
   years?: number | string;
+  yearsWhole?: number;
+  months?: number;
+  yearsText?: string;
   salary?: number | string;
   offer?: number | string;
   role?: string;

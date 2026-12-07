@@ -6,6 +6,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { formatDurationValue, parseDurationInput, validateYearsMonthsStrings } from "@/lib/duration";
+import { YearsMonthsField } from "@/components/report/YearsMonthsField";
 export { isBonusInOtherPay };
 import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
 import { useErrorModal } from "@/context/ErrorModalContext";
@@ -156,11 +159,11 @@ export const CA_FIELD_CONFIGS: Record<string, CAFieldConfig> = {
   },
   years: {
     type: "number",
-    label: "Years on the job",
+    label: "How long did you work there?",
     placeholder: "e.g. 14",
     formatSave: (v) => {
-      const num = v.replace(/[^0-9.]/g, "");
-      return num ? `${num} years` : v;
+      const parsed = parseDurationInput(v);
+      return parsed ? parsed.text : v;
     },
   },
   salary: {
@@ -407,7 +410,9 @@ export default function CanadaReviewPage({
       id: "years",
       section: "you",
       label: "Years on the job",
-      value: answers.years !== undefined && answers.years !== null ? `${answers.years} years` : (data.years ? `${data.years} years` : ""),
+      value: answers.years !== undefined && answers.years !== null
+        ? formatDurationValue(answers.years, answers.yearsWhole, answers.months, "long")
+        : (data.years ? formatDurationValue(data.years, data.yearsWhole, data.months, "long") : ""),
       source: "From your answers",
       confirmed: false,
     },
@@ -591,10 +596,14 @@ export default function CanadaReviewPage({
         setLocationMismatch(res.reviewModel.locationMismatch);
       }
 
-      // 1. Process Offer Conflict
+      // 1. Process Offer Conflict (C1: sum payment_items totals via resolveDocumentOfferFromFacts)
       const confOffer = conflicts.find((c: any) => c.key === 'offer_amount');
       const fOffer = pickExtractedFact(facts, 'offer_amount');
-      const dOfferNum = fOffer?.value ? Number(String(fOffer.value).replace(/[^0-9.]/g, '')) : null;
+      const docOfferResolved = resolveDocumentOfferFromFacts(facts);
+      const dOfferNum =
+        typeof confOffer?.document?.value === 'number'
+          ? confOffer.document.value
+          : docOfferResolved.amount ?? (fOffer?.value ? Number(String(fOffer.value).replace(/[^0-9.]/g, '')) : null);
       const iOfferNum = parseOfferNumber(res?.answers?.offer) ?? intakeOfferNum;
       const offerRowStatus = checkRows.offer_amount?.status;
       const offerAlreadyResolved =
@@ -648,16 +657,16 @@ export default function CanadaReviewPage({
         docOffVal = confOffer.document.display || (dOfferNum ? `$${dOfferNum.toLocaleString()}` : String(fOffer?.value || ""));
         intakeOffVal = confOffer.answers.display || (iOfferNum ? `$${iOfferNum.toLocaleString()}` : "");
         setDocOfferDisplay(docOffVal);
-        setDocOfferQuote(confOffer.document.quote || fOffer?.quote || "");
-        setDocOfferWhere(confOffer.document.where || fOffer?.where || "");
+        setDocOfferQuote(confOffer.document.quote || docOfferResolved.quote || fOffer?.quote || "");
+        setDocOfferWhere(confOffer.document.where || docOfferResolved.where || fOffer?.where || "");
         setIntakeOfferDisplay(intakeOffVal);
       } else if (!offerAlreadyResolved && dOfferNum !== null && iOfferNum !== null && Math.abs(dOfferNum - iOfferNum) >= 1) {
         setHasOfferConflict(true);
         docOffVal = `$${dOfferNum.toLocaleString()}`;
         intakeOffVal = `$${iOfferNum.toLocaleString()}`;
         setDocOfferDisplay(docOffVal);
-        setDocOfferQuote(fOffer?.quote || "");
-        setDocOfferWhere(fOffer?.where || "");
+        setDocOfferQuote(docOfferResolved.quote || fOffer?.quote || "");
+        setDocOfferWhere(docOfferResolved.where || fOffer?.where || "");
         setIntakeOfferDisplay(intakeOffVal);
       } else {
         setHasOfferConflict(false);
@@ -705,13 +714,14 @@ export default function CanadaReviewPage({
         Boolean(checkRows.years?.status) ||
         Boolean(corrections.years);
       if (confYears && !yearsAlreadyResolved) {
+        const activeAnsYears = res?.answers || answers;
         setHasYearsConflict(true);
         const dv = typeof confYears.document?.value === 'number' ? confYears.document.value : Number(confYears.document?.value);
         setDocYearsValue(Number.isFinite(dv) ? dv : null);
-        setDocYearsDisplay(confYears.document?.display || (Number.isFinite(dv) ? `${dv} years` : ""));
+        setDocYearsDisplay(confYears.document?.display || (Number.isFinite(dv) ? formatDurationValue(dv, undefined, undefined, "long") : ""));
         setDocYearsQuote(confYears.document?.quote || "");
         setDocYearsWhere(confYears.document?.where || "");
-        setIntakeYearsDisplay(confYears.answers?.display || ((res?.answers || answers)?.years ? `${(res?.answers || answers).years} years` : ""));
+        setIntakeYearsDisplay(confYears.answers?.display || (activeAnsYears?.years ? formatDurationValue(activeAnsYears.years, activeAnsYears.yearsWhole, activeAnsYears.months, "long") : ""));
       } else {
         setHasYearsConflict(false);
       }
@@ -793,8 +803,12 @@ export default function CanadaReviewPage({
           } else if (fact && fact.value !== null && fact.value !== undefined && fact.value !== "") {
             let formatted = String(fact.value);
             if (factKey === 'offer_amount') {
-              const n = Number(formatted.replace(/[^0-9.]/g, ''));
-              formatted = n > 0 ? `${n.toLocaleString()}` : formatted;
+              if (docOfferResolved.amount !== null && docOfferResolved.summary.hasOfferPayments) {
+                formatted = `$${docOfferResolved.amount.toLocaleString()}`;
+              } else {
+                const n = Number(formatted.replace(/[^0-9.]/g, ''));
+                formatted = n > 0 ? `${n.toLocaleString()}` : formatted;
+              }
             } else if (factKey === 'notice_weeks') {
               formatted = formatted.includes('week') ? formatted : `${formatted} weeks of pay`;
             } else if (factKey === 'vacation_on_notice') {
@@ -827,8 +841,10 @@ export default function CanadaReviewPage({
               confirmed = true;
               if (checkRow.value !== null && checkRow.value !== undefined && checkRow.value !== '') {
                 if (item.id === 'age') val = String(checkRow.value);
-                else if (item.id === 'years') val = `${checkRow.value} years`;
-                else if (item.id === 'salary') {
+                else if (item.id === 'years') {
+                  const isAns = activeAnswers?.years !== undefined && Math.abs(Number(checkRow.value) - Number(activeAnswers.years)) < 0.0005;
+                  val = formatDurationValue(checkRow.value, isAns ? activeAnswers?.yearsWhole : undefined, isAns ? activeAnswers?.months : undefined, "long") || String(checkRow.value);
+                } else if (item.id === 'salary') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
                   val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(checkRow.value);
                 } else if (item.id === 'offerMoney') {
@@ -841,7 +857,7 @@ export default function CanadaReviewPage({
               userChanged = true;
               const rawCorrected = checkRow.user_value ?? checkRow.value;
               if (item.id === 'years') {
-                val = String(rawCorrected).includes('year') ? String(rawCorrected) : `${rawCorrected} years`;
+                val = parseDurationInput(rawCorrected)?.text || formatDurationValue(rawCorrected) || String(rawCorrected);
               } else if (item.id === 'salary' || item.id === 'offerMoney') {
                 const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
                 val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(rawCorrected);
@@ -852,7 +868,9 @@ export default function CanadaReviewPage({
             }
           } else if (correction) {
             userChanged = true;
-            val = String(correction.user_value);
+            val = item.id === 'years'
+              ? (parseDurationInput(correction.user_value)?.text || String(correction.user_value))
+              : String(correction.user_value);
             userChangeAck = !!correction.change_ack;
             if (correction.status === 'confirmed') confirmed = true;
           }
@@ -860,6 +878,8 @@ export default function CanadaReviewPage({
           if (!checkRow && !correction) {
             if (item.id === 'age' && docAge) {
               origVal = String(docAge.value);
+            } else if (item.id === 'years' && activeAnswers?.years !== undefined && activeAnswers?.years !== null) {
+              val = formatDurationValue(activeAnswers.years, activeAnswers.yearsWhole, activeAnswers.months, "long") || val;
             } else if (item.id === 'salary' && docPay) {
               origVal = `$${Math.round(docPay.value).toLocaleString()}`;
             }
@@ -1218,7 +1238,11 @@ export default function CanadaReviewPage({
   };
 
   const handleChooseYearsConflict = async (choice: "contract" | "told") => {
-    const chosenVal = choice === "contract" && docYearsValue !== null ? `${docYearsValue} years` : (intakeYearsDisplay || docYearsDisplay);
+    const rawChosen = choice === "contract" && docYearsValue !== null ? docYearsValue : (intakeYearsDisplay || docYearsDisplay);
+    const parsedChosen = parseDurationInput(rawChosen);
+    const chosenVal = choice === "contract"
+      ? (docYearsDisplay || parsedChosen?.text || (docYearsValue !== null ? formatDurationValue(docYearsValue) : ""))
+      : (parsedChosen?.text || intakeYearsDisplay || docYearsDisplay);
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
       setYearsConflictBusy(true);
@@ -1228,11 +1252,13 @@ export default function CanadaReviewPage({
           await fairexit.resolveConflict(activeCaseId, 'years', choice === "contract" ? 'document' : 'answers');
         } catch (apiErr) {
           if (apiErr instanceof FairExitApiError && apiErr.status === 404) {
-            const numericYears = Number(String(chosenVal).replace(/[^0-9.]/g, ""));
+            const numericYears = choice === "contract" && docYearsValue !== null
+              ? docYearsValue
+              : (parsedChosen?.decimalYears ?? NaN);
             await fairexit.saveReviewData(activeCaseId, {
               key: 'years',
               action: choice === 'contract' ? 'confirm' : 'change',
-              value: Number.isFinite(numericYears) && numericYears > 0 ? numericYears : chosenVal,
+              value: Number.isFinite(numericYears) && numericYears >= 0 ? numericYears : chosenVal,
             });
           } else {
             throw apiErr;
@@ -1252,9 +1278,15 @@ export default function CanadaReviewPage({
     setYearsConflictError("");
     setConflictBlockNotice("");
     setBuildError("");
-    const chosenNum = Number(String(chosenVal || "").replace(/[^0-9.]/g, ""));
-    if (Number.isFinite(chosenNum) && chosenNum > 0) {
-      saveReportInputs({ years: chosenNum });
+    if (parsedChosen) {
+      saveReportInputs({
+        years: choice === "contract" && docYearsValue !== null ? docYearsValue : parsedChosen.decimalYears,
+        yearsWhole: parsedChosen.years,
+        months: parsedChosen.months,
+        yearsText: parsedChosen.text,
+      });
+    } else if (choice === "contract" && docYearsValue !== null) {
+      saveReportInputs({ years: docYearsValue });
     }
     setItems((prev) =>
       prev.map((i) =>
@@ -1468,7 +1500,8 @@ export default function CanadaReviewPage({
           });
         } else {
           const keyMap = CA_KEY_MAP;
-          fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: formattedVal }).catch(() => {});
+          const backendVal = id === 'years' ? (parseDurationInput(formattedVal)?.decimalYears ?? formattedVal) : formattedVal;
+          fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
           syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", formattedVal);
         }
       } else {
@@ -1557,7 +1590,15 @@ export default function CanadaReviewPage({
     if (id === "years") {
       yearsResolvedLocallyRef.current = true;
       setYearsConflictChoice(kind === "doc" ? "contract" : "told");
-      if (cleanNum !== null) saveReportInputs({ years: cleanNum });
+      const parsedYears = valStr ? parseDurationInput(valStr) : null;
+      if (parsedYears) {
+        saveReportInputs({
+          years: parsedYears.decimalYears,
+          yearsWhole: parsedYears.years,
+          months: parsedYears.months,
+          yearsText: parsedYears.text,
+        });
+      }
       return;
     }
     if (id === "contractLimit") {
@@ -2897,6 +2938,7 @@ function ItemCardInlineEditor({
   onAddClearerCopy: () => void;
 }) {
   const type = fieldConfig?.type || "text";
+  const isDurationItem = item.id === "years";
   const [localInput, setLocalInput] = useState(() => {
     if (item.inlineInputValue !== undefined) return item.inlineInputValue;
     if (type === "dollar") {
@@ -2907,6 +2949,15 @@ function ItemCardInlineEditor({
     }
     return item.value;
   });
+  const [yearsPart, setYearsPart] = useState(() => {
+    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
+    return parsed ? String(parsed.years) : "";
+  });
+  const [monthsPart, setMonthsPart] = useState(() => {
+    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
+    return parsed ? String(parsed.months) : "";
+  });
+  const [durationError, setDurationError] = useState<string | null>(null);
 
   const label =
     fieldConfig?.label ||
@@ -2976,6 +3027,18 @@ function ItemCardInlineEditor({
               autoFocus
             />
           </div>
+        ) : isDurationItem ? (
+          <YearsMonthsField
+            years={yearsPart}
+            months={monthsPart}
+            onChange={(nextY, nextM) => {
+              setYearsPart(nextY);
+              setMonthsPart(nextM);
+              setDurationError(null);
+            }}
+            error={durationError}
+            autoFocus
+          />
         ) : (
           <input
             type="text"
@@ -2991,7 +3054,19 @@ function ItemCardInlineEditor({
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"
-          onClick={() => onSave(localInput, false)}
+          onClick={() => {
+            if (isDurationItem) {
+              const check = validateYearsMonthsStrings(yearsPart, monthsPart);
+              if (!check.ok) {
+                setDurationError(check.error);
+                return;
+              }
+              setDurationError(null);
+              onSave(check.text, false);
+              return;
+            }
+            onSave(localInput, false);
+          }}
           className="h-[40px] px-5 rounded-[8px] bg-[#062C55] hover:bg-[#041D38] text-white font-[700] text-[14px] transition cursor-pointer"
         >
           Save

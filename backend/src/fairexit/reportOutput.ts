@@ -11,11 +11,15 @@ import { fmtLongDate, fmtMoney, parseDate, yearsBetween } from './values'
 import { reportQrSvg, reportLawyerUrl } from './reportQr'
 import type { SourceRow } from './regionData'
 import type { Jurisdiction } from './jurisdictions'
+import { resolveOfferAndPayments, summarizePayments, type ResolvedOfferTotals } from './payments'
+import { formatDurationValue } from './duration'
+import { formatCourtDollarRangeExact, formatCourtMonthsRange, normalizeDuplicateRangeText } from './courtRange'
 
 export interface PaymentItemEntry {
   label: string
   amount?: number | null
   quote?: string | null
+  note?: string | null
   expired?: boolean
 }
 
@@ -23,6 +27,7 @@ export interface ReportPayments {
   unconditional?: PaymentItemEntry[]
   conditional?: PaymentItemEntry[]
   held_or_forfeited?: PaymentItemEntry[]
+  owed_anyway?: PaymentItemEntry[]
   total_unconditional?: number | null
   total_if_signed?: number | null
 }
@@ -156,7 +161,7 @@ export function ruleWarnings(
     for (const v of [p.total_unconditional, p.total_if_signed]) {
       if (typeof v === 'number' && Number.isFinite(v)) paymentTotals.push(Math.round(v))
     }
-    for (const group of [p.unconditional, p.conditional, p.held_or_forfeited]) {
+    for (const group of [p.unconditional, p.conditional, p.held_or_forfeited, p.owed_anyway]) {
       if (Array.isArray(group)) {
         for (const item of group) {
           if (typeof item?.amount === 'number' && Number.isFinite(item.amount)) {
@@ -165,6 +170,8 @@ export function ruleWarnings(
         }
       }
     }
+    const pmtSummary = summarizePayments(p)
+    paymentTotals.push(pmtSummary.paidEitherWay, pmtSummary.conditionalAdded, pmtSummary.ifSigned, pmtSummary.owedAnywayTotal)
   }
 
   const ctx: AllowedContext | undefined = (allowedAmounts as AllowedAmountsList)?.context
@@ -354,6 +361,7 @@ export interface ReportNumbers {
   minimum: { amount: number | null; weeks: number | null; terminationWeeks?: number | null; severanceWeeks?: number | null; weeklyPay?: number | null; none: boolean; statute_short?: string; arithmetic?: string }
   range: { low: number; high: number; lowMonths: number; highMonths: number; basis: string } | null
   offer: number | null
+  payments?: { paidEitherWay: number; ifSigned: number; conditionalAdded: number; owedAnywayTotal: number; isUserOverride: boolean } | null
   gauge: { low: number; high: number; offer: number; position: number; label: string } | null
   factorValues: Record<string, string>
 }
@@ -384,7 +392,13 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
   }
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   const m = input.minimum || {}
-  const offer = n(val('offer_amount'))
+  const resolvedOffer = resolveOfferAndPayments({
+    confirmedOfferRow: rows.offer_amount,
+    payments: input.payments || null,
+    callAFacts: Array.isArray(input.call_a?.facts) ? input.call_a.facts : null,
+    fallbackAnswerOffer: input.answers?.offer,
+  })
+  const offer = resolvedOffer.offerAmount
   const range = input.range && Number.isFinite(input.range.high) ? input.range : null
   let gauge: ReportNumbers['gauge'] = null
   if (country === 'CA' && range && n(m.amount) !== null && offer !== null && range.high > m.amount) {
@@ -402,7 +416,7 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
   const years = val('years') ?? confirmedDocYearsFromRows(rows) ?? a.years
   const age = val('age') ?? a.age
   const factorValues: Record<string, string> = {}
-  if (years != null) factorValues.service = `${years} years`
+  if (years != null) factorValues.service = formatDurationValue(years, a.yearsWhole, a.months, 'long') || `${years} years`
   if (age != null) factorValues.age = String(age)
   if (val('role') || a.role) factorValues.job_level = String(val('role') || a.role)
   if (a.similar_jobs) factorValues.similar_jobs = String(a.similar_jobs).replace(/ similar jobs nearby$/, '')
@@ -411,6 +425,17 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
     minimum: { amount: n(m.amount), weeks: n(m.weeks), terminationWeeks: n(m.terminationWeeks), severanceWeeks: n(m.severanceWeeks), weeklyPay: n(m.weekly_pay), none: !!m.none, statute_short: m.statute_short, arithmetic: m.arithmetic },
     range: range ? { low: range.low, high: range.high, lowMonths: range.lowMonths, highMonths: range.highMonths, basis: range.basis } : null,
     offer,
+    ...(resolvedOffer.payments.hasAnyPayments
+      ? {
+          payments: {
+            paidEitherWay: resolvedOffer.paidEitherWay,
+            ifSigned: resolvedOffer.ifSigned,
+            conditionalAdded: resolvedOffer.conditionalAdded,
+            owedAnywayTotal: resolvedOffer.owedAnywayTotal,
+            isUserOverride: resolvedOffer.isUserOverride,
+          },
+        }
+      : {}),
     gauge,
     factorValues,
   }
@@ -651,12 +676,16 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   // 4. Service
   const confirmedYearsRow = isRowConfirmed(cfRows.years) ? cfRows.years : null
   const confirmedYearsVal = confirmedYearsRow?.value ?? confirmedDocYearsFromRows(cfRows)
-  let yearsStr = confirmedYearsVal != null ? `${confirmedYearsVal} years` : nb?.factorValues?.service
+  let yearsStr = confirmedYearsVal != null
+    ? (formatDurationValue(confirmedYearsVal, confirmedYearsRow ? undefined : a.yearsWhole, confirmedYearsRow ? undefined : a.months, 'long') || `${confirmedYearsVal} years`)
+    : nb?.factorValues?.service
   if (!yearsStr && r.cover?.role_line) {
-    const sm = r.cover.role_line.match(/\b(\d+(?:\.\d+)?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?service)?(?:\s*\d+\s*(?:months?|mo))?)/i)
+    const sm = r.cover.role_line.match(/\b(\d+(?:\.\d+)?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?service)?(?:\s*(?:,?\s*)\d+\s*(?:months?|mos?))?)/i)
     if (sm) yearsStr = sm[1]
   }
-  if (!yearsStr && a.years) yearsStr = `${a.years} years`
+  if (!yearsStr && a.years != null) {
+    yearsStr = formatDurationValue(a.years, a.yearsWhole, a.months, 'long') || `${a.years} years`
+  }
   if (!yearsStr) yearsStr = 'Not stated'
 
   // 5. Pay / Salary
@@ -668,16 +697,33 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   }
   if (!salaryStr) salaryStr = 'Not stated'
 
-  // 6. Offer
+  // 6. Offer (C1: sum payment totals via resolveOfferAndPayments; never trust single payment line over total)
   const offerCheck = r.checks?.find((c) => /offer/i.test(c.topic))
-  let offerStr = nb?.offer != null ? money(nb.offer) : null
-  if (!offerStr && r.payments?.total_unconditional != null && Number.isFinite(Number(r.payments.total_unconditional))) {
-    offerStr = money(Number(r.payments.total_unconditional))
-  }
+  const callAFacts = Array.isArray(m.input?.call_a?.facts) ? m.input.call_a.facts : null
+  const resolvedOffer: ResolvedOfferTotals = resolveOfferAndPayments({
+    confirmedOfferRow: cfRows.offer_amount,
+    payments: r.payments || m.input?.payments || null,
+    callAFacts,
+    fallbackAnswerOffer: a.offer ?? m.input?.answers?.offer,
+    fallbackCheckOffer: offerCheck?.letter_says ? extractAmountStr(offerCheck.letter_says) : null,
+  })
+  const offerNum = resolvedOffer.offerAmount ?? (nb?.offer != null ? nb.offer : null)
+  let offerStr = offerNum != null ? money(offerNum) : null
   if (!offerStr && offerCheck?.letter_says) {
     offerStr = extractAmountStr(offerCheck.letter_says)
   }
   if (!offerStr) offerStr = 'Not stated'
+  const paidEitherWay = resolvedOffer.paidEitherWay
+  const ifSigned = resolvedOffer.ifSigned
+  const conditionalAdded = resolvedOffer.conditionalAdded
+  const owedAnywayTotal = resolvedOffer.owedAnywayTotal
+  const isUserOverride = resolvedOffer.isUserOverride
+  const paidEitherWayStr = paidEitherWay > 0 ? money(paidEitherWay) : '$0'
+  const ifSignedStr = ifSigned > 0 ? money(ifSigned) : '$0'
+  const offerGlanceStr =
+    !isUserOverride && resolvedOffer.payments.hasOfferPayments && paidEitherWay > 0 && conditionalAdded > 0 && offerNum === ifSigned
+      ? `${offerStr} (${paidEitherWayStr} paid either way)`
+      : offerStr
 
   // Check if offer is additional to minimum
   const isOfferAdditional = /additional to|on top of/i.test(offerCheck?.letter_says || '') || /on top of/i.test(r.glance || '')
@@ -737,6 +783,9 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   }
   const lowAmt = rangeLow !== null ? money(rangeLow) : ''
   const highAmt = rangeHigh !== null ? money(rangeHigh) : ''
+  const rangeExactStr = formatCourtDollarRangeExact(rangeLow, rangeHigh, money, { upToIfNoLow: true })
+  const rangeMonthsLong = rangeLowMonths && rangeHighMonths ? formatCourtMonthsRange(rangeLowMonths, rangeHighMonths, 'long') : ''
+  const rangeMonthsShort = rangeLowMonths && rangeHighMonths ? formatCourtMonthsRange(rangeLowMonths, rangeHighMonths, 'short') : ''
 
   return {
     clientName,
@@ -745,7 +794,17 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     employerName,
     yearsStr,
     salaryStr,
+    offerNum,
     offerStr,
+    offerGlanceStr,
+    paidEitherWay,
+    ifSigned,
+    conditionalAdded,
+    owedAnywayTotal,
+    isUserOverride,
+    paidEitherWayStr,
+    ifSignedStr,
+    resolvedOffer,
     isOfferAdditional,
     minAmount,
     minWeeks,
@@ -758,6 +817,9 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     rangeHighMonths,
     lowAmt,
     highAmt,
+    rangeExactStr,
+    rangeMonthsLong,
+    rangeMonthsShort,
     weeklyPayNum,
     salaryNum,
   }
@@ -966,15 +1028,17 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   // -------------------------------------------------------------------------
   const a = m.answers || {}
   const pmt = r.payments && typeof r.payments === 'object' ? r.payments : null
-  const pmtUncond = Array.isArray(pmt?.unconditional) ? pmt!.unconditional : []
-  const pmtCond = Array.isArray(pmt?.conditional) ? pmt!.conditional : []
-  const pmtHeld = Array.isArray(pmt?.held_or_forfeited) ? pmt!.held_or_forfeited : []
+  const pmtSummary = pmt ? summarizePayments(pmt) : null
+  const pmtUncond = pmtSummary ? pmtSummary.eitherWay : []
+  const pmtCond = pmtSummary ? pmtSummary.ifSignedItems : []
+  const pmtOwed = pmtSummary ? pmtSummary.owedAnyway : []
+  const pmtHeld = pmtSummary ? pmtSummary.heldOrForfeited : []
   const hasPaymentsBlock = Boolean(
-    pmt &&
-    (pmtUncond.length > 0 || pmtCond.length > 0 || pmtHeld.length > 0 || pmt.total_unconditional != null || pmt.total_if_signed != null)
+    pmtSummary &&
+    (pmtUncond.length > 0 || pmtCond.length > 0 || pmtOwed.length > 0 || pmtHeld.length > 0 || pmt?.total_unconditional != null || pmt?.total_if_signed != null)
   )
   const fmtPayAmt = (amt: unknown) => (typeof amt === 'number' && Number.isFinite(amt) ? money(amt) : null)
-  const paymentsHtml = hasPaymentsBlock ? `
+  const paymentsHtml = hasPaymentsBlock && pmtSummary ? `
     <div class="payments-block">
       <div class="payments-grid">
         <div class="payments-col">
@@ -983,8 +1047,8 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             const amtStr = fmtPayAmt(item.amount)
             return `<div class="payment-row"><span>${esc(item.label)}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
           }).join('') : '<div class="payment-row muted"><span>None listed</span></div>'}
-          ${pmt?.total_unconditional != null && Number.isFinite(Number(pmt.total_unconditional)) ? `
-          <div class="payment-total-row"><span>Total paid either way</span><b>${esc(money(Number(pmt.total_unconditional)))}</b></div>` : ''}
+          ${pmtSummary.hasOfferPayments || (pmt?.total_unconditional != null && Number.isFinite(Number(pmt.total_unconditional))) ? `
+          <div class="payment-total-row"><span>Total paid either way</span><b>${esc(money(pmtSummary.paidEitherWay))}</b></div>` : ''}
         </div>
         <div class="payments-col">
           <div class="payments-col-title">ONLY IF YOU SIGN</div>
@@ -992,10 +1056,20 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             const amtStr = fmtPayAmt(item.amount)
             return `<div class="payment-row"><span>${esc(item.label)}${item.expired ? ' (deadline passed)' : ''}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
           }).join('') : '<div class="payment-row muted"><span>None listed</span></div>'}
-          ${pmt?.total_if_signed != null && Number.isFinite(Number(pmt.total_if_signed)) ? `
-          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(Number(pmt.total_if_signed)))}</b></div>` : ''}
+          ${pmtSummary.hasOfferPayments || (pmt?.total_if_signed != null && Number.isFinite(Number(pmt.total_if_signed))) ? `
+          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(pmtSummary.ifSigned))}</b></div>` : ''}
         </div>
       </div>
+      ${pmtOwed.length ? `
+      <div class="payments-held payments-owed">
+        <div class="payments-col-title">Owed to you anyway</div>
+        ${pmtOwed.map((item) => {
+          const amtStr = fmtPayAmt(item.amount)
+          return `<div class="payment-row"><span>${esc(item.label)}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
+        }).join('')}
+        ${pmtSummary.owedAnywayTotal > 0 ? `
+        <div class="payment-total-row"><span>Total owed anyway</span><b>${esc(money(pmtSummary.owedAnywayTotal))}</b></div>` : ''}
+      </div>` : ''}
       ${pmtHeld.length ? `
       <div class="payments-held">
         <div class="payments-col-title">HELD OR FORFEITED</div>
@@ -1019,8 +1093,8 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
 
       <div class="glance-card">
         <div class="glance-narrative">
-          <p class="glance-lead">${esc(r.glance).replace(/(\$[0-9][0-9,]*(?:\.\d+)?)/g, '<b>$1</b>')}</p>
-          ${r.contract_note ? `<p class="glance-contract-note">${esc(r.contract_note)}</p>` : ''}
+          <p class="glance-lead">${esc(normalizeDuplicateRangeText(r.glance)).replace(/(\$[0-9][0-9,]*(?:\.\d+)?)/g, '<b>$1</b>')}</p>
+          ${r.contract_note ? `<p class="glance-contract-note">${esc(normalizeDuplicateRangeText(r.contract_note))}</p>` : ''}
         </div>
         <div class="glance-table">
           ${dyn.employerName && dyn.employerName !== 'Not stated' ? `
@@ -1046,7 +1120,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           ${dyn.offerStr && dyn.offerStr !== 'Not stated' ? `
           <div class="glance-row">
             <span class="glance-col-label">They offered</span>
-            <span class="glance-col-val bold">${esc(dyn.offerStr)}</span>
+            <span class="glance-col-val bold">${esc(dyn.offerGlanceStr)}</span>
           </div>` : ''}
           ${!isUS && dyn.minDisplayWithWeeks && dyn.minDisplayWithWeeks !== 'Not stated' ? `
           <div class="glance-row">
@@ -1168,14 +1242,14 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
                 <div class="ch-col col-2">${esc(c.letter_says || '—')}</div>
                 <div class="ch-col col-3">${esc(c.contract_says || '—')}</div>
                 <div class="ch-col col-4">
-                  ${esc(c.rule_says || '—')}
+                  ${esc(normalizeDuplicateRangeText(c.rule_says || '—'))}
                 </div>
                 <div class="ch-col col-5">
                   <div class="status-cell">
                     ${statusIcon(st)}
                     <div class="status-text-box">
                       <span class="status-title ${badgeClass}">${esc(STATUS_LABEL[st] || st)}</span>
-                      ${c.why ? `<span class="status-why">${esc(c.why)}</span>` : ''}
+                      ${c.why ? `<span class="status-why">${esc(normalizeDuplicateRangeText(c.why))}</span>` : ''}
                     </div>
                   </div>
                 </div>
@@ -1201,25 +1275,43 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const highAmt = dyn.highAmt
     const lowAmt = dyn.lowAmt
     const offerAmt = dyn.offerStr
-    const pos = nb?.gauge ? Math.round(nb.gauge.position * 100) : (dyn.isOfferAdditional ? 35 : 10)
+    const courtRangeExactStr = dyn.rangeExactStr || (lowAmt ? `${lowAmt}–${highAmt}` : highAmt)
+    const overallRangeStr = formatCourtDollarRangeExact(dyn.minAmount, dyn.rangeHigh, money) || `${minAmt} – ${highAmt}`
+    const offerNumForGauge = dyn.offerNum
+    const rangeDenom = dyn.rangeHigh > dyn.minAmount ? (dyn.rangeHigh - dyn.minAmount) : 0
+    const gaugePos = rangeDenom > 0 && offerNumForGauge !== null
+      ? Math.max(0, Math.min(1, (offerNumForGauge - dyn.minAmount) / rangeDenom))
+      : (nb?.gauge ? nb.gauge.position : (dyn.isOfferAdditional ? 0.35 : 0.08))
+    const pos = Math.round(gaugePos * 100)
 
     const termWeeks = nb?.minimum?.terminationWeeks ?? (nb?.minimum?.weeks != null && nb?.minimum?.severanceWeeks != null ? nb.minimum.weeks - nb.minimum.severanceWeeks : dyn.minWeeks)
     const sevWeeks = nb?.minimum?.severanceWeeks || 0
     const floorText = sevWeeks > 0
       ? `${termWeeks} weeks notice + ${sevWeeks} weeks severance pay`
       : `${termWeeks ?? dyn.minWeeks} weeks ${m.jurisdiction.has_statutory_severance ? 'notice' : 'compensation for length of service'}`
-    const monthsText = dyn.rangeLowMonths && dyn.rangeHighMonths ? `about ${dyn.rangeLowMonths}–${dyn.rangeHighMonths} months of base pay` : 'our estimate of a court award'
-    const needleText = dyn.isOfferAdditional ? `Your offer — ${offerAmt} on top of the legal minimum` : (nb?.gauge?.label || `Your offer — ${offerAmt}`)
+    const monthsText = dyn.rangeMonthsLong ? `about ${dyn.rangeMonthsLong} of base pay` : 'our estimate of a court award'
+    const computedGaugeLabel = offerNumForGauge !== null && dyn.minAmount !== null
+      ? (offerNumForGauge < dyn.minAmount
+          ? 'Your offer — below the legal minimum'
+          : gaugePos < 1 / 3
+            ? 'Your offer — on the low end'
+            : gaugePos < 2 / 3
+              ? 'Your offer — in the middle'
+              : 'Your offer — on the high end')
+      : null
+    const needleText = dyn.isOfferAdditional ? `Your offer — ${offerAmt} on top of the legal minimum` : (computedGaugeLabel || nb?.gauge?.label || `Your offer — ${offerAmt}`)
     const dashAt = needleText.indexOf('—')
     const needleLead = dashAt > 0 ? needleText.slice(0, dashAt + 1) : ''
     const needleRest = dashAt > 0 ? needleText.slice(dashAt + 1) : needleText
 
-    const userOffer = typeof nb?.offer === 'number' ? nb.offer : null
+    const userOffer = dyn.offerNum
     const offerStatusDesc = dyn.isOfferAdditional
       ? `Your letter offers <b>${offerAmt} on top of the legal minimum</b>.`
       : (dyn.minAmount !== null && userOffer !== null && userOffer < dyn.minAmount
-        ? `Your offer is <b>${money(dyn.minAmount - userOffer)} below the minimum</b>.`
-        : `Your offer is <b>${offerAmt}</b>.`)
+        ? `Your offer is <b>${money(dyn.minAmount - userOffer)} below the minimum</b>${!dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0 ? ` (${offerAmt} total if signed; ${dyn.paidEitherWayStr} paid either way)` : ''}.`
+        : (!dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0
+          ? `Your offer is <b>${offerAmt}</b> if you sign (${dyn.paidEitherWayStr} paid either way).`
+          : `Your offer is <b>${offerAmt}</b>.`))
 
 
     const rangeHtml = `
@@ -1234,14 +1326,14 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
 
         <div class="navy-feature-card">
           <div class="feature-card-kicker">ESTIMATED SEVERANCE RANGE</div>
-          <div class="feature-card-amount">${minAmt} – ${highAmt}</div>
+          <div class="feature-card-amount">${overallRangeStr}</div>
           <p class="feature-card-desc">
             Floor = ${esc(floorText)}. Top = ${monthsText}, which applies only if your contract doesn't validly limit you. ${offerStatusDesc}
           </p>
         </div>
 
         <div class="gauge-container">
-          ${gaugeSvg(nb?.gauge ? nb.gauge.position : (dyn.isOfferAdditional ? 0.35 : 0.08))}
+          ${gaugeSvg(gaugePos)}
           <div class="gauge-needle-label">${needleLead ? `<span class="gl-lead">${esc(needleLead)}</span> ` : ''}${esc(needleRest.trim())}</div>
         </div>
 
@@ -1256,7 +1348,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           </div>
           <div class="scale-footer-row">
             <span>Legal minimum ${minAmt}</span>
-            <span>${lowAmt ? `Likely open · courts ${lowAmt}–${highAmt}` : `Likely open · up to ${highAmt}`}</span>
+            <span>${lowAmt ? `Likely open · courts ${courtRangeExactStr}` : `Likely open · up to ${highAmt}`}</span>
           </div>
         </div>
 
@@ -1877,13 +1969,13 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
         <div class="detail-card">
           <div class="card-num-title">2 · What a court might award (our estimate)</div>
           <p class="detail-text">
-            If your contract doesn't validly limit you, a court can award "reasonable notice" <b>instead of</b> the minimum, based on four factors: length of service, age, job level and similar jobs nearby. ${dyn.rangeLowMonths && dyn.rangeHighMonths && dyn.lowAmt ? `For you: about <b>${dyn.rangeLowMonths}–${dyn.rangeHighMonths} months of base pay, ${dyn.lowAmt}–${dyn.highAmt}</b>. ` : ''}Courts rarely go past about 24 months. Pay from a new job usually reduces the part above the minimum.
+            If your contract doesn't validly limit you, a court can award "reasonable notice" <b>instead of</b> the minimum, based on four factors: length of service, age, job level and similar jobs nearby. ${dyn.rangeMonthsLong && dyn.rangeExactStr ? `For you: about <b>${dyn.rangeMonthsLong} of base pay, ${dyn.rangeExactStr}</b>. ` : ''}Courts rarely go past about 24 months. Pay from a new job usually reduces the part above the minimum.
           </p>
         </div>
       ` : `
         <div class="detail-card">
           <div class="card-num-title">1 · A written policy or agreement</div>
-          <p class="detail-text">If your employer has a written severance policy, plan or agreement, it decides what applies to you${nb?.offer != null ? `. Your offer: <b>${money(nb.offer)}</b>` : ''}. Section 3 shows what your documents say.</p>
+          <p class="detail-text">If your employer has a written severance policy, plan or agreement, it decides what applies to you${dyn.offerNum != null ? `. Your offer: <b>${money(dyn.offerNum)}</b>` : ''}. Section 3 shows what your documents say.</p>
         </div>
         <div class="detail-card">
           <div class="card-num-title">2 · A law for certain layoffs</div>
@@ -2224,15 +2316,27 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   const srcRows: SrcRow[] = []
   const byId = (id?: string | null) => (id ? m.sources.find((x) => x.id === id) : undefined)
   const statuteSrc = m.sources.find((x) => /statute|laws|act\b/i.test(`${x.url} ${x.section}`)) || m.sources[0]
-  if (nb?.offer != null) srcRows.push({ item: 'Their offer', value: money(nb.offer), how: 'What your letter says', srcText: `Your ${w.letter}` })
+  if (dyn.offerNum != null) {
+    srcRows.push({
+      item: 'Their offer',
+      value: money(dyn.offerNum),
+      how:
+        !dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0
+          ? `${dyn.paidEitherWayStr} paid either way + ${money(dyn.conditionalAdded)} if signed`
+          : dyn.isUserOverride
+            ? 'What you told us'
+            : 'What your letter says',
+      srcText: dyn.isUserOverride ? 'Your confirmed answer' : `Your ${w.letter}`,
+    })
+  }
   if (!isUS && dyn.minAmount !== null) srcRows.push({ item: 'Legal minimum', value: dyn.minAmtStr, how: minHow || 'Weeks owed × your regular weekly pay', src: statuteSrc })
-  if (!isUS && dyn.rangeHigh !== null) srcRows.push({ item: 'Range', value: dyn.lowAmt ? `${dyn.lowAmt}–${dyn.highAmt}` : `up to ${dyn.highAmt}`, how: `FairExit estimate${dyn.rangeLowMonths && dyn.rangeHighMonths ? `: ${dyn.rangeLowMonths}–${dyn.rangeHighMonths} months of base pay` : ''}, from the four factors courts use`, srcText: 'FairExit estimate based on how courts decide notice, not a rule' })
+  if (!isUS && dyn.rangeHigh !== null) srcRows.push({ item: 'Range', value: dyn.rangeExactStr || (dyn.lowAmt ? `${dyn.lowAmt}–${dyn.highAmt}` : `up to ${dyn.highAmt}`), how: `FairExit estimate${dyn.rangeMonthsLong ? `: ${dyn.rangeMonthsLong} of base pay` : ''}, from the four factors courts use`, srcText: 'FairExit estimate based on how courts decide notice, not a rule' })
   const seen = new Set<string>()
   for (const c of r.checks || []) {
     const src = byId(c.source_id)
     if (!src) continue
     seen.add(src.id)
-    srcRows.push({ item: c.topic, how: c.rule_says || src.section, src })
+    srcRows.push({ item: c.topic, how: normalizeDuplicateRangeText(c.rule_says || src.section), src })
   }
   for (const c of r.clauses || []) {
     const src = byId(c.source_id)
@@ -4077,6 +4181,24 @@ export function extractContextualAmounts(input: Record<string, any>): AllowedCon
             else if (kind === 'letter' || kind === 'agreement') letter.push(n)
           }
         }
+      }
+    }
+  }
+
+  // 1b. Precomputed payment items / summary totals (C1)
+  const callAFactsRaw = Array.isArray(input?.call_a?.facts)
+    ? input.call_a.facts
+    : Object.values<any>(input?.call_a?.facts || {})
+  const callAPaymentFacts = callAFactsRaw.filter((f: any) => f && f.key === 'payment_items')
+  if (callAPaymentFacts.length > 0 || input?.payments_summary) {
+    const preSum = summarizePayments(null, callAPaymentFacts)
+    for (const v of [preSum.paidEitherWay, preSum.conditionalAdded, preSum.ifSigned, preSum.owedAnywayTotal]) {
+      if (Number.isFinite(v) && v > 0) letter.push(Math.round(v))
+    }
+    if (input?.payments_summary && typeof input.payments_summary === 'object') {
+      for (const v of [input.payments_summary.paid_either_way, input.payments_summary.conditional_added, input.payments_summary.if_signed, input.payments_summary.owed_anyway_total]) {
+        const pn = parseNum(v)
+        if (pn !== null) confirmed.push(pn)
       }
     }
   }

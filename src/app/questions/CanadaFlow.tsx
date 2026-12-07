@@ -10,6 +10,20 @@ import ChecklistModal from "@/components/dialogs/ChecklistModal";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { saveFreeCheck } from "@/lib/api/fairexit";
 import { saveReportInputs } from "@/lib/report-storage";
+import {
+  decimalToYearsAndMonths,
+  formatDurationValue,
+  isValidMonthsInput,
+  isValidYearsInput,
+  parseDurationQueryParams,
+  parseValidWholeInt,
+  toDecimalYears,
+} from "@/lib/duration";
+import {
+  formatCourtDollarRangeExact,
+  formatCourtDollarRangeK,
+  formatCourtMonthsRange,
+} from "@/lib/court-range";
 import SeveranceReportPreviewDialog from "@/components/dialogs/SeveranceReportPreviewDialog";
 import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
@@ -140,10 +154,10 @@ function getCanadaVerdict(s: {
   }
   if (s.years >= 10) {
     score += 3;
-    reasons.push([`${s.years} years of service — long tenure`, 1]);
+    reasons.push([`${formatDurationValue(s.years)} of service — long tenure`, 1]);
   } else if (s.years >= 5) {
     score += 2;
-    reasons.push([`${s.years} years of service`, 1]);
+    reasons.push([`${formatDurationValue(s.years)} of service`, 1]);
   } else if (s.years >= 2) {
     score += 1;
   }
@@ -324,23 +338,48 @@ function QuestionsContent() {
       if (!msg) msg = "Age must be between 16 and 99.";
     }
 
-    // 2. Years of service validation
-    const yearsClean = String(state.years || "").trim();
-    const yearsNum = parseFloat(yearsClean);
-    const isYearsEmpty = !yearsClean;
-    const isYearsOutOfRange = !isYearsEmpty && (isNaN(yearsNum) || yearsNum < 0 || yearsNum > 70);
-    const isYearsExceedAge =
-      !isYearsEmpty && !isNaN(yearsNum) && !isNaN(ageNum) && (yearsNum >= ageNum || yearsNum > ageNum - 14);
+    // 2. Years + Months of service validation (C2)
+    const yearsWholeClean = String(state.yearsWhole || "").trim();
+    const monthsClean = String(state.months || "").trim();
+    const hasLegacyDecimal =
+      !yearsWholeClean && !monthsClean && String(state.years || "").trim() !== "";
+    let decYears = parseFloat(String(state.years || "").trim());
+    let isDurationInvalid = false;
 
-    if (isYearsEmpty) {
+    if (!hasLegacyDecimal) {
+      const yInt = yearsWholeClean === "" ? null : parseValidWholeInt(yearsWholeClean);
+      const mValid = isValidMonthsInput(monthsClean, true);
+      if (yearsWholeClean === "" && monthsClean === "") {
+        errors.years = true;
+        isDurationInvalid = true;
+        if (!msg) msg = "Please enter how long you worked there.";
+      } else if (yearsWholeClean !== "" && (yInt === null || !isValidYearsInput(yearsWholeClean))) {
+        errors.years = true;
+        isDurationInvalid = true;
+        if (!msg) msg = "Years must be a whole number between 0 and 70.";
+      } else if (!mValid) {
+        errors.months = true;
+        isDurationInvalid = true;
+        if (!msg) msg = "Months must be a whole number from 0 to 11.";
+      } else {
+        const yFinal = yInt ?? 0;
+        const mFinal = monthsClean === "" ? 0 : (parseValidWholeInt(monthsClean) ?? 0);
+        decYears = toDecimalYears(yFinal, mFinal);
+      }
+    } else if (isNaN(decYears) || decYears < 0 || decYears > 70) {
       errors.years = true;
-      if (!msg) msg = "Please enter your years of service.";
-    } else if (isYearsExceedAge) {
+      isDurationInvalid = true;
+      if (!msg) msg = "Years of service must be between 0 and 70.";
+    }
+
+    const isYearsExceedAge =
+      !isDurationInvalid &&
+      !isNaN(decYears) &&
+      !isNaN(ageNum) &&
+      (decYears >= ageNum || decYears > ageNum - 14);
+    if (isYearsExceedAge) {
       errors.years = true;
       if (!msg) msg = "Years of service cannot exceed your age (started after age 14).";
-    } else if (isYearsOutOfRange) {
-      errors.years = true;
-      if (!msg) msg = "Years of service must be between 0 and 70.";
     }
 
     // 3. Salary validation
@@ -357,9 +396,9 @@ function QuestionsContent() {
       if (!msg) msg = "Annual pay must be at least $500.";
     }
 
-    if (errors.age && errors.years) {
-      if (isAgeOutOfRange && (isYearsOutOfRange || isYearsExceedAge)) {
-        msg = "Please enter a valid age (16–99) and years of service (0–70).";
+    if (errors.age && (errors.years || errors.months)) {
+      if (isAgeOutOfRange && (isDurationInvalid || isYearsExceedAge)) {
+        msg = "Please enter a valid age (16–99) and duration of service (Years 0–70, Months 0–11).";
       }
     }
 
@@ -377,9 +416,17 @@ function QuestionsContent() {
   const ensureCase = (latest?: Record<string, unknown>) => {
     if (!caseSaving.current) {
       const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : "ON";
+      const yInt = parseValidWholeInt(state.yearsWhole);
+      const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
+      const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
       const payload: Record<string, unknown> = {
         ...state,
         province: prov,
+        years: yrsNum,
+        ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
+        ...(formatDurationValue(yrsNum, state.yearsWhole, state.months, "long")
+          ? { yearsText: formatDurationValue(yrsNum, state.yearsWhole, state.months, "long") }
+          : {}),
         ...(latest || {}),
       };
       caseSaving.current = saveFreeCheck("CA", payload)
@@ -394,15 +441,22 @@ function QuestionsContent() {
     setCheckoutState("verifying");
     try {
       let est: any = null;
+      const yInt = parseValidWholeInt(state.yearsWhole);
+      const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
+      const yrsNum = parseFloat(state.years);
+      const effectiveYrs = Number.isFinite(yrsNum)
+        ? yrsNum
+        : yInt !== null
+          ? toDecimalYears(yInt, mInt ?? 0)
+          : 0;
       try {
         const ageNum = parseInt(state.age, 10);
-        const yrsNum = parseFloat(state.years);
         const salNum = parseFloat(state.salary);
-        if (!isNaN(ageNum) && !isNaN(yrsNum) && !isNaN(salNum) && salNum > 0) {
+        if (!isNaN(ageNum) && Number.isFinite(effectiveYrs) && !isNaN(salNum) && salNum > 0) {
           const code = state.federal === "yes" ? "CA-FED" : "CA-" + (state.province || "ON");
           est = estimate(code, {
             age: ageNum,
-            years: yrsNum,
+            years: effectiveYrs,
             salary: salNum,
             roleFactor: state.roleFactor || 1,
             payrollGlobal: state.payroll === "yes" ? 3000000 : 0,
@@ -411,13 +465,16 @@ function QuestionsContent() {
         }
       } catch {}
       const provName = PROVINCE_NAMES[state.province] || state.province || "Ontario";
+      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long");
 
       saveReportInputs({
         country: "CA",
         province: state.province || "ON",
         provinceName: provName,
         age: Number(state.age) || 0,
-        years: Number(state.years) || 0,
+        years: effectiveYrs,
+        ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
+        ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         salary: Number(state.salary) || 0,
         ...(Number(state.offer) > 0
           ? { offer: Number(state.offer), offerSource: "questionnaire" as const }
@@ -441,7 +498,9 @@ function QuestionsContent() {
         courtAwardLow: est?.commonLaw?.lowAmount || 0,
         courtAwardHigh: est?.commonLaw?.highAmount || 0,
         noticeWeeks: est?.statutory?.weeks || 0,
-        courtMonths: est?.commonLaw ? `${est.commonLaw.lowMonths}–${est.commonLaw.highMonths} mo` : "—",
+        courtMonths: est?.commonLaw
+          ? formatCourtMonthsRange(est.commonLaw.lowMonths, est.commonLaw.highMonths, "short")
+          : "—",
         userAnswers,
         fullState: state,
       });
@@ -484,8 +543,10 @@ function QuestionsContent() {
     }[provRaw] || provRaw;
 
     if (provName) parts.push(provName);
-    const yrs = userAnswers.years || state.years;
-    if (yrs) parts.push(`${String(yrs).replace(/[^0-9.]/g, "")} yrs`);
+    const yrs =
+      userAnswers.years ||
+      formatDurationValue(state.years, state.yearsWhole, state.months, "short");
+    if (yrs) parts.push(yrs);
     else {
       const a = userAnswers.age || state.age;
       if (a) parts.push(`Age ${a}`);
@@ -558,7 +619,8 @@ function QuestionsContent() {
       federal: s.federal === "yes" ? "Yes" : s.federal === "no" ? "No" : s.federal || "",
       province: PROVINCE_NAMES[s.province] || s.province || "—",
       age: s.age || "—",
-      years: s.years ? `${s.years} yrs` : "—",
+      years:
+        formatDurationValue(s.years, s.yearsWhole, s.months, "short") || "—",
       salary: s.salary ? `${kMoney(parseFloat(s.salary))}/yr` : "—",
       occupation: occLabel,
       payroll:
@@ -607,6 +669,8 @@ function QuestionsContent() {
     usState: "",
     age: "",
     years: "",
+    yearsWhole: "",
+    months: "",
     salary: "",
     payroll: "",
     roleFactor: 1.15,
@@ -630,8 +694,40 @@ function QuestionsContent() {
     workforceQuarter: "",
   });
 
+  const handleDurationChange = (nextYearsWhole: string, nextMonths: string) => {
+    const yTrim = nextYearsWhole.trim();
+    const mTrim = nextMonths.trim();
+    let nextYears = "";
+    if (yTrim !== "" || mTrim !== "") {
+      const yInt = yTrim === "" ? 0 : parseValidWholeInt(yTrim);
+      const mInt = mTrim === "" ? 0 : parseValidWholeInt(mTrim);
+      if (yInt !== null && mInt !== null && mInt >= 0 && mInt <= 11) {
+        nextYears = String(toDecimalYears(yInt, mInt));
+      } else if (yInt !== null) {
+        nextYears = String(yInt);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      yearsWhole: nextYearsWhole,
+      months: nextMonths,
+      years: nextYears,
+    }));
+  };
+
+  const formattedDurationShort = formatDurationValue(
+    state.years,
+    state.yearsWhole,
+    state.months,
+    "short",
+  );
+
   const hasPrefilledBasics = Boolean(
-    state.province && state.province !== "OTHER" && state.age && state.years && state.salary
+    state.province &&
+    state.province !== "OTHER" &&
+    state.age &&
+    (state.years !== "" || state.yearsWhole !== "" || state.months !== "") &&
+    state.salary
   );
 
   // Prefill from URL query params
@@ -640,6 +736,7 @@ function QuestionsContent() {
     const p = searchParams.get("p") || searchParams.get("province");
     const st = searchParams.get("st") || searchParams.get("state");
     const y = searchParams.get("y") || searchParams.get("years");
+    const m = searchParams.get("m") || searchParams.get("months");
     const s = searchParams.get("s") || searchParams.get("salary");
     const a = searchParams.get("age");
     const grp = searchParams.get("group");
@@ -651,12 +748,21 @@ function QuestionsContent() {
     const signedParam = searchParams.get("signed");
     const fedParam = searchParams.get("fed") || searchParams.get("federal");
 
-    if (p || st || y || s || a || grp || grpSize || grpBand || qtr || r || off || signedParam || fedParam) {
+    const parsedDur = parseDurationQueryParams(y, m);
+    const hasDurationParam = (y !== null || m !== null) && parsedDur.decimalYears !== null;
+
+    if (p || st || y || m || s || a || grp || grpSize || grpBand || qtr || r || off || signedParam || fedParam) {
       setState((prev) => ({
         ...prev,
         ...(p ? { province: p } : {}),
         ...(st ? { usState: st } : {}),
-        ...(y ? { years: y.replace(/\D/g, "") } : {}),
+        ...(hasDurationParam
+          ? {
+              years: String(parsedDur.decimalYears),
+              yearsWhole: parsedDur.yearsWhole,
+              months: parsedDur.months,
+            }
+          : {}),
         ...(s ? { salary: s.replace(/\D/g, "") } : {}),
         ...(a ? { age: a.replace(/\D/g, "") } : {}),
         ...(r ? { roleFactor: parseFloat(r) } : {}),
@@ -684,7 +790,9 @@ function QuestionsContent() {
       populateAllAnswers({
         ...state,
         province: p || state.province,
-        years: y ? y.replace(/\D/g, "") : state.years,
+        years: hasDurationParam ? String(parsedDur.decimalYears) : state.years,
+        yearsWhole: hasDurationParam ? parsedDur.yearsWhole : state.yearsWhole,
+        months: hasDurationParam ? parsedDur.months : state.months,
         salary: s ? s.replace(/\D/g, "") : state.salary,
         age: a ? a.replace(/\D/g, "") : state.age,
         roleFactor: r ? parseFloat(r) : state.roleFactor,
@@ -693,7 +801,7 @@ function QuestionsContent() {
     } else if (stepParam === "union") {
       setCurrentStep("union");
       if (a) saveAnswer("age", a);
-      if (y) saveAnswer("years", `${y} yrs`);
+      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short"));
       if (s) saveAnswer("salary", `${Math.round(parseFloat(s) / 1000)}k/yr`);
       if (off) saveAnswer("offer", `$${off}`);
     } else if (
@@ -703,7 +811,7 @@ function QuestionsContent() {
     ) {
       setCurrentStep("province-stop");
       if (a) saveAnswer("age", a);
-      if (y) saveAnswer("years", `${y} yrs`);
+      if (hasDurationParam) saveAnswer("years", formatDurationValue(parsedDur.decimalYears, parsedDur.yearsWhole, parsedDur.months, "short"));
       if (s) saveAnswer("salary", `${Math.round(parseFloat(s) / 1000)}k/yr`);
       if (off) saveAnswer("offer", `$${off}`);
     } else if (stepParam === "step-results" || stepParam === "results") {
@@ -711,7 +819,9 @@ function QuestionsContent() {
       populateAllAnswers({
         ...state,
         province: p || state.province,
-        years: y ? y.replace(/\D/g, "") : state.years,
+        years: hasDurationParam ? String(parsedDur.decimalYears) : state.years,
+        yearsWhole: hasDurationParam ? parsedDur.yearsWhole : state.yearsWhole,
+        months: hasDurationParam ? parsedDur.months : state.months,
         salary: s ? s.replace(/\D/g, "") : state.salary,
         age: a ? a.replace(/\D/g, "") : state.age,
         roleFactor: r ? parseFloat(r) : state.roleFactor,
@@ -2494,13 +2604,23 @@ function QuestionsContent() {
                       </div>
                       <div className="text-sm sm:text-[14.5px] font-bold text-[#062c55]">
                         {PROVINCE_NAMES[state.province] || state.province} · age{" "}
-                        {state.age} · {state.years} yrs · $
+                        {state.age} · {formattedDurationShort || `${state.years} yrs`} · $
                         {Number(state.salary).toLocaleString("en-CA")}
                         /yr
                       </div>
                       <button
                         type="button"
-                        onClick={() => setEditingBasics(true)}
+                        onClick={() => {
+                          if (state.years && state.yearsWhole === "") {
+                            const parts = decimalToYearsAndMonths(parseFloat(state.years));
+                            setState((prev) => ({
+                              ...prev,
+                              yearsWhole: String(parts.years),
+                              months: String(parts.months),
+                            }));
+                          }
+                          setEditingBasics(true);
+                        }}
                         className="ml-auto text-xs sm:text-[12.5px] font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3.5 py-1 hover:bg-[#f3faf6] transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         Change something
@@ -2586,26 +2706,64 @@ function QuestionsContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">
-                          Years on the job
+                          How long did you work there?
                         </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={state.years}
-                          placeholder="e.g. 8"
-                          onChange={(e) => {
-                            setState({ ...state, years: e.target.value });
-                            if (fieldErrors.years) {
-                              setFieldErrors((prev) => ({ ...prev, years: false }));
-                              setErrorMessage("");
-                            }
-                          }}
-                          className={`ca-needs-input w-full rounded-xl px-3 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
-                            fieldErrors.years
-                              ? "ca-input-error text-[#c53030]"
-                              : "text-[#17242f]"
-                          }`}
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={70}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Years worked"
+                              value={state.yearsWhole}
+                              placeholder="8"
+                              onChange={(e) => {
+                                handleDurationChange(e.target.value, state.months);
+                                if (fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`ca-needs-input w-full rounded-xl pl-3 pr-9 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.years
+                                  ? "ca-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-[#5a6b78]">
+                              yrs
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={11}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Months worked (0 to 11)"
+                              value={state.months}
+                              placeholder="0"
+                              onChange={(e) => {
+                                handleDurationChange(state.yearsWhole, e.target.value);
+                                if (fieldErrors.months || fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, months: false, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`ca-needs-input w-full rounded-xl pl-3 pr-10 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.months
+                                  ? "ca-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-[#5a6b78]">
+                              mos
+                            </span>
+                          </div>
+                        </div>
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">
@@ -2757,7 +2915,7 @@ function QuestionsContent() {
                           "—",
                       );
                       saveAnswer("age", state.age);
-                      saveAnswer("years", `${state.years} yrs`);
+                      saveAnswer("years", formattedDurationShort || `${state.years} yrs`);
                       saveAnswer(
                         "salary",
                         `${kMoney(parseFloat(state.salary))}/yr`,
@@ -2819,13 +2977,23 @@ function QuestionsContent() {
                       </div>
                       <div className="text-sm sm:text-[14.5px] font-bold text-[#062c55]">
                         {PROVINCE_NAMES[state.province] || state.province} · age{" "}
-                        {state.age} · {state.years} yrs · $
+                        {state.age} · {formattedDurationShort || `${state.years} yrs`} · $
                         {Number(state.salary).toLocaleString("en-CA")}
                         /yr
                       </div>
                       <button
                         type="button"
-                        onClick={() => setEditingBasics(true)}
+                        onClick={() => {
+                          if (state.years && state.yearsWhole === "") {
+                            const parts = decimalToYearsAndMonths(parseFloat(state.years));
+                            setState((prev) => ({
+                              ...prev,
+                              yearsWhole: String(parts.years),
+                              months: String(parts.months),
+                            }));
+                          }
+                          setEditingBasics(true);
+                        }}
                         className="ml-auto text-xs sm:text-[12.5px] font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3.5 py-1 hover:bg-[#f3faf6] transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         Change something
@@ -2911,26 +3079,64 @@ function QuestionsContent() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">
-                          Years on the job
+                          How long did you work there?
                         </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={state.years}
-                          placeholder="e.g. 8"
-                          onChange={(e) => {
-                            setState({ ...state, years: e.target.value });
-                            if (fieldErrors.years) {
-                              setFieldErrors((prev) => ({ ...prev, years: false }));
-                              setErrorMessage("");
-                            }
-                          }}
-                          className={`ca-needs-input w-full rounded-xl px-3 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
-                            fieldErrors.years
-                              ? "ca-input-error text-[#c53030]"
-                              : "text-[#17242f]"
-                          }`}
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={70}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Years worked"
+                              value={state.yearsWhole}
+                              placeholder="8"
+                              onChange={(e) => {
+                                handleDurationChange(e.target.value, state.months);
+                                if (fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`ca-needs-input w-full rounded-xl pl-3 pr-9 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.years
+                                  ? "ca-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-[#5a6b78]">
+                              yrs
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={11}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Months worked (0 to 11)"
+                              value={state.months}
+                              placeholder="0"
+                              onChange={(e) => {
+                                handleDurationChange(state.yearsWhole, e.target.value);
+                                if (fieldErrors.months || fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, months: false, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`ca-needs-input w-full rounded-xl pl-3 pr-10 py-2 text-xs font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.months
+                                  ? "ca-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-[#5a6b78]">
+                              mos
+                            </span>
+                          </div>
+                        </div>
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1">
@@ -3039,7 +3245,7 @@ function QuestionsContent() {
                           (o) => Math.abs(o.value - state.roleFactor) < 0.01,
                         )?.label || "Middle management / Senior / Director";
                       saveAnswer("age", state.age);
-                      saveAnswer("years", `${state.years} yrs`);
+                      saveAnswer("years", formattedDurationShort || `${state.years} yrs`);
                       saveAnswer(
                         "salary",
                         `${kMoney(parseFloat(state.salary))}/yr`,
@@ -4255,7 +4461,7 @@ function QuestionsContent() {
                         : "see provincial rules";
                 const clMonths =
                   cl && !clauseHolds
-                    ? `${cl.lowMonths}–${cl.highMonths} months`
+                    ? formatCourtMonthsRange(cl.lowMonths, cl.highMonths, "long")
                     : "—";
 
                 const copy = {
@@ -4328,7 +4534,9 @@ function QuestionsContent() {
                           Estimated range
                         </div>
                         <div className="font-serif font-bold text-3xl sm:text-[34px] text-[#0c8f72] my-1 tracking-tight leading-tight">
-                          {highAmt > lowAmt ? `${money(lowAmt)} – ${money(highAmt)}` : (clauseHolds ? `${money(lowAmt)} (min only)` : money(lowAmt))}
+                          {highAmt > lowAmt && Math.round(highAmt) > Math.round(lowAmt)
+                            ? formatCourtDollarRangeExact(lowAmt, highAmt, money).replace("–", " – ")
+                            : (clauseHolds ? `${money(lowAmt)} (min only)` : money(lowAmt))}
                         </div>
                         <p className="text-xs sm:text-[13px] text-[#17242f] max-w-[500px] mx-auto leading-relaxed">
                           {highAmt > lowAmt
@@ -4432,8 +4640,8 @@ function QuestionsContent() {
                               </span>
                               <span className="inline-flex items-center gap-1.5">
                                 <i className="w-2.5 h-2.5 rounded-[3px] bg-[#0eb28d] inline-block shrink-0" />
-                                What courts often award · {kMoney(loAmt)}–
-                                {kMoney(highAmt)}
+                                What courts often award ·{" "}
+                                {formatCourtDollarRangeK(loAmt, highAmt, { prefixAboutSingle: true })}
                               </span>
                             </div>
                             <div className="text-[11.5px] text-[#5a6b78] italic mt-1.5">
@@ -4915,7 +5123,9 @@ function QuestionsContent() {
                     },
                     {
                       label: "Length of service",
-                      value: state.years ? `${state.years} yrs` : "3 yrs",
+                      value:
+                        formattedDurationShort ||
+                        (state.years ? `${state.years} yrs` : "3 yrs"),
                     },
                     {
                       label: "Role / seniority",

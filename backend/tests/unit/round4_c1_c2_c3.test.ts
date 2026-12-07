@@ -1,0 +1,681 @@
+import fs from 'fs'
+import path from 'path'
+import { describe, expect, it } from 'vitest'
+import { buildJurisdiction } from '../../src/fairexit/jurisdictions'
+import { sourcesFor } from '../../src/fairexit/regionData'
+import { computeFreeResult } from '../../src/fairexit/freeCheck'
+import { summarizePayments, resolveOfferAndPayments } from '../../src/fairexit/payments'
+import {
+  toDecimalYears,
+  formatDuration,
+  formatDurationValue,
+  isValidMonthsInput,
+  isValidYearsInput,
+  parseDurationQueryParams,
+  parseDurationInput,
+} from '../../src/fairexit/duration'
+import {
+  formatCourtDollarRangeK,
+  formatCourtDollarRangeExact,
+  formatCourtMonthsRange,
+  normalizeDuplicateRangeText,
+} from '../../src/fairexit/courtRange'
+import {
+  buildModel,
+  setRow,
+  autoConfirmAll,
+  writeBackToAnswers,
+  coerce,
+  conflicts,
+  type CheckCtx,
+} from '../../src/fairexit/checkPage'
+import { buildCallBInput, answersForPrompt } from '../../src/fairexit/reportInputs'
+import {
+  reportNumbers,
+  renderReportHtml,
+  type ReportJson,
+} from '../../src/fairexit/reportOutput'
+import type { CallAOutput, CaseRow } from '../../src/fairexit/types'
+import {
+  summarizePayments as feSummarizePayments,
+  resolveDocumentOfferFromFacts as feResolveDocOffer,
+} from '../../../src/lib/payments'
+import {
+  toDecimalYears as feToDecimalYears,
+  formatDuration as feFormatDuration,
+  isValidMonthsInput as feIsValidMonthsInput,
+  parseDurationQueryParams as feParseDurationQueryParams,
+  parseDurationInput as feParseDurationInput,
+  validateYearsMonthsStrings as feValidateYearsMonthsStrings,
+} from '../../../src/lib/duration'
+import {
+  formatCourtDollarRangeK as feFormatK,
+  formatCourtDollarRangeExact as feFormatExact,
+  formatCourtMonthsRange as feFormatMonths,
+  normalizeDuplicateRangeText as feNormalizeDup,
+} from '../../../src/lib/court-range'
+
+function makeBaseCase(overrides: Partial<CaseRow> = {}): CaseRow {
+  const j = overrides.jurisdiction ?? buildJurisdiction(overrides.jurisdiction_code || 'CA-ON')
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    public_id: 'FX-R4-TEST',
+    user_id: null,
+    token_hashes: [],
+    platform: 'web',
+    country: 'CA',
+    jurisdiction_code: j?.code || 'CA-ON',
+    jurisdiction: j,
+    covered: true,
+    industry: null,
+    answers: { province: 'ON', age: 45, years: 8, salary: 100000 },
+    free_result: null,
+    status: 'checking',
+    status_detail: null,
+    job_started_at: null,
+    email: null,
+    consent: null,
+    remind: false,
+    paid_at: '2026-12-01T12:00:00Z',
+    payment_provider: 'stripe',
+    amount_cents: 4900,
+    currency: 'CAD',
+    contract_status: 'never',
+    call_a: { facts: [], missing: [] },
+    call_a_at: '2026-12-01T12:00:00Z',
+    check_state: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+    attested_at: null,
+    report_id: 'FX-R4-001',
+    report: null,
+    report_inputs: null,
+    report_ready_at: null,
+    report_pdf_path: null,
+    docs_delete_after: null,
+    docs_deleted_at: null,
+    report_delete_after: null,
+    rules_version: '0.11',
+    prompt_version: '0.9',
+    prompt_sha256: null,
+    created_at: '2026-12-01T12:00:00Z',
+    updated_at: '2026-12-01T12:00:00Z',
+    ...overrides,
+  }
+}
+
+function makeReportPayload(overrides: Partial<ReportJson> = {}): ReportJson {
+  return {
+    cover: { role_line: 'Manager · 8 years', place_line: 'Ontario, Canada', name_line: 'Alex Taylor' },
+    glance: 'Employer offered $5,000.',
+    confirmed_line: 'Confirmed on December 1, 2026 · Age 45 · 8 years · $100,000 / year',
+    checks: [
+      { topic: 'Their offer', letter_says: '$5,000', status: 'bad', why: 'Low relative to court range', source_id: 'DOC-LETTER' },
+      { topic: 'Legal minimum', rule_says: 'Minimum required by law', status: 'info', why: 'ESA baseline', source_id: 'ON-ESA-1' },
+    ],
+    questions: ['Ask about total package'],
+    next_steps: ['Review with counsel'],
+    citations_used: ['ON-ESA-1'],
+    ...overrides,
+  }
+}
+
+describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
+  // ═════════════════════════════════════════════════════════════════════════
+  // C1 — OFFER / PAYMENT TOTALS + OWED TO YOU ANYWAY
+  // ═════════════════════════════════════════════════════════════════════════
+  describe('C1 — Offer & payment totals + Owed to you anyway', () => {
+    it('Ontario example: $17,308 termination + $31,370 severance (either way) + $5,000 goodwill (if signed) -> $48,678 / $53,678 across all 7 locations (never $5,000 alone)', () => {
+      const callA: CallAOutput = {
+        facts: [
+          { key: 'offer_amount', value: '$5,000', document: 'letter', quote: 'goodwill payment of $5,000', where: 'p.1' },
+          { key: 'payment_items', value: 'Termination pay | $17,308 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Severance pay | $31,370 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Goodwill payment | $5,000 | Only if you sign', document: 'letter', where: 'p.2' },
+        ],
+        missing: [],
+      }
+      const answers = { province: 'ON', age: 52, years: 14, salary: 120000, payroll: 'yes', offer: 50000 }
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers,
+        callA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+
+      // Confirmation screen ("Money offered") derives summed offer total $53,678, NOT $5,000
+      const confList = conflicts(ctx)
+      const offerConf = confList.find((c) => c.key === 'offer_amount')
+      expect(offerConf?.document.value).toBe(53678)
+      expect(offerConf?.document.display).toContain('$53,678')
+
+      // Confirm all and build Call B input + report
+      const model = buildModel(ctx)
+      expect(model.paymentsSummary.paidEitherWay).toBe(48678)
+      expect(model.paymentsSummary.ifSigned).toBe(53678)
+
+      setRow(ctx, 'offer_amount', 53678, 'confirmed')
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+      ctx.check.attested_at = '2026-12-01T12:05:00Z'
+
+      const jON = buildJurisdiction('CA-ON')!
+      const c = makeBaseCase({ jurisdiction_code: 'CA-ON', jurisdiction: jON, answers, call_a: callA, check_state: ctx.check })
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.offer).toBe(53678)
+      expect(nums.payments?.paidEitherWay).toBe(48678)
+      expect(nums.payments?.ifSigned).toBe(53678)
+
+      const report = makeReportPayload({
+        glance: 'They offered $5,000 goodwill on top.',
+        payments: {
+          unconditional: [
+            { label: 'Termination pay', amount: 17308 },
+            { label: 'Severance pay', amount: 31370 },
+          ],
+          conditional: [{ label: 'Goodwill payment', amount: 5000 }],
+          total_unconditional: 48678,
+          total_if_signed: 5000, // Even if AI mis-summed total_if_signed, C1 recomputes $53,678!
+        },
+        checks: [
+          { topic: 'Their offer', letter_says: '$5,000', status: 'bad', why: 'Compare offer to range', source_id: 'DOC-LETTER' },
+        ],
+      })
+
+      const html = renderReportHtml(report, {
+        reportId: 'FX-ON-C1',
+        jurisdiction: jON,
+        sources: sourcesFor('CA-ON'),
+        rulesAsOf: '2026-12-01',
+        attestedAt: '2026-12-01',
+        generatedAt: '2026-12-01',
+        numbers: nums,
+        answers: callBIn.input.answers as Record<string, unknown>,
+        input: callBIn.input,
+      })
+
+      // Check all HTML locations consistently report $53,678 and $48,678 paid either way
+      expect(html).toContain('$53,678')
+      expect(html).toContain('$48,678 paid either way')
+      expect(html).toContain('Offer $53,678')
+      expect(html).toContain('Total if you sign</span><b>$53,678</b>')
+      expect(html).not.toContain('Offer $5,000')
+      expect(html).not.toContain('Your offer is <b>$5,000</b>')
+      expect(html).not.toContain('Total if you sign</span><b>$5,000</b>')
+
+      // Frontend mirror agreement
+      const feOffer = feResolveDocOffer(callA.facts)
+      expect(feOffer.amount).toBe(53678)
+      expect(feOffer.summary.paidEitherWay).toBe(48678)
+      expect(feOffer.summary.ifSigned).toBe(53678)
+    })
+
+    it('British Columbia example: $3,269 pay in lieu + $3,269 signing -> $6,538 total if signed (never $3,269 alone)', () => {
+      const payments = {
+        unconditional: [{ label: 'Pay in lieu of notice', amount: 3269 }],
+        conditional: [{ label: 'Signing payment', amount: 3269 }],
+      }
+      const sum = summarizePayments(payments)
+      expect(sum.paidEitherWay).toBe(3269)
+      expect(sum.ifSigned).toBe(6538)
+
+      const jBC = buildJurisdiction('CA-BC')!
+      const c = makeBaseCase({
+        jurisdiction_code: 'CA-BC',
+        jurisdiction: jBC,
+        answers: { province: 'BC', age: 34, years: 2, salary: 85000, offer: 6538 },
+        call_a: {
+          facts: [
+            { key: 'offer_amount', value: '$3,269', document: 'letter' },
+            { key: 'payment_items', value: 'Pay in lieu | $3,269 | Either way', document: 'letter' },
+            { key: 'payment_items', value: 'Signing payment | $3,269 | If signed', document: 'letter' },
+          ],
+          missing: [],
+        },
+      })
+      const ctx: CheckCtx = { country: 'CA', answers: c.answers, callA: c.call_a, contractStatus: 'never', check: c.check_state }
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.offer).toBe(6538)
+
+      const html = renderReportHtml(
+        makeReportPayload({
+          payments,
+          checks: [{ topic: 'Their offer', letter_says: '$3,269', status: 'bad', source_id: 'DOC-LETTER' }],
+        }),
+        {
+          reportId: 'FX-BC-C1',
+          jurisdiction: jBC,
+          sources: sourcesFor('CA-BC'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: nums,
+          answers: callBIn.input.answers as Record<string, unknown>,
+          input: callBIn.input,
+        },
+      )
+      expect(html).toContain('$6,538')
+      expect(html).not.toContain('Your offer is $3,269.')
+    })
+
+    it('New Brunswick example: $5,231 either way + $15,692 if signed -> $20,923 total (never $15,692 alone)', () => {
+      const callA: CallAOutput = {
+        facts: [
+          { key: 'offer_amount', value: '$15,692', document: 'letter' },
+          { key: 'payment_items', value: 'Statutory notice pay | $5,231 | Paid either way', document: 'letter' },
+          { key: 'payment_items', value: 'Additional payment if signed | $15,692 | Only if you sign', document: 'letter' },
+        ],
+        missing: [],
+      }
+      const feOffer = feResolveDocOffer(callA.facts)
+      expect(feOffer.amount).toBe(20923)
+      expect(feOffer.summary.paidEitherWay).toBe(5231)
+      expect(feOffer.summary.ifSigned).toBe(20923)
+
+      const jNB = buildJurisdiction('CA-NB')!
+      const c = makeBaseCase({
+        jurisdiction_code: 'CA-NB',
+        jurisdiction: jNB,
+        answers: { province: 'NB', age: 48, years: 7, salary: 100000 },
+        call_a: callA,
+      })
+      const ctx: CheckCtx = { country: 'CA', answers: c.answers, callA, contractStatus: 'never', check: c.check_state }
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.offer).toBe(20923)
+
+      const html = renderReportHtml(
+        makeReportPayload({
+          payments: {
+            unconditional: [{ label: 'Statutory notice pay', amount: 5231 }],
+            conditional: [{ label: 'Additional payment if signed', amount: 15692 }],
+            total_unconditional: 5231,
+            total_if_signed: 15692, // Verify C1 ignores wrong AI total_if_signed
+          },
+          checks: [{ topic: 'Their offer', letter_says: '$15,692', status: 'bad', source_id: 'DOC-LETTER' }],
+        }),
+        {
+          reportId: 'FX-NB-C1',
+          jurisdiction: jNB,
+          sources: sourcesFor('CA-NB'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: nums,
+          answers: callBIn.input.answers as Record<string, unknown>,
+          input: callBIn.input,
+        },
+      )
+      expect(html).toContain('$20,923')
+      expect(html).toContain('$5,231 paid either way')
+      expect(html).not.toContain('Total if you sign</span><b>$15,692')
+      expect(html).not.toContain('Your offer is $15,692.')
+    })
+
+    it('New Brunswick "Keep $23,800" scenario: preserves user override $23,800 across flow and never falls back to $15,692', () => {
+      const callA: CallAOutput = {
+        facts: [
+          { key: 'offer_amount', value: '$15,692', document: 'letter' },
+          { key: 'payment_items', value: 'Statutory notice pay | $5,231 | Paid either way', document: 'letter' },
+          { key: 'payment_items', value: 'Additional lump sum | $15,692 | Only if you sign', document: 'letter' },
+        ],
+        missing: [],
+      }
+      const answers: Record<string, unknown> = { province: 'NB', age: 48, years: 7, salary: 100000, offer: 23800 }
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers,
+        callA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+
+      // User resolves conflict choosing "Keep $23,800" ('answers')
+      const openConf = conflicts(ctx).find((x) => x.key === 'offer_amount')
+      expect(openConf).toBeDefined()
+      ctx.check.dismissed = ['offer_amount']
+      setRow(ctx, 'offer_amount', openConf!.answers.value, 'corrected', {
+        user: openConf!.answers.value,
+        doc: openConf!.document.value,
+      })
+      writeBackToAnswers(ctx, 'offer_amount', openConf!.answers.value)
+      ctx.check.rows.offer_amount.change_ack = true
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+
+      expect(ctx.answers.offer).toBe(23800)
+
+      const jNB = buildJurisdiction('CA-NB')!
+      const c = makeBaseCase({ jurisdiction_code: 'CA-NB', jurisdiction: jNB, answers: ctx.answers, call_a: callA, check_state: ctx.check })
+      const callBIn = buildCallBInput(c, ctx)
+      const promptAnswers = answersForPrompt(c, jNB, ctx)
+      expect(promptAnswers.offer).toBe(23800)
+      expect(promptAnswers.paid_either_way).toBe(5231)
+      expect(promptAnswers.if_signed).toBe(20923)
+
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.offer).toBe(23800)
+
+      const html = renderReportHtml(
+        makeReportPayload({
+          glance: 'They offered $15,692.',
+          payments: {
+            unconditional: [{ label: 'Statutory notice pay', amount: 5231 }],
+            conditional: [{ label: 'Additional lump sum', amount: 15692 }],
+            total_unconditional: 5231,
+            total_if_signed: 15692,
+          },
+          checks: [{ topic: 'Their offer', letter_says: '$15,692', status: 'bad', source_id: 'DOC-LETTER' }],
+        }),
+        {
+          reportId: 'FX-NB-23800',
+          jurisdiction: jNB,
+          sources: sourcesFor('CA-NB'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: nums,
+          answers: callBIn.input.answers as Record<string, unknown>,
+          input: callBIn.input,
+        },
+      )
+
+      expect(html).toContain('$23,800')
+      expect(html).toContain('<span class="glance-col-val bold">$23,800</span>')
+      expect(html).toContain('Offer $23,800')
+      expect(html).toContain('Your offer is <b>$23,800</b>.')
+      expect(html).toContain('Total if you sign</span><b>$20,923</b>')
+      expect(html).not.toContain('Offer $15,692')
+      expect(html).not.toContain('Your offer is <b>$15,692</b>')
+    })
+
+    it('Calgary / Alberta owed-anyway example: keeps $6,900 earned bonus + $2,123 vacation/wages ($9,023) separate under "Owed to you anyway"', () => {
+      const payments = {
+        unconditional: [{ label: 'Statutory termination pay', amount: 11538 }],
+        conditional: [{ label: 'Additional severance if you sign', amount: 8462 }],
+        owed_anyway: [
+          { label: 'Earned 2025 bonus', amount: 6900 },
+          { label: 'Accrued vacation pay owed through last day', amount: 2123 },
+        ],
+      }
+      const beSum = summarizePayments(payments)
+      const feSum = feSummarizePayments(payments)
+
+      expect(beSum.paidEitherWay).toBe(11538)
+      expect(beSum.ifSigned).toBe(20000) // NEVER 29,023!
+      expect(beSum.owedAnywayTotal).toBe(9023)
+      expect(feSum).toEqual(beSum)
+
+      // Also verify classification when AI mixes earned bonus / vacation pay into unconditional or payment_items facts
+      const mixedFacts = [
+        { key: 'payment_items', value: 'Termination pay | $11,538 | Paid either way', document: 'letter' },
+        { key: 'payment_items', value: 'Release payment | $8,462 | Only if you sign', document: 'letter' },
+        { key: 'payment_items', value: 'Earned bonus owed | $6,900 | Paid either way', document: 'letter' },
+        { key: 'payment_items', value: 'Unused vacation pay | $2,123 | Paid either way', document: 'letter' },
+      ]
+      const resFromFacts = resolveOfferAndPayments({ callAFacts: mixedFacts })
+      expect(resFromFacts.paidEitherWay).toBe(11538)
+      expect(resFromFacts.ifSigned).toBe(20000)
+      expect(resFromFacts.owedAnywayTotal).toBe(9023)
+
+      const jAB = buildJurisdiction('CA-AB')!
+      const html = renderReportHtml(
+        makeReportPayload({
+          cover: { role_line: 'Specialist', place_line: 'Calgary, Alberta', name_line: 'Jordan Lee' },
+          payments: {
+            unconditional: [
+              { label: 'Statutory termination pay', amount: 11538 },
+              { label: 'Earned bonus owed', amount: 6900 }, // Intentionally misplaced in AI unconditional
+            ],
+            conditional: [{ label: 'Additional severance if you sign', amount: 8462 }],
+            owed_anyway: [{ label: 'Accrued vacation pay', amount: 2123 }],
+          },
+          checks: [{ topic: 'Their offer', letter_says: '$20,000', status: 'bad', source_id: 'DOC-LETTER' }],
+        }),
+        {
+          reportId: 'FX-AB-C1',
+          jurisdiction: jAB,
+          sources: sourcesFor('CA-AB'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: {
+            country: 'CA',
+            minimum: { amount: 11538, weeks: 6, none: false },
+            range: { low: 11538, high: 40000, lowMonths: 4, highMonths: 6, basis: 'Bardal' },
+            offer: 20000,
+            payments: { paidEitherWay: 11538, ifSigned: 20000, conditionalAdded: 8462, owedAnywayTotal: 9023, isUserOverride: false },
+            gauge: { low: 11538, high: 40000, offer: 20000, position: 0.3, label: 'Your offer — on the low end' },
+            factorValues: { service: '6 years', age: '42' },
+          },
+          answers: { age: 42, years: 6, salary: 100000, offer: 20000 },
+          input: {},
+        },
+      )
+
+      expect(html).toContain('Owed to you anyway')
+      expect(html).toContain('$9,023')
+      expect(html).toContain('Total paid either way</span><b>$11,538')
+      expect(html).toContain('Total if you sign</span><b>$20,000')
+      expect(html).not.toContain('$29,023')
+    })
+  })
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // C2 — YEARS AND MONTHS INPUTS
+  // ═════════════════════════════════════════════════════════════════════════
+  describe('C2 — Separate Years & Months (0–11) inputs & internal compatibility', () => {
+    it('converts Years + Months to unrounded years + months / 12 and formats consistently', () => {
+      expect(toDecimalYears(4, 10)).toBeCloseTo(4 + 10 / 12, 12)
+      expect(toDecimalYears(14, 7)).toBeCloseTo(14 + 7 / 12, 12)
+      expect(toDecimalYears(5, 0)).toBe(5)
+
+      expect(feToDecimalYears(4, 10)).toBeCloseTo(4 + 10 / 12, 12)
+
+      expect(formatDuration(4, 10)).toBe('4 years, 10 months')
+      expect(formatDuration(14, 7)).toBe('14 years, 7 months')
+      expect(formatDuration(5, 0)).toBe('5 years')
+      expect(feFormatDuration(4, 10, 'short')).toBe('4 yrs 10 mos')
+
+      expect(formatDurationValue(toDecimalYears(4, 10))).toBe('4 years, 10 months')
+      expect(formatDurationValue(toDecimalYears(14, 7))).toBe('14 years, 7 months')
+      expect(formatDurationValue(5)).toBe('5 years')
+      // Legacy decimal preserved when not a twelfth
+      expect(formatDurationValue(14.6)).toBe('14.6 years')
+    })
+
+    it('rejects invalid months (12, 15, negatives, decimals) and preserves valid 0..11 across backend & frontend', () => {
+      for (const bad of [12, 15, -1, -5, '12', '15', '-1', '1.5', 'abc']) {
+        expect(isValidMonthsInput(bad, true)).toBe(false)
+        expect(feIsValidMonthsInput(bad, true)).toBe(false)
+      }
+      for (let m = 0; m <= 11; m++) {
+        expect(isValidMonthsInput(m, false)).toBe(true)
+        expect(feIsValidMonthsInput(String(m), false)).toBe(true)
+      }
+      expect(isValidYearsInput(-1)).toBe(false)
+      expect(isValidYearsInput(75)).toBe(false)
+      expect(isValidYearsInput('2.1')).toBe(false)
+      expect(isValidYearsInput('4')).toBe(true)
+
+      expect(feValidateYearsMonthsStrings('4', '12').ok).toBe(false)
+      expect(feValidateYearsMonthsStrings('4', '15').ok).toBe(false)
+      expect(feValidateYearsMonthsStrings('4', '-1').ok).toBe(false)
+      const ok = feValidateYearsMonthsStrings('4', '10')
+      expect(ok.ok).toBe(true)
+      if (ok.ok) {
+        expect(ok.text).toBe('4 years, 10 months')
+        expect(ok.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
+      }
+    })
+
+    it('parses new (?y=4&m=10) and legacy (?y=2.1 without turning 2.1 into 21) URL params accurately', () => {
+      const modern = parseDurationQueryParams('4', '10')
+      expect(modern.yearsWhole).toBe('4')
+      expect(modern.months).toBe('10')
+      expect(modern.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
+      expect(modern.text).toBe('4 years, 10 months')
+
+      const legacy = parseDurationQueryParams('2.1', null)
+      expect(legacy.decimalYears).toBe(2.1)
+      expect(legacy.yearsWhole).toBe('2')
+      expect(legacy.months).toBe('1')
+      expect(feParseDurationQueryParams('2.1', null).decimalYears).toBe(2.1)
+
+      // Text round-trip never concatenates "4 years, 10 months" into 410
+      const parsedStr = parseDurationInput('4 years, 10 months')
+      expect(parsedStr?.years).toBe(4)
+      expect(parsedStr?.months).toBe(10)
+      expect(parsedStr?.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
+      expect(feParseDurationInput('4 years, 10 months')?.decimalYears).toBeCloseTo(4 + 10 / 12, 12)
+      expect(parseDurationInput('4 years, 12 months')).toBeNull()
+    })
+
+    it('Ontario 5-year ESA cutoff accuracy: 4 years 11 months does NOT trigger ESA severance; 5 years 0 months DOES', () => {
+      const below5 = computeFreeResult('CA', {
+        province: 'ON',
+        age: 50,
+        years: toDecimalYears(4, 11),
+        salary: 104000,
+        payroll: 'yes',
+      }) as { covered: true; minimum: { severanceWeeks: number } }
+      expect(below5.minimum.severanceWeeks).toBe(0)
+
+      const at5 = computeFreeResult('CA', {
+        province: 'ON',
+        age: 50,
+        years: toDecimalYears(5, 0),
+        salary: 104000,
+        payroll: 'yes',
+      }) as { covered: true; minimum: { severanceWeeks: number } }
+      expect(at5.minimum.severanceWeeks).toBe(5)
+    })
+
+    it('checkPage coerces and displays "4 years, 10 months" without rounding decimalYears', () => {
+      const dec = toDecimalYears(4, 10)
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers: { province: 'ON', age: 40, years: dec, yearsWhole: 4, months: 10, salary: 100000 },
+        callA: { facts: [], missing: [] },
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      expect(coerce(ctx, 'years', '4 years, 10 months')).toBeCloseTo(dec, 12)
+      expect(coerce(ctx, 'years', { years: 14, months: 7 })).toBeCloseTo(14 + 7 / 12, 12)
+      expect(() => coerce(ctx, 'years', { years: 4, months: 12 })).toThrow()
+
+      const model = buildModel(ctx)
+      const yearsRow = model.groups.flatMap((g) => g.rows).find((r) => r.key === 'years')
+      expect(yearsRow?.display).toBe('4 years, 10 months')
+    })
+
+    it('verifies frontend quick-start and question flows do not strip decimal points via .replace(/\\D/g, "") on y param', () => {
+      const caFlow = fs.readFileSync(path.resolve(__dirname, '../../../src/app/questions/CanadaFlow.tsx'), 'utf8')
+      const usFlow = fs.readFileSync(path.resolve(__dirname, '../../../src/app/questions/USFlow.tsx'), 'utf8')
+      const quickForm = fs.readFileSync(path.resolve(__dirname, '../../../src/components/landing/QuickCheckForm.tsx'), 'utf8')
+
+      expect(caFlow).not.toContain('y.replace(/\\D/g')
+      expect(usFlow).not.toContain('y.replace(/\\D/g')
+      expect(caFlow).toContain('parseDurationQueryParams')
+      expect(usFlow).toContain('parseDurationQueryParams')
+      expect(quickForm).toContain('qsMonths')
+      expect(quickForm).toContain('How long did you work there?')
+    })
+  })
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // C3 — COURT-RANGE ROUNDING & PRESENTATION
+  // ═════════════════════════════════════════════════════════════════════════
+  describe('C3 — Court-range rounding & single-figure presentation', () => {
+    it('rounds distinct bounds outward (floor low, ceil high) and collapses equal bounds into single figures', () => {
+      // Equal bounds: never "2–2 months", "$14,167–$14,167", or "$14k–$14k"
+      expect(formatCourtMonthsRange(2, 2, 'long')).toBe('2 months')
+      expect(formatCourtMonthsRange(2, 2, 'short')).toBe('2 mo')
+      expect(formatCourtDollarRangeExact(14167, 14167, (v) => `$${Math.round(v).toLocaleString('en-CA')}`)).toBe('$14,167')
+      expect(formatCourtDollarRangeK(14167, 14167, { prefixAboutSingle: true })).toBe('about $14k')
+      expect(formatCourtDollarRangeK(14167, 14167)).toBe('$14k')
+
+      // Distinct bounds whose rounded k-values would collide -> outward rounding
+      expect(formatCourtDollarRangeK(14100, 14900)).toBe('$14k–$15k')
+      expect(feFormatK(14100, 14900)).toBe('$14k–$15k')
+      // Distinct bounds inside same $1k bucket still avoid "$14k–$14k": outward gives $14k–$15k
+      expect(formatCourtDollarRangeK(14100, 14400)).toBe('$14k–$15k')
+
+      // Fractional month bounds round outward (2.4 -> 2, 3.2 -> 4)
+      expect(formatCourtMonthsRange(2.4, 3.2, 'long')).toBe('2–4 months')
+      expect(feFormatMonths(2.4, 3.2, 'short')).toBe('2–4 mo')
+      expect(feFormatExact(14167, 14167, (n) => `$${n.toLocaleString()}`)).toBe('$14,167')
+
+      // Text normalizer catches duplicate model prose like "2–2 months", "$14,167–$14,167", "$14k–$14k"
+      expect(normalizeDuplicateRangeText('Courts award 2–2 months ($14,167–$14,167 or $14k–$14k).')).toBe(
+        'Courts award 2 months ($14,167 or $14k).',
+      )
+      expect(feNormalizeDup('2 to 2 months')).toBe('2 months')
+    })
+
+    it('BC 2 years, age 34 ($85,000): Free Check and PDF report present single clean court figures without duplicates', () => {
+      const freeRes = computeFreeResult('CA', {
+        province: 'BC',
+        age: 34,
+        years: 2,
+        salary: 85000,
+      }) as { covered: true; minimum: { amount: number }; common_law: { lowAmount: number; highAmount: number; lowMonths: number; highMonths: number } }
+
+      expect(freeRes.common_law.lowMonths).toBe(freeRes.common_law.highMonths)
+      expect(freeRes.common_law.lowAmount).toBe(freeRes.common_law.highAmount)
+
+      const jBC = buildJurisdiction('CA-BC')!
+      const html = renderReportHtml(
+        makeReportPayload({
+          cover: { role_line: 'Associate · 2 years', place_line: 'British Columbia, Canada', name_line: 'Sam Chen' },
+          glance: `Court range is $${freeRes.common_law.lowAmount.toLocaleString()}–$${freeRes.common_law.highAmount.toLocaleString()} (${freeRes.common_law.lowMonths}–${freeRes.common_law.highMonths} months).`,
+          checks: [
+            { topic: 'Their offer', letter_says: '$3,269', status: 'bad', source_id: 'DOC-LETTER' },
+            {
+              topic: 'Reasonable notice',
+              rule_says: `${freeRes.common_law.lowMonths}–${freeRes.common_law.highMonths} months`,
+              status: 'info',
+              source_id: 'BC-CL-1',
+            },
+          ],
+        }),
+        {
+          reportId: 'FX-BC-C3',
+          jurisdiction: jBC,
+          sources: sourcesFor('CA-BC'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: {
+            country: 'CA',
+            minimum: { amount: freeRes.minimum.amount, weeks: 2, none: false },
+            range: {
+              low: freeRes.common_law.lowAmount,
+              high: freeRes.common_law.highAmount,
+              lowMonths: freeRes.common_law.lowMonths,
+              highMonths: freeRes.common_law.highMonths,
+              basis: 'Bardal',
+            },
+            offer: 6538,
+            gauge: { low: freeRes.minimum.amount, high: freeRes.common_law.highAmount, offer: 6538, position: 0.3, label: 'Your offer — on the low end' },
+            factorValues: { service: '2 years', age: '34' },
+          },
+          answers: { age: 34, years: 2, salary: 85000, offer: 6538 },
+          input: {},
+        },
+      )
+
+      const dupMonth = `${freeRes.common_law.lowMonths}–${freeRes.common_law.highMonths} months`
+      const dupDollar = `$${freeRes.common_law.lowAmount.toLocaleString()}–$${freeRes.common_law.highAmount.toLocaleString()}`
+      expect(html).not.toContain(dupMonth)
+      expect(html).not.toContain(dupDollar)
+      expect(html).not.toContain('$14k–$14k')
+      expect(html).toContain(`${freeRes.common_law.lowMonths} months`)
+    })
+  })
+})

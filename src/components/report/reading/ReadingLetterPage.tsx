@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS, pickExtractedFact } from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts } from "@/lib/payments";
 import { fairexit, caseStore, FairExitApiError } from "@/lib/api/fairexit";
 import { startPollLoop } from "@/lib/reportPolling";
 import { useErrorModal } from "@/context/ErrorModalContext";
@@ -69,6 +70,7 @@ export default function ReadingLetterPage({
             .getExtractedFacts(activeCaseId)
             .then((factsRes) => {
               const facts = factsRes?.facts || [];
+              const docOfferResolved = resolveDocumentOfferFromFacts(facts);
               const fOffer = pickExtractedFact(facts, "offer_amount");
               const fSignBy = pickExtractedFact(facts, "sign_by");
               const fDays = pickExtractedFact(facts, "days_to_decide");
@@ -83,15 +85,19 @@ export default function ReadingLetterPage({
                 extractedSignBy = `${fDays.value} days to decide`;
               }
 
+              const resolvedNum = docOfferResolved.amount;
               const updates: Partial<ReportInputs> = {
                 documentsExtracted: true,
                 extractionStatus: "success",
-                documentOfferFound: Boolean(fOffer?.value),
+                documentOfferFound: Boolean((resolvedNum && resolvedNum > 0) || fOffer?.value),
                 documentReleaseFound: Boolean(fRelease?.value),
                 documentSignByFound: Boolean(extractedSignBy),
               };
 
-              if (fOffer?.value) {
+              if (resolvedNum && resolvedNum > 0) {
+                updates.offer = resolvedNum;
+                updates.offerSource = "document";
+              } else if (fOffer?.value) {
                 const num =
                   typeof fOffer.value === "number"
                     ? fOffer.value

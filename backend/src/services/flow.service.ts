@@ -640,7 +640,10 @@ export const flowService = {
       else {
         const v = key === 'days_to_decide' || key === 'advance_notice' ? card.document.value : card.answers.value
         if ((key === 'days_to_decide' || key === 'advance_notice')) CP.setRow(ctx, key, v, 'not_sure')
-        else CP.setRow(ctx, key, card.answers.value, 'corrected', { user: card.answers.value, doc: card.document.value })
+        else {
+          CP.setRow(ctx, key, card.answers.value, 'corrected', { user: card.answers.value, doc: card.document.value })
+          CP.writeBackToAnswers(ctx, key, card.answers.value)
+        }
       }
     } else if (body.choice === 'other') {
       let v: unknown

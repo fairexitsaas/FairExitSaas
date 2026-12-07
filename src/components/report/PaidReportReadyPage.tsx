@@ -4,6 +4,9 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS } from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { formatDurationValue } from "@/lib/duration";
+import { formatCourtDollarRangeK, normalizeDuplicateRangeText } from "@/lib/court-range";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { fairexit, caseStore, FairExitApiError, FAIREXIT_API_URL } from "@/lib/api/fairexit";
 import { toPlainReportErrorMessage } from "@/lib/confirmation-mismatch";
@@ -478,32 +481,46 @@ export default function PaidReportReadyPage({
     (isCanada ? data.provinceName || "Ontario" : data.state || "California");
 
   const ageVal = String(answers.age !== undefined && answers.age !== null ? answers.age : (data.age || 52));
-  const yearsVal = answers.years !== undefined && answers.years !== null
-    ? `${answers.years} yrs`
-    : `${data.years || 14} yrs`;
+  const yearsRaw = answers.years !== undefined && answers.years !== null ? answers.years : (data.years ?? 14);
+  const yearsVal =
+    formatDurationValue(yearsRaw, answers.yearsWhole ?? data.yearsWhole, answers.months ?? data.months, "short") ||
+    `${yearsRaw} yrs`;
 
   const rawSalary = Number(answers.salary ?? answers.pay ?? data.salary ?? 110000);
   const salaryVal = `$${rawSalary >= 1000 ? `${Math.round(rawSalary / 1000)}k` : rawSalary}/yr`;
 
   const roleVal = answers.role || data.role || "Middle management / Senior / Director";
 
+  const docOfferFromCs = resolveDocumentOfferFromFacts(
+    Array.isArray(cs?.extractedFacts)
+      ? (cs.extractedFacts as Parameters<typeof resolveDocumentOfferFromFacts>[0])
+      : undefined,
+  );
   const hasOffer =
     answers.offer !== undefined &&
     answers.offer !== null &&
     answers.offer !== "" &&
     answers.offer !== "—"
       ? Number(answers.offer) > 0
-      : typeof data.offer === "number"
-        ? data.offer > 0
-        : Boolean(data.offer && data.offer !== "—");
+      : (docOfferFromCs.amount !== null && docOfferFromCs.amount > 0) ||
+        (typeof data.offer === "number"
+          ? data.offer > 0
+          : Boolean(data.offer && data.offer !== "—"));
 
-  const rawOffer = hasOffer ? Number(answers.offer ?? data.offer) : null;
+  const rawOffer = hasOffer
+    ? Number(answers.offer ?? (docOfferFromCs.amount && docOfferFromCs.amount > 0 ? docOfferFromCs.amount : null) ?? data.offer)
+    : null;
   const offerVal =
-    rawOffer !== null
+    rawOffer !== null && Number.isFinite(rawOffer)
       ? `$${rawOffer >= 1000 ? `${Math.round(rawOffer / 1000)}k` : rawOffer}`
       : data.documentsExtracted
         ? "Not in documents"
         : "From your documents";
+  const readyRangeFormatted = formatCourtDollarRangeK(
+    data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000,
+    data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000,
+  );
+  const readyCourtMonths = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
 
   const handleDownload = async () => {
     if (onDownload) {
@@ -1028,10 +1045,10 @@ export default function PaidReportReadyPage({
                   LIVE ESTIMATE · NOT WHAT YOU&apos;RE OWED
                 </span>
                 <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mt-1 mb-1">
-                  ${Math.round(Number(data.statutoryMin || 17000) / 1000)}k – ${Math.round(Number(data.courtAwardHigh || 193000) / 1000)}k
+                  {readyRangeFormatted}
                 </div>
                 <div className="font-sans font-[400] text-[11.5px] leading-[16px] text-[#5A6B78]">
-                  {data.noticeWeeks || 8} wks notice · court-awarded {data.courtMonths || "15–21 mo"}
+                  {data.noticeWeeks || 8} wks notice · court-awarded {readyCourtMonths}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
                   {hasOffer ? (

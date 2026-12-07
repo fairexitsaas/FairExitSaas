@@ -11,6 +11,8 @@ import type { Country } from './jurisdictions'
 import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from './jurisdictions'
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
 import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, fmtMoney, fmtDate, isPlaceholderValue } from './values'
+import { summarizePayments } from './payments'
+import { formatDuration, formatDurationValue, decimalToYearsAndMonths, parseDurationInput } from './duration'
 
 export const FINAL_AGREEMENT_TEXT =
   "I've checked each item against my documents and confirmed it's correct to the best of my knowledge. I understand my report is built on what I confirmed here."
@@ -171,7 +173,28 @@ const CA_ROWS: RowDef[] = [
   { key: 'age', group: 'you', label: 'Age', type: 'number', source: 'answers', fromAnswers: (a) => num(a.age), toAnswers: (v, a) => { a.age = v } },
   {
     key: 'years', group: 'you', label: 'Years on the job', type: 'number', source: 'answers',
-    fromAnswers: (a) => num(a.years), toAnswers: (v, a) => { a.years = v }, display: (v) => `${v} years`,
+    fromAnswers: (a) => num(a.years),
+    toAnswers: (v, a) => {
+      const n = num(v)
+      a.years = v
+      if (n !== null && Number.isFinite(n)) {
+        const frac = n - Math.floor(n)
+        if (frac < 0.0005 || Math.abs(frac - Math.round(frac * 12) / 12) < 0.0015) {
+          const parts = decimalToYearsAndMonths(n)
+          a.yearsWhole = parts.years
+          a.months = parts.months
+          a.yearsText = formatDuration(parts.years, parts.months)
+        } else {
+          delete a.yearsWhole
+          delete a.months
+          a.yearsText = formatDurationValue(n)
+        }
+      }
+    },
+    display: (v, ctx) => {
+      const isAns = ctx.answers.years !== undefined && num(v) !== null && Math.abs(Number(v) - Number(ctx.answers.years)) < 0.0005
+      return formatDurationValue(v, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `${v} years`
+    },
   },
   { key: 'pay', group: 'you', label: 'Pay per year', type: 'money', source: 'answers', fromAnswers: (a) => num(a.salary ?? a.pay), toAnswers: (v, a) => { a.salary = v } },
   {
@@ -271,7 +294,28 @@ const US_ROWS: RowDef[] = [
   { key: 'age', group: 'you', label: 'Age', type: 'number', source: 'answers', fromAnswers: (a) => num(a.age), toAnswers: (v, a) => { a.age = v } },
   {
     key: 'years', group: 'you', label: 'Years on the job', type: 'number', source: 'answers',
-    fromAnswers: (a) => num(a.years), toAnswers: (v, a) => { a.years = v }, display: (v) => `${v}${Number(v) === 1 ? ' year' : ' years'}`,
+    fromAnswers: (a) => num(a.years),
+    toAnswers: (v, a) => {
+      const n = num(v)
+      a.years = v
+      if (n !== null && Number.isFinite(n)) {
+        const frac = n - Math.floor(n)
+        if (frac < 0.0005 || Math.abs(frac - Math.round(frac * 12) / 12) < 0.0015) {
+          const parts = decimalToYearsAndMonths(n)
+          a.yearsWhole = parts.years
+          a.months = parts.months
+          a.yearsText = formatDuration(parts.years, parts.months)
+        } else {
+          delete a.yearsWhole
+          delete a.months
+          a.yearsText = formatDurationValue(n)
+        }
+      }
+    },
+    display: (v, ctx) => {
+      const isAns = ctx.answers.years !== undefined && num(v) !== null && Math.abs(Number(v) - Number(ctx.answers.years)) < 0.0005
+      return formatDurationValue(v, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `${v}${Number(v) === 1 ? ' year' : ' years'}`
+    },
   },
   { key: 'pay', group: 'you', label: 'Pay per year', type: 'money', source: 'answers', fromAnswers: (a) => num(a.salary ?? a.pay), toAnswers: (v, a) => { a.salary = v } },
   {
@@ -479,11 +523,53 @@ function rowRequired(ctx: CheckCtx, d: RowDef): boolean {
   return d.required ? d.required(ctx) : true
 }
 
+function offerFactFromPayments(ctx: CheckCtx): { docValue: number; quote: string | null; where: string | null; source: RowSource } | null {
+  const payFacts = paymentItemFacts(ctx)
+  if (!payFacts.length) return null
+  const summary = summarizePayments(null, payFacts)
+  const offerFacts = (ctx.callA?.facts || []).filter((f) => f.key === 'offer_amount' && f.value != null)
+  const fallbackWhere = payFacts.find((f) => f.where)?.where || offerFacts[0]?.where || null
+  const fallbackSource = (payFacts.find((f) => f.document)?.document as RowSource) || (ctx.country === 'US' ? 'agreement' : 'letter')
+  if (summary.hasOfferPayments) {
+    const quoteParts = [...summary.eitherWay, ...summary.ifSignedItems]
+      .filter((item) => item.amount !== null)
+      .map((item) => `${item.label} ($${Math.round(item.amount!).toLocaleString()})`)
+    return {
+      docValue: summary.ifSigned,
+      quote: quoteParts.length > 0 ? quoteParts.join(' + ') : (offerFacts[0]?.quote ?? null),
+      where: fallbackWhere,
+      source: fallbackSource,
+    }
+  }
+  if (summary.hasOwedAnyway) {
+    const rawOffer = offerFacts[0] ? parseMoney(String(offerFacts[0].value)) : null
+    if (rawOffer !== null && Math.abs(rawOffer - summary.owedAnywayTotal) <= 1) {
+      return { docValue: 0, quote: offerFacts[0]?.quote ?? null, where: fallbackWhere, source: fallbackSource }
+    }
+  }
+  return null
+}
+
 /** Lazily creates the stored record for a row (mirrors rec() in the prototype). */
 export function rec(ctx: CheckCtx, key: string): CheckRowState {
   const d = defFor(ctx, key)
   if (!d) throw new Error(`Unknown check row: ${key}`)
   if (!ctx.check.rows[key]) {
+    if (key === 'offer_amount') {
+      const payOffer = offerFactFromPayments(ctx)
+      if (payOffer) {
+        ctx.check.rows[key] = {
+          value: null,
+          source: payOffer.source,
+          status: null,
+          doc_value: payOffer.docValue,
+          user_value: null,
+          quote: payOffer.quote,
+          where: sourceLine(ctx, payOffer.source, payOffer.where),
+        }
+        return ctx.check.rows[key]
+      }
+    }
     const f = d.source === 'answers' ? null : factFor(ctx, d)
     ctx.check.rows[key] = {
       value: null,
@@ -493,6 +579,12 @@ export function rec(ctx: CheckCtx, key: string): CheckRowState {
       user_value: null,
       quote: f?.quote || null,
       where: d.source === 'answers' ? 'From your answers' : sourceLine(ctx, f?.document || d.source, f?.where),
+    }
+  } else if (key === 'offer_amount' && !ctx.check.rows[key].status) {
+    const payOffer = offerFactFromPayments(ctx)
+    if (payOffer && ctx.check.rows[key].doc_value !== payOffer.docValue) {
+      ctx.check.rows[key].doc_value = payOffer.docValue
+      ctx.check.rows[key].quote = payOffer.quote
     }
   }
   return ctx.check.rows[key]
@@ -536,6 +628,11 @@ export function coerce(ctx: CheckCtx, key: string, v: unknown): unknown {
   const d = defFor(ctx, key)
   if (!d) throw new Error(`Unknown check row: ${key}`)
   if (v === null || v === undefined || v === '') throw new Error('A value is required')
+  if (key === 'years') {
+    const parsed = parseDurationInput(v)
+    if (!parsed) throw new Error('Enter valid years (0–70) and months (0–11)')
+    return parsed.decimalYears
+  }
   switch (d.type) {
     case 'money': { const n = parseMoney(v) ?? num(v); if (n == null || n < 0) throw new Error('Enter an amount in dollars'); return n }
     case 'weeks': { const n = parseWeeks(v); if (n == null || n < 0 || n > 200) throw new Error('Enter a number of weeks'); return n }
@@ -795,10 +892,14 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
       const dy = yearsBetween(startIso, typeof lastDay === 'string' && /^\d{4}/.test(lastDay) ? lastDay : null)
       if (Math.abs(y - dy) >= 0.5) {
         const docYears = Math.round(dy * 10) / 10
+        const docParts = decimalToYearsAndMonths(dy)
+        const docDisplay = `About ${formatDuration(docParts.years, docParts.months)}`
+        const isAns = ctx.answers.years !== undefined && Math.abs(y - Number(ctx.answers.years)) < 0.0005
+        const ansDisplay = formatDurationValue(y, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `About ${y} years`
         out.push({
           key: 'years', title: 'Years on the job', lead: "Your contract's start date doesn't match the years you gave us.",
-          document: { value: docYears, display: `About ${docYears} years`, quote: start.quote || hireFact?.quote || null, where: start.where || hireFact?.where || null, label: 'Your contract says' },
-          answers: { value: y, display: `About ${y} years`, label: 'You told us' },
+          document: { value: docYears, display: docDisplay, quote: start.quote || hireFact?.quote || null, where: start.where || hireFact?.where || null, label: 'Your contract says' },
+          answers: { value: y, display: ansDisplay, label: 'You told us' },
         })
       }
     }
@@ -889,6 +990,7 @@ export function buildModel(ctx: CheckCtx) {
     noContractNote: ctx.country === 'CA' && !contractIn(ctx) ? "You didn't add a contract, so these are left out of your report." : null,
     counter: { confirmed, total: required.length, label: `${confirmed} of ${required.length} confirmed`, allSet: left === 0 },
     conflicts: conflicts(ctx),
+    paymentsSummary: summarizePayments(null, paymentItemFacts(ctx)),
     locationMismatch: detectLocationMismatch(ctx),
     missing: missingCards(ctx),
     groups: GROUPS[ctx.country]
@@ -1008,11 +1110,20 @@ export function exportConfirmedFacts(ctx: CheckCtx) {
     if (!rowVisible(ctx, d) || noContractRow(ctx, d)) continue
     const o = ctx.check.rows[d.key]
     if (o && o.status) {
+      let exportedVal = o.value
+      let exportedDocVal = o.doc_value ?? null
+      if (d.key === 'offer_amount' && o.status !== 'corrected') {
+        const payOffer = offerFactFromPayments(ctx)
+        if (payOffer) {
+          exportedVal = payOffer.docValue
+          exportedDocVal = payOffer.docValue
+        }
+      }
       rows[d.key] = {
-        value: o.value,
+        value: exportedVal,
         source: o.source,
         status: o.status,
-        doc_value: o.doc_value ?? null,
+        doc_value: exportedDocVal,
         user_value: o.user_value ?? null,
         quote: o.quote ?? null,
         where: o.where ?? null,

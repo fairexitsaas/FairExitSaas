@@ -7,6 +7,8 @@ import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fairexit, caseStore, FairExitApiError } from "@/lib/api/fairexit";
 import { detectIsUS, buildReportStepUrl } from "@/lib/report-storage";
+import { parseDurationInput, validateYearsMonthsStrings } from "@/lib/duration";
+import { YearsMonthsField } from "@/components/report/YearsMonthsField";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifyError, notifySuccess } from "@/lib/notifications";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
@@ -864,8 +866,20 @@ function CheckStep({ cs, words, onAddClearerCopy, onBuilt }: { cs: any; words: a
 }
 
 function ValueEditor({ r, initial, onSave, onCancel, extra }: { r: any; initial?: unknown; onSave: (v: unknown) => void; onCancel?: () => void; extra?: React.ReactNode }) {
+  const isYearsField = r.key === "years";
   const [v, setV] = useState<string>(initial === null || initial === undefined ? "" : String(initial));
-  const input = r.type === "choice" && r.options
+  const [yearsPart, setYearsPart] = useState<string>(() => {
+    const p = isYearsField ? parseDurationInput(initial) : null;
+    return p ? String(p.years) : "";
+  });
+  const [monthsPart, setMonthsPart] = useState<string>(() => {
+    const p = isYearsField ? parseDurationInput(initial) : null;
+    return p ? String(p.months) : "";
+  });
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const input = isYearsField
+    ? <YearsMonthsField years={yearsPart} months={monthsPart} onChange={(y, m) => { setYearsPart(y); setMonthsPart(m); setDurationError(null); }} error={durationError} autoFocus compact />
+    : r.type === "choice" && r.options
     ? <select className="min-h-[44px] rounded-xl border border-[#d5dde4] px-3 w-full" value={v} onChange={(e) => setV(e.target.value)} autoFocus>
         <option value="">Choose…</option>
         {r.options.map((o: string[]) => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
@@ -877,7 +891,24 @@ function ValueEditor({ r, initial, onSave, onCancel, extra }: { r: any; initial?
     <div className="mt-2">
       {input}
       <div className="flex flex-wrap gap-2 mt-2">
-        <Btn onClick={() => v !== "" && onSave(["money", "weeks", "days", "number"].includes(r.type) ? Number(String(v).replace(/[$,\s]/g, "")) : v)} disabled={v === ""}>Save</Btn>
+        <Btn
+          onClick={() => {
+            if (isYearsField) {
+              const check = validateYearsMonthsStrings(yearsPart, monthsPart);
+              if (!check.ok) {
+                setDurationError(check.error);
+                return;
+              }
+              setDurationError(null);
+              onSave(check.decimalYears);
+              return;
+            }
+            if (v !== "") onSave(["money", "weeks", "days", "number"].includes(r.type) ? Number(String(v).replace(/[$,\s]/g, "")) : v);
+          }}
+          disabled={!isYearsField && v === ""}
+        >
+          Save
+        </Btn>
         {extra}
         {onCancel && <Btn kind="link" onClick={onCancel}>Cancel</Btn>}
       </div>
@@ -1015,7 +1046,7 @@ function ConflictCard({ c, busy, onResolve }: { c: any; busy: boolean; onResolve
       </div>
       {!other
         ? <button className="mt-2 underline text-[#0c8f72] text-[13.5px]" onClick={() => setOther(true)}>Something else</button>
-        : <ValueEditor r={{ type: c.key === "years" ? "number" : typeof c.document.value === "number" ? "money" : "text" }} onSave={(v) => onResolve(c.key, "other", v)} onCancel={() => setOther(false)}
+        : <ValueEditor r={{ key: c.key, type: c.key === "years" ? "number" : typeof c.document.value === "number" ? "money" : "text" }} onSave={(v) => onResolve(c.key, "other", v)} onCancel={() => setOther(false)}
             extra={<Btn kind="o" onClick={() => onResolve(c.key, "not_sure")}>Not sure</Btn>} />}
     </Card>
   );

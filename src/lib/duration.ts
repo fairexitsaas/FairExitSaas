@@ -1,0 +1,232 @@
+/**
+ * Frontend mirror of C2 employment duration helpers.
+ * Converts Years + Months (0–11) into internal `years + months / 12`,
+ * formats cleanly ("4 years, 10 months", "5 years"), and parses legacy
+ * `?y=2.1` shared URLs without stripping the decimal point.
+ */
+
+export function parseValidWholeInt(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = parseInt(trimmed, 10);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export function isValidMonthsInput(raw: unknown, allowEmptyAsZero = false): boolean {
+  if (raw === "" || raw === null || raw === undefined) return allowEmptyAsZero;
+  const n = parseValidWholeInt(raw);
+  return n !== null && n >= 0 && n <= 11;
+}
+
+export function isValidYearsInput(raw: unknown): boolean {
+  const n = parseValidWholeInt(raw);
+  return n !== null && n >= 0 && n <= 70;
+}
+
+export function toDecimalYears(years: number, months: number): number {
+  const y = Number.isFinite(years) ? Math.max(0, Math.floor(years)) : 0;
+  const m = Number.isFinite(months) ? Math.max(0, Math.min(11, Math.floor(months))) : 0;
+  return y + m / 12;
+}
+
+export function decimalToYearsAndMonths(decimalYears: number): { years: number; months: number } {
+  if (!Number.isFinite(decimalYears) || decimalYears <= 0) return { years: 0, months: 0 };
+  let years = Math.floor(decimalYears);
+  let months = Math.round((decimalYears - years) * 12);
+  if (months >= 12) {
+    years += 1;
+    months = 0;
+  }
+  return { years, months };
+}
+
+export function formatDuration(years: number, months: number, style: "long" | "short" = "long"): string {
+  const y = Number.isFinite(years) ? Math.max(0, Math.floor(years)) : 0;
+  const m = Number.isFinite(months) ? Math.max(0, Math.min(11, Math.floor(months))) : 0;
+  if (style === "short") {
+    if (y === 0 && m > 0) return `${m} ${m === 1 ? "mo" : "mos"}`;
+    const yStr = `${y} ${y === 1 ? "yr" : "yrs"}`;
+    return m > 0 ? `${yStr} ${m} ${m === 1 ? "mo" : "mos"}` : yStr;
+  }
+  if (y === 0 && m > 0) return `${m} ${m === 1 ? "month" : "months"}`;
+  const yStr = `${y} ${y === 1 ? "year" : "years"}`;
+  return m > 0 ? `${yStr}, ${m} ${m === 1 ? "month" : "months"}` : yStr;
+}
+
+export function formatDurationValue(
+  decimalYears: unknown,
+  explicitYears?: unknown,
+  explicitMonths?: unknown,
+  style: "long" | "short" = "long",
+): string {
+  const yInt = parseValidWholeInt(explicitYears);
+  const mInt =
+    explicitMonths === "" || explicitMonths === null || explicitMonths === undefined
+      ? yInt !== null
+        ? 0
+        : null
+      : parseValidWholeInt(explicitMonths);
+  if (yInt !== null && mInt !== null && mInt >= 0 && mInt <= 11) {
+    return formatDuration(yInt, mInt, style);
+  }
+
+  const num = typeof decimalYears === "number" ? decimalYears : parseFloat(String(decimalYears ?? ""));
+  if (!Number.isFinite(num) || num < 0) return "";
+
+  const whole = Math.floor(num);
+  const frac = num - whole;
+  if (frac < 0.0005) {
+    return formatDuration(whole, 0, style);
+  }
+  const nearestTwelfth = Math.round(frac * 12);
+  if (Math.abs(frac - nearestTwelfth / 12) < 0.0015) {
+    const carry = nearestTwelfth >= 12 ? 1 : 0;
+    return formatDuration(whole + carry, carry ? 0 : nearestTwelfth, style);
+  }
+  const clean = Math.round(num * 10) / 10;
+  return style === "short" ? `${clean} yrs` : `${clean} years`;
+}
+
+export function parseDurationQueryParams(
+  yParam?: string | null,
+  mParam?: string | null,
+): { yearsWhole: string; months: string; decimalYears: number | null; text: string } {
+  const yRaw = yParam != null ? String(yParam).trim() : "";
+  const mRaw = mParam != null ? String(mParam).trim() : "";
+
+  if (!yRaw && !mRaw) {
+    return { yearsWhole: "", months: "", decimalYears: null, text: "" };
+  }
+
+  if (mRaw !== "") {
+    const parsedY = yRaw ? parseInt(yRaw.replace(/[^0-9]/g, ""), 10) : 0;
+    const parsedM = parseInt(mRaw.replace(/[^0-9]/g, ""), 10);
+    const y = Number.isFinite(parsedY) && parsedY >= 0 ? parsedY : 0;
+    const m = Number.isFinite(parsedM) ? Math.max(0, Math.min(11, parsedM)) : 0;
+    const dec = toDecimalYears(y, m);
+    return {
+      yearsWhole: String(y),
+      months: String(m),
+      decimalYears: dec,
+      text: formatDuration(y, m),
+    };
+  }
+
+  const cleanedDecimal = yRaw.replace(/[^0-9.]/g, "");
+  const parsed = parseFloat(cleanedDecimal);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return { yearsWhole: "", months: "", decimalYears: null, text: "" };
+  }
+  const { years, months } = decimalToYearsAndMonths(parsed);
+  return {
+    yearsWhole: String(years),
+    months: String(months),
+    decimalYears: parsed,
+    text: formatDurationValue(parsed, years, months),
+  };
+}
+
+export function parseDurationInput(
+  raw: unknown,
+): { years: number; months: number; decimalYears: number; text: string } | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+
+  if (typeof raw === "object") {
+    const rec = raw as { years?: unknown; yearsWhole?: unknown; months?: unknown };
+    const ySrc = rec.yearsWhole !== undefined ? rec.yearsWhole : rec.years;
+    const yInt = ySrc === "" || ySrc === undefined || ySrc === null ? 0 : parseValidWholeInt(ySrc);
+    const mValid = isValidMonthsInput(rec.months, true);
+    if (yInt === null || yInt > 70 || !mValid) return null;
+    const mInt =
+      rec.months === "" || rec.months === undefined || rec.months === null
+        ? 0
+        : (parseValidWholeInt(rec.months) ?? 0);
+    const dec = toDecimalYears(yInt, mInt);
+    return { years: yInt, months: mInt, decimalYears: dec, text: formatDuration(yInt, mInt) };
+  }
+
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0 || raw > 70) return null;
+    const parts = decimalToYearsAndMonths(raw);
+    return {
+      years: parts.years,
+      months: parts.months,
+      decimalYears: raw,
+      text: formatDurationValue(raw, undefined, undefined, "long"),
+    };
+  }
+
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  if (/[a-z]/i.test(str)) {
+    const hasUnit = /\b(?:years?|yrs?|months?|mos?)\b/i.test(str);
+    if (!hasUnit) return null;
+    if (/-\s*\d/.test(str)) return null;
+    const ym = str.match(/(\d+)\s*(?:years?|yrs?)\b/i);
+    const mm = str.match(/(\d+)\s*(?:months?|mos?)\b/i);
+    if (!ym && !mm) {
+      const decUnit = str.match(/^(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b/i);
+      if (!decUnit) return null;
+      const numVal = parseFloat(decUnit[1]);
+      if (!Number.isFinite(numVal) || numVal < 0 || numVal > 70) return null;
+      const parts = decimalToYearsAndMonths(numVal);
+      return {
+        years: parts.years,
+        months: parts.months,
+        decimalYears: numVal,
+        text: formatDurationValue(numVal, undefined, undefined, "long"),
+      };
+    }
+    const y = ym ? parseInt(ym[1], 10) : 0;
+    const m = mm ? parseInt(mm[1], 10) : 0;
+    if (!Number.isFinite(y) || y < 0 || y > 70 || !Number.isFinite(m) || m < 0 || m > 11) {
+      return null;
+    }
+    const dec = toDecimalYears(y, m);
+    return { years: y, months: m, decimalYears: dec, text: formatDuration(y, m) };
+  }
+
+  const numeric = parseFloat(str.replace(/[,\s]/g, ""));
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 70) return null;
+  const parts = decimalToYearsAndMonths(numeric);
+  return {
+    years: parts.years,
+    months: parts.months,
+    decimalYears: numeric,
+    text: formatDurationValue(numeric, undefined, undefined, "long"),
+  };
+}
+
+export function validateYearsMonthsStrings(
+  yearsRaw: string,
+  monthsRaw: string,
+):
+  | { ok: true; yearsInt: number; monthsInt: number; decimalYears: number; text: string }
+  | { ok: false; error: string } {
+  const yClean = yearsRaw.trim();
+  const mClean = monthsRaw.trim();
+  if (yClean === "" && mClean === "") {
+    return { ok: false, error: "Please enter years and/or months on the job." };
+  }
+  if (yClean !== "" && !isValidYearsInput(yClean)) {
+    return { ok: false, error: "Years must be a whole number from 0 to 70." };
+  }
+  if (!isValidMonthsInput(mClean, true)) {
+    return { ok: false, error: "Months must be a whole number from 0 to 11." };
+  }
+  const yearsInt = yClean === "" ? 0 : (parseValidWholeInt(yClean) ?? 0);
+  const monthsInt = mClean === "" ? 0 : (parseValidWholeInt(mClean) ?? 0);
+  return {
+    ok: true,
+    yearsInt,
+    monthsInt,
+    decimalYears: toDecimalYears(yearsInt, monthsInt),
+    text: formatDuration(yearsInt, monthsInt),
+  };
+}

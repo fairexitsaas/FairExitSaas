@@ -13,6 +13,8 @@ import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS } from './
 import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
 import { fmtMoney, parseDate, parseWeeks, yearsBetween } from './values'
+import { resolveOfferAndPayments } from './payments'
+import { formatDurationValue } from './duration'
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null
@@ -78,17 +80,34 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
   const confirmedYears = ctx ? (num(confirmedValue(ctx, 'years')) ?? confirmedDocYears(ctx)) : null
   const role = a.roleLabel || ROLE_OPTIONS.find((r) => r.factor === num(a.roleFactor ?? a.roleF))?.label || null
   const extras = Object.entries((c.country === 'US' ? a.comp : a.pay) || {}).filter(([, v]) => !!v).map(([k]) => k)
+  const confirmedRows = ctx ? exportConfirmedFacts(ctx).rows : {}
+  const allFacts = (ctx?.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
+  const resolvedOffer = resolveOfferAndPayments({
+    confirmedOfferRow: (confirmedRows as Record<string, any>).offer_amount,
+    callAFacts: allFacts,
+    fallbackAnswerOffer: a.offer,
+  })
+  const yearsVal = confirmedYears ?? num(a.years)
+  const yearsText = yearsVal != null ? formatDurationValue(yearsVal, a.yearsWhole, a.months, 'long') : null
   return {
     [j.words.region]: j.name,
     age: confirmedAge ?? num(a.age),
-    years: confirmedYears ?? num(a.years),
+    years: yearsVal,
+    ...(yearsText ? { years_text: yearsText } : {}),
     pay: confirmedPay ?? num(a.salary ?? a.pay),
+    offer: resolvedOffer.offerAmount ?? num(a.offer),
+    ...(resolvedOffer.payments.hasAnyPayments
+      ? {
+          paid_either_way: resolvedOffer.paidEitherWay,
+          if_signed: resolvedOffer.ifSigned,
+          owed_anyway_total: resolvedOffer.owedAnywayTotal,
+        }
+      : {}),
     pay_extras: extras,
     role,
     union: a.union || null,
     employer_size: c.country === 'US' ? a.empsize || null : a.payroll ? `payroll over $2.5M: ${a.payroll}` : null,
     how_it_ended: ENDED[String(a.reason || a.ended)] || a.reason || a.ended || null,
-    offer: num(a.offer),
     signed_yet: normalizeSignedYet(a),
     similar_jobs: SIMILAR_JOBS[String(a.market)] || a.market || null,
     federal: c.country === 'CA' ? a.federal || 'no' : undefined,
@@ -263,14 +282,49 @@ export function buildCallBInput(c: CaseRow, ctx: CheckCtx) {
   }
   const sources = [...statutorySources, ...documentSources]
   const { minimum, range, engine } = buildMinimumAndRange(c, ctx, j)
+  const confirmedFacts = exportConfirmedFacts(ctx)
+  const allFacts = (ctx.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
+  const resolvedOffer = resolveOfferAndPayments({
+    confirmedOfferRow: (confirmedFacts.rows as Record<string, any>).offer_amount,
+    callAFacts: allFacts,
+    fallbackAnswerOffer: c.answers?.offer,
+  })
+  if (!resolvedOffer.isUserOverride && resolvedOffer.offerAmount !== null && resolvedOffer.payments.hasOfferPayments) {
+    const existingOfferRow = (confirmedFacts.rows as Record<string, any>).offer_amount
+    if (existingOfferRow && existingOfferRow.status !== 'corrected') {
+      existingOfferRow.value = resolvedOffer.offerAmount
+      existingOfferRow.doc_value = resolvedOffer.offerAmount
+    } else if (!existingOfferRow) {
+      ;(confirmedFacts.rows as Record<string, any>).offer_amount = {
+        value: resolvedOffer.offerAmount,
+        source: 'letter',
+        status: 'confirmed',
+        doc_value: resolvedOffer.offerAmount,
+        user_value: null,
+        quote: null,
+        where: null,
+      }
+    }
+  }
   const input: Record<string, unknown> = {
     jurisdiction: j,
     answers: answersForPrompt(c, j, ctx),
     contract: c.contract_status || 'missing',
     call_a: c.call_a,
-    confirmed_facts: exportConfirmedFacts(ctx),
+    confirmed_facts: confirmedFacts,
     minimum,
     ...(j.country === 'CA' && range ? { range } : {}),
+    ...(resolvedOffer.payments.hasAnyPayments
+      ? {
+          payments_summary: {
+            paid_either_way: resolvedOffer.paidEitherWay,
+            conditional_added: resolvedOffer.conditionalAdded,
+            if_signed: resolvedOffer.ifSigned,
+            owed_anyway_total: resolvedOffer.owedAnywayTotal,
+            is_user_override: resolvedOffer.isUserOverride,
+          },
+        }
+      : {}),
     region_rules: regionRulesFor(j),
     sources,
   }

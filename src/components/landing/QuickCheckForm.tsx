@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CountryCode } from "@/context/CountryContext";
 import { US_STATES } from "@/lib/report-storage";
+import { isValidMonthsInput, isValidYearsInput, parseValidWholeInt } from "@/lib/duration";
 
 interface QuickCheckFormProps {
   country: CountryCode;
@@ -17,6 +18,8 @@ export default function QuickCheckForm({ country }: QuickCheckFormProps) {
   const [qsProvince, setQsProvince] = useState("");
   const [qsAge, setQsAge] = useState("");
   const [qsYears, setQsYears] = useState("");
+  const [qsMonths, setQsMonths] = useState("");
+  const [qsDurationError, setQsDurationError] = useState<string | null>(null);
   const [qsSalary, setQsSalary] = useState("");
 
   // US fields
@@ -52,6 +55,15 @@ export default function QuickCheckForm({ country }: QuickCheckFormProps) {
 
   const handleCaSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (qsYears.trim() !== "" && !isValidYearsInput(qsYears)) {
+      setQsDurationError("Enter a whole number of years (0–70).");
+      return;
+    }
+    if (qsMonths.trim() !== "" && !isValidMonthsInput(qsMonths, true)) {
+      setQsDurationError("Months must be a whole number from 0 to 11.");
+      return;
+    }
+    setQsDurationError(null);
     setIsSubmitting(true);
     try {
       localStorage.setItem("fairexit_country", "CA");
@@ -61,7 +73,12 @@ export default function QuickCheckForm({ country }: QuickCheckFormProps) {
     const q: string[] = ["country=CA"];
     if (qsProvince) q.push("p=" + encodeURIComponent(qsProvince));
     if (qsAge) q.push("age=" + encodeURIComponent(qsAge));
-    if (qsYears) q.push("y=" + encodeURIComponent(qsYears));
+    if (qsYears.trim() !== "" || qsMonths.trim() !== "") {
+      const yInt = parseValidWholeInt(qsYears.trim() === "" ? "0" : qsYears) ?? 0;
+      const mInt = parseValidWholeInt(qsMonths.trim() === "" ? "0" : qsMonths) ?? 0;
+      q.push("y=" + encodeURIComponent(String(yInt)));
+      q.push("m=" + encodeURIComponent(String(mInt)));
+    }
     const salClean = String(qsSalary).replace(/[^0-9.]/g, "");
     if (salClean) q.push("s=" + encodeURIComponent(salClean));
 
@@ -116,35 +133,74 @@ export default function QuickCheckForm({ country }: QuickCheckFormProps) {
             <option value="OTHER">Quebec, a territory, or a U.S. state</option>
           </select>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label htmlFor="qsAge" className="block text-[11.5px] font-extrabold tracking-[0.3px] uppercase text-[#5a6b78] mt-3 mb-[5px]">
-                Your age
-              </label>
-              <input
-                id="qsAge"
-                type="number"
-                inputMode="numeric"
-                placeholder="52"
-                value={qsAge}
-                onChange={(e) => setQsAge(e.target.value)}
-                className="ca-needs-input w-full rounded-[11px] p-[11px_13px] text-[15px] font-inherit box-border outline-none transition-all duration-200 hover:border-[#9aa3ab] placeholder:text-[#9aa3ab] text-[#17242f]"
-              />
+          <div>
+            <label htmlFor="qsAge" className="block text-[11.5px] font-extrabold tracking-[0.3px] uppercase text-[#5a6b78] mt-3 mb-[5px]">
+              Your age
+            </label>
+            <input
+              id="qsAge"
+              type="number"
+              inputMode="numeric"
+              placeholder="52"
+              value={qsAge}
+              onChange={(e) => setQsAge(e.target.value)}
+              className="ca-needs-input w-full rounded-[11px] p-[11px_13px] text-[15px] font-inherit box-border outline-none transition-all duration-200 hover:border-[#9aa3ab] placeholder:text-[#9aa3ab] text-[#17242f]"
+            />
+          </div>
+
+          <div className="mt-3">
+            <span className="block text-[11.5px] font-extrabold tracking-[0.3px] uppercase text-[#5a6b78] mb-[5px]">
+              How long did you work there?
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="relative">
+                <input
+                  id="qsYears"
+                  type="number"
+                  min={0}
+                  max={70}
+                  step={1}
+                  inputMode="numeric"
+                  placeholder="14"
+                  aria-label="Years worked"
+                  value={qsYears}
+                  onChange={(e) => {
+                    setQsYears(e.target.value);
+                    setQsDurationError(null);
+                  }}
+                  className="ca-needs-input w-full rounded-[11px] p-[11px_52px_11px_13px] text-[15px] font-inherit box-border outline-none transition-all duration-200 hover:border-[#9aa3ab] placeholder:text-[#9aa3ab] text-[#17242f]"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#5a6b78]">
+                  years
+                </span>
+              </div>
+              <div className="relative">
+                <input
+                  id="qsMonths"
+                  type="number"
+                  min={0}
+                  max={11}
+                  step={1}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label="Months worked (0 to 11)"
+                  value={qsMonths}
+                  onChange={(e) => {
+                    setQsMonths(e.target.value);
+                    setQsDurationError(null);
+                  }}
+                  className="ca-needs-input w-full rounded-[11px] p-[11px_62px_11px_13px] text-[15px] font-inherit box-border outline-none transition-all duration-200 hover:border-[#9aa3ab] placeholder:text-[#9aa3ab] text-[#17242f]"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#5a6b78]">
+                  months
+                </span>
+              </div>
             </div>
-            <div>
-              <label htmlFor="qsYears" className="block text-[11.5px] font-extrabold tracking-[0.3px] uppercase text-[#5a6b78] mt-3 mb-[5px]">
-                Years there
-              </label>
-              <input
-                id="qsYears"
-                type="number"
-                inputMode="numeric"
-                placeholder="14"
-                value={qsYears}
-                onChange={(e) => setQsYears(e.target.value)}
-                className="ca-needs-input w-full rounded-[11px] p-[11px_13px] text-[15px] font-inherit box-border outline-none transition-all duration-200 hover:border-[#9aa3ab] placeholder:text-[#9aa3ab] text-[#17242f]"
-              />
-            </div>
+            {qsDurationError && (
+              <p role="alert" className="text-[12px] font-bold text-[#d94126] mt-1.5">
+                {qsDurationError}
+              </p>
+            )}
           </div>
 
           <label htmlFor="qsSalary" className="block text-[11.5px] font-extrabold tracking-[0.3px] uppercase text-[#5a6b78] mt-3 mb-[5px]">

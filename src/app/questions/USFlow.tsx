@@ -9,6 +9,14 @@ import ChecklistModal from "@/components/dialogs/ChecklistModal";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { saveFreeCheck } from "@/lib/api/fairexit";
 import { saveReportInputs, resolveUSFlowEntryStep } from "@/lib/report-storage";
+import {
+  formatDurationValue,
+  isValidMonthsInput,
+  isValidYearsInput,
+  parseDurationQueryParams,
+  parseValidWholeInt,
+  toDecimalYears,
+} from "@/lib/duration";
 import { useRouter } from "next/navigation";
 import SeveranceReportPreviewDialog from "@/components/dialogs/SeveranceReportPreviewDialog";
 import { triggerGetApp } from "@/context/GetAppContext";
@@ -374,8 +382,15 @@ export default function USFlow() {
   const caseSaving = React.useRef<Promise<string> | null>(null);
   const ensureCase = (latest?: Record<string, unknown>) => {
     if (!caseSaving.current) {
+      const yInt = parseValidWholeInt(state.yearsWhole);
+      const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
+      const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
+      const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long");
       const payload: Record<string, unknown> = {
         ...state,
+        years: yrsNum,
+        ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
+        ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         usState: state.usState || "California",
         state: state.usState || "California",
         ...(latest || {}),
@@ -391,12 +406,24 @@ export default function USFlow() {
   const handleUnlockReport = async () => {
     setCheckoutState("verifying");
     try {
+      const yInt = parseValidWholeInt(state.yearsWhole);
+      const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
+      const yrsNum = parseFloat(state.years);
+      const effectiveYrs = Number.isFinite(yrsNum)
+        ? yrsNum
+        : yInt !== null
+          ? toDecimalYears(yInt, mInt ?? 0)
+          : 0;
+      const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long");
+
       saveReportInputs({
         country: "US",
         state: state.usState || "California",
         provinceName: state.usState || "California",
         age: Number(state.age) || 0,
-        years: Number(state.years) || 0,
+        years: effectiveYrs,
+        ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
+        ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         salary: Number(state.salary) || 0,
         ...(Number(state.offer) > 0
           ? { offer: Number(state.offer), offerSource: "questionnaire" as const }
@@ -452,6 +479,8 @@ export default function USFlow() {
     usState: initialEntry.prefilledState || "",
     age: "",
     years: "",
+    yearsWhole: "",
+    months: "",
     salary: "",
     comp: {
       bonus: false,
@@ -543,10 +572,32 @@ export default function USFlow() {
     }
   }, [currentStep, verdict, state]);
 
+  const handleDurationChange = (nextYearsWhole: string, nextMonths: string) => {
+    const yTrim = nextYearsWhole.trim();
+    const mTrim = nextMonths.trim();
+    let nextYears = "";
+    if (yTrim !== "" || mTrim !== "") {
+      const yInt = yTrim === "" ? 0 : parseValidWholeInt(yTrim);
+      const mInt = mTrim === "" ? 0 : parseValidWholeInt(mTrim);
+      if (yInt !== null && mInt !== null && mInt >= 0 && mInt <= 11) {
+        nextYears = String(toDecimalYears(yInt, mInt));
+      } else if (yInt !== null) {
+        nextYears = String(yInt);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      yearsWhole: nextYearsWhole,
+      months: nextMonths,
+      years: nextYears,
+    }));
+  };
+
   const getMobileSummarySnippet = () => {
     const parts: string[] = [];
     if (state.usState) parts.push(state.usState);
-    if (state.years) parts.push(`${state.years} yrs`);
+    const durShort = formatDurationValue(state.years, state.yearsWhole, state.months, "short");
+    if (durShort) parts.push(durShort);
     else if (state.age) parts.push(`Age ${state.age}`);
 
     if (parts.length > 0) {
@@ -705,7 +756,7 @@ export default function USFlow() {
       case "age":
         return state.age || "";
       case "years":
-        return state.years ? `${state.years} yrs` : "";
+        return formatDurationValue(state.years, state.yearsWhole, state.months, "short");
       case "salary":
         return state.salary
           ? `$${Math.round(parseFloat(state.salary.replace(/[^0-9.]/g, "")) / 1000)}k/yr`
@@ -960,6 +1011,7 @@ export default function USFlow() {
     if (!searchParams) return;
     const rawSt = searchParams.get("st") || searchParams.get("state");
     const y = searchParams.get("y") || searchParams.get("years");
+    const m = searchParams.get("m") || searchParams.get("months");
     const s = searchParams.get("s") || searchParams.get("salary");
     const a = searchParams.get("age");
     const age40 = searchParams.get("age40");
@@ -977,11 +1029,20 @@ export default function USFlow() {
 
     setHasPrefilledState(skipStateQuestion);
 
-    if (prefilledState || y || s || a || off || grp) {
+    const parsedDur = parseDurationQueryParams(y, m);
+    const hasDurationParam = (y !== null || m !== null) && parsedDur.decimalYears !== null;
+
+    if (prefilledState || y || m || s || a || off || grp) {
       setState((prev) => ({
         ...prev,
         ...(prefilledState ? { usState: prefilledState } : {}),
-        ...(y ? { years: y.replace(/\D/g, "") } : {}),
+        ...(hasDurationParam
+          ? {
+              years: String(parsedDur.decimalYears),
+              yearsWhole: parsedDur.yearsWhole,
+              months: parsedDur.months,
+            }
+          : {}),
         ...(s ? { salary: s.replace(/\D/g, "") } : {}),
         ...(a ? { age: a.replace(/\D/g, "") } : {}),
         ...(off ? { offer: parseInt(off.replace(/\D/g, ""), 10) } : {}),
@@ -991,7 +1052,7 @@ export default function USFlow() {
       setAnsweredFields((prev) => ({
         ...prev,
         ...(prefilledState ? { usState: true } : {}),
-        ...(y ? { years: true } : {}),
+        ...(hasDurationParam ? { years: true } : {}),
         ...(s ? { salary: true } : {}),
         ...(a ? { age: true } : {}),
         ...(off ? { offer: true } : {}),
@@ -1793,26 +1854,64 @@ export default function USFlow() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-[#5a6b78] mb-1.5">
-                          Years on the job
+                          How long did you work there?
                         </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={state.years}
-                          placeholder="e.g. 8"
-                          onChange={(e) => {
-                            setState({ ...state, years: e.target.value });
-                            if (fieldErrors.years) {
-                              setFieldErrors((prev) => ({ ...prev, years: false }));
-                              setErrorMessage("");
-                            }
-                          }}
-                          className={`us-needs-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
-                            fieldErrors.years
-                              ? "us-input-error text-[#c53030]"
-                              : "text-[#17242f]"
-                          }`}
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={70}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Years worked"
+                              value={state.yearsWhole}
+                              placeholder="8"
+                              onChange={(e) => {
+                                handleDurationChange(e.target.value, state.months);
+                                if (fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`us-needs-input w-full rounded-xl pl-3 pr-10 py-2.5 text-sm font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.years
+                                  ? "us-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#5a6b78]">
+                              yrs
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              max={11}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label="Months worked (0 to 11)"
+                              value={state.months}
+                              placeholder="0"
+                              onChange={(e) => {
+                                handleDurationChange(state.yearsWhole, e.target.value);
+                                if (fieldErrors.months || fieldErrors.years) {
+                                  setFieldErrors((prev) => ({ ...prev, months: false, years: false }));
+                                  setErrorMessage("");
+                                }
+                              }}
+                              className={`us-needs-input w-full rounded-xl pl-3 pr-11 py-2.5 text-sm font-medium outline-none transition-colors placeholder:text-[#9aa3ab] ${
+                                fieldErrors.months
+                                  ? "us-input-error text-[#c53030]"
+                                  : "text-[#17242f]"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#5a6b78]">
+                              mos
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
@@ -1840,30 +1939,65 @@ export default function USFlow() {
                       <QuestionNextButton
                         onClick={() => {
                           const ageNum = parseInt(state.age, 10);
-                          const yearsNum = parseFloat(state.years);
                           const isAgeInvalid = isNaN(ageNum) || ageNum < 16 || ageNum > 99;
-                          const isYearsInvalid =
-                            isNaN(yearsNum) ||
-                            yearsNum < 0 ||
-                            yearsNum > 70 ||
-                            (!isNaN(ageNum) && (yearsNum >= ageNum || yearsNum > ageNum - 14));
 
-                          let msg = "";
-                          if (isAgeInvalid && isYearsInvalid) {
-                            msg = "Please enter a valid age (16–99) and years of service (0–70).";
-                          } else if (isAgeInvalid) {
-                            msg = isNaN(ageNum) ? "Please enter your age." : "Age must be between 16 and 99.";
-                          } else if (isYearsInvalid) {
-                            msg =
-                              !isNaN(ageNum) && (yearsNum >= ageNum || yearsNum > ageNum - 14)
-                                ? "Years of service cannot exceed your age (started after age 14)."
-                                : isNaN(yearsNum) || yearsNum < 0
-                                  ? "Please enter your years of service."
-                                  : "Years of service must be between 0 and 70.";
+                          const yClean = String(state.yearsWhole || "").trim();
+                          const mClean = String(state.months || "").trim();
+                          const hasLegacyDecimal =
+                            !yClean && !mClean && String(state.years || "").trim() !== "";
+
+                          let decYears = parseFloat(String(state.years || "").trim());
+                          let isYearsFieldErr = false;
+                          let isMonthsFieldErr = false;
+                          let durationErrMsg = "";
+
+                          if (!hasLegacyDecimal) {
+                            if (yClean === "" && mClean === "") {
+                              isYearsFieldErr = true;
+                              durationErrMsg = "Please enter how long you worked there.";
+                            } else if (yClean !== "" && !isValidYearsInput(yClean)) {
+                              isYearsFieldErr = true;
+                              durationErrMsg = "Years must be a whole number between 0 and 70.";
+                            } else if (!isValidMonthsInput(mClean, true)) {
+                              isMonthsFieldErr = true;
+                              durationErrMsg = "Months must be a whole number from 0 to 11.";
+                            } else {
+                              const yInt = yClean === "" ? 0 : (parseValidWholeInt(yClean) ?? 0);
+                              const mInt = mClean === "" ? 0 : (parseValidWholeInt(mClean) ?? 0);
+                              decYears = toDecimalYears(yInt, mInt);
+                            }
+                          } else if (isNaN(decYears) || decYears < 0 || decYears > 70) {
+                            isYearsFieldErr = true;
+                            durationErrMsg = "Years of service must be between 0 and 70.";
                           }
 
-                          if (isAgeInvalid || isYearsInvalid) {
-                            setFieldErrors({ age: isAgeInvalid, years: isYearsInvalid });
+                          const exceedsAge =
+                            !isYearsFieldErr &&
+                            !isMonthsFieldErr &&
+                            !isNaN(decYears) &&
+                            !isNaN(ageNum) &&
+                            (decYears >= ageNum || decYears > ageNum - 14);
+                          if (exceedsAge) {
+                            isYearsFieldErr = true;
+                            durationErrMsg = "Years of service cannot exceed your age (started after age 14).";
+                          }
+
+                          const isDurationInvalid = isYearsFieldErr || isMonthsFieldErr;
+                          let msg = "";
+                          if (isAgeInvalid && isDurationInvalid) {
+                            msg = "Please enter a valid age (16–99) and duration of service (Years 0–70, Months 0–11).";
+                          } else if (isAgeInvalid) {
+                            msg = isNaN(ageNum) ? "Please enter your age." : "Age must be between 16 and 99.";
+                          } else if (isDurationInvalid) {
+                            msg = durationErrMsg;
+                          }
+
+                          if (isAgeInvalid || isDurationInvalid) {
+                            setFieldErrors({
+                              age: isAgeInvalid,
+                              years: isYearsFieldErr,
+                              months: isMonthsFieldErr,
+                            });
                             setErrorMessage(msg);
                             return;
                           }

@@ -1,0 +1,346 @@
+/**
+ * Frontend mirror of C1 payment breakdown & total resolution helpers.
+ * Keeps Confirmation screen ("Money offered") and Ready/Sales displays consistent
+ * with backend `backend/src/fairexit/payments.ts`:
+ *   paidEitherWay = sum(either_way payments)
+ *   ifSigned      = paidEitherWay + sum(if_signed payments)
+ *   owedAnyway    = sum(earned bonus / vacation pay / wages owed through last day) -- kept separate
+ */
+
+export type PaymentCategory = "either_way" | "if_signed" | "owed_anyway" | "held_or_forfeited";
+
+export interface NormalizedPaymentItem {
+  label: string;
+  amount: number | null;
+  quote?: string | null;
+  note?: string | null;
+  expired?: boolean;
+  category: PaymentCategory;
+}
+
+export interface PaymentsBreakdownInput {
+  unconditional?: Array<{ label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string }> | null;
+  conditional?: Array<{ label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string }> | null;
+  held_or_forfeited?: Array<{ label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string }> | null;
+  owed_anyway?: Array<{ label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string }> | null;
+  items?: Array<{ label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string; category?: string }> | null;
+  total_unconditional?: number | null;
+  total_if_signed?: number | null;
+}
+
+export interface ComputedPaymentsSummary {
+  eitherWay: NormalizedPaymentItem[];
+  ifSignedItems: NormalizedPaymentItem[];
+  owedAnyway: NormalizedPaymentItem[];
+  heldOrForfeited: NormalizedPaymentItem[];
+  paidEitherWay: number;
+  conditionalAdded: number;
+  ifSigned: number;
+  owedAnywayTotal: number;
+  hasOfferPayments: boolean;
+  hasOwedAnyway: boolean;
+  hasAnyPayments: boolean;
+}
+
+const OWED_ANYWAY_RE =
+  /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?)\b/i;
+
+const OFFER_LABEL_EXCLUDE_OWED_RE =
+  /\b(termination\s*pay|severance|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|notice\s*pay|goodwill|ex\s*-?\s*gratia|signing\s*(?:bonus|payment|award)|release\s*(?:payment|bonus)|stay\s*bonus|retention\s*bonus|retiring\s*allowance)\b/i;
+
+const IF_SIGNED_RE =
+  /\b(only\s*if\s*you\s*sign|if\s*you\s*sign|if\s*signed|conditional|upon\s*signing|in\s*exchange\s*for\s*(?:a\s*)?signing|goodwill|ex\s*-?\s*gratia|signing\s*(?:bonus|payment)|additional\s*(?:lump\s*sum|payment|consideration)|requires?\s*(?:a\s*)?release|sign(?:ing)?\s*(?:the\s*)?release)\b/i;
+
+const EITHER_WAY_RE =
+  /\b(paid\s*either\s*way|either\s*way|unconditional|even\s*if\s*you\s*(?:do\s*not|don'?t)\s*sign|regardless\s*of\s*signing|without\s*signing|statutory\s*(?:minimum|notice|termination|severance)|termination\s*pay|pay\s*in\s*lieu|notice\s*pay|stay\s*bonus|if\s*you\s*work\s*to)\b/i;
+
+export function parsePaymentAmount(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const dollarMatches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g));
+  if (dollarMatches.length > 0) {
+    const rawNum = dollarMatches[dollarMatches.length - 1][1].replace(/,/g, "");
+    const parsed = parseFloat(rawNum);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  if (/^[\s0-9,.]+$/.test(s)) {
+    const parsed = parseFloat(s.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+export function isOwedAnywayItem(text: string, hintCategory?: string | null): boolean {
+  const h = (hintCategory || "").trim().toLowerCase();
+  if (h === "owed_anyway" || h === "owed") return true;
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (OWED_ANYWAY_RE.test(trimmed)) {
+    if (
+      /\b(vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|wages?\s*(?:owed|earned|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|unpaid\s*wages|earned\s*(?:bonus|commission)|owed\s*(?:to\s*you\s*)?anyway)\b/i.test(
+        trimmed,
+      )
+    ) {
+      return true;
+    }
+    return !OFFER_LABEL_EXCLUDE_OWED_RE.test(trimmed);
+  }
+  return false;
+}
+
+export function classifyPaymentCategory(
+  labelAndText: string,
+  opts?: { bucket?: PaymentCategory; when?: string | null; condition?: string | null },
+): PaymentCategory {
+  const combined = `${labelAndText} ${opts?.condition || ""} ${opts?.when || ""}`.trim();
+  const explicitWhen = (opts?.when || opts?.condition || "").trim().toLowerCase();
+
+  if (
+    explicitWhen === "owed_anyway" ||
+    explicitWhen === "owed" ||
+    opts?.bucket === "owed_anyway" ||
+    isOwedAnywayItem(labelAndText, explicitWhen)
+  ) {
+    return "owed_anyway";
+  }
+
+  if (explicitWhen === "either_way" || explicitWhen === "unconditional" || /paid\s*either\s*way|either\s*way|unconditional/i.test(explicitWhen)) {
+    return "either_way";
+  }
+  if (explicitWhen === "if_signed" || explicitWhen === "conditional" || /only\s*if\s*you\s*sign|if\s*you\s*sign|if\s*signed|conditional/i.test(explicitWhen)) {
+    return "if_signed";
+  }
+
+  if (opts?.bucket === "either_way") return "either_way";
+  if (opts?.bucket === "if_signed") return "if_signed";
+  if (opts?.bucket === "held_or_forfeited") return "held_or_forfeited";
+
+  if (/held\s*until\s*you\s*sign/i.test(explicitWhen)) {
+    return isOwedAnywayItem(labelAndText) ? "owed_anyway" : "if_signed";
+  }
+
+  if (IF_SIGNED_RE.test(combined)) return "if_signed";
+  if (EITHER_WAY_RE.test(combined)) return "either_way";
+  return "either_way";
+}
+
+export function parseCallAPaymentFact(fact: {
+  value?: unknown;
+  quote?: string | null;
+  note?: string | null;
+}): NormalizedPaymentItem | null {
+  if (fact?.value == null) return null;
+  const raw = String(fact.value).trim();
+  if (!raw) return null;
+
+  const parts = raw.split("|").map((p) => p.trim());
+  let label = raw;
+  let amount: number | null = null;
+  let condition = "";
+
+  if (parts.length >= 2) {
+    label = parts[0] || raw;
+    for (let i = 1; i < parts.length; i++) {
+      const seg = parts[i];
+      const segAmt = parsePaymentAmount(seg);
+      if (amount === null && segAmt !== null) {
+        amount = segAmt;
+      } else if (seg) {
+        condition = condition ? `${condition} ${seg}` : seg;
+      }
+    }
+    if (amount === null) amount = parsePaymentAmount(raw);
+  } else {
+    amount = parsePaymentAmount(raw);
+    label = raw.replace(/\(\s*\$\s*[0-9,]+(?:\.\d{1,2})?\s*\)/g, "").trim() || raw;
+  }
+
+  const combinedText = `${raw} ${fact.quote || ""}`;
+  const category = classifyPaymentCategory(`${label} ${condition || combinedText}`, {
+    condition: condition || undefined,
+  });
+
+  return {
+    label,
+    amount,
+    quote: fact.quote ?? null,
+    note: fact.note ?? (condition || null),
+    category,
+  };
+}
+
+export function summarizePayments(
+  payments?: PaymentsBreakdownInput | null,
+  callAPaymentFacts?: Array<{ key?: string; value?: unknown; quote?: string | null }> | null,
+): ComputedPaymentsSummary {
+  const eitherWay: NormalizedPaymentItem[] = [];
+  const ifSignedItems: NormalizedPaymentItem[] = [];
+  const owedAnyway: NormalizedPaymentItem[] = [];
+  const heldOrForfeited: NormalizedPaymentItem[] = [];
+
+  const pushEntry = (
+    entry: { label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string; category?: string },
+    defaultBucket?: PaymentCategory,
+  ) => {
+    const label = String(entry?.label || "").trim();
+    const amount = parsePaymentAmount(entry?.amount);
+    if (!label && amount === null) return;
+    const cat = classifyPaymentCategory(`${label} ${entry?.note || ""} ${entry?.quote || ""}`, {
+      bucket: defaultBucket,
+      when: entry?.when || entry?.category || null,
+    });
+    const normalized: NormalizedPaymentItem = {
+      label: label || "Payment",
+      amount,
+      quote: entry?.quote ?? null,
+      note: entry?.note ?? null,
+      expired: entry?.expired,
+      category: cat,
+    };
+    if (cat === "owed_anyway") owedAnyway.push(normalized);
+    else if (cat === "either_way") eitherWay.push(normalized);
+    else if (cat === "if_signed") ifSignedItems.push(normalized);
+    else heldOrForfeited.push(normalized);
+  };
+
+  const p = payments && typeof payments === "object" ? payments : null;
+  const hasStructuredItems = Boolean(
+    p &&
+      ((Array.isArray(p.unconditional) && p.unconditional.length > 0) ||
+        (Array.isArray(p.conditional) && p.conditional.length > 0) ||
+        (Array.isArray(p.held_or_forfeited) && p.held_or_forfeited.length > 0) ||
+        (Array.isArray(p.owed_anyway) && p.owed_anyway.length > 0) ||
+        (Array.isArray(p.items) && p.items.length > 0)),
+  );
+
+  if (hasStructuredItems && p) {
+    for (const item of p.unconditional || []) pushEntry(item, "either_way");
+    for (const item of p.conditional || []) pushEntry(item, "if_signed");
+    for (const item of p.owed_anyway || []) pushEntry(item, "owed_anyway");
+    for (const item of p.held_or_forfeited || []) pushEntry(item, "held_or_forfeited");
+    for (const item of p.items || []) pushEntry(item);
+  } else if (Array.isArray(callAPaymentFacts) && callAPaymentFacts.length > 0) {
+    for (const f of callAPaymentFacts) {
+      if (f?.key && f.key !== "payment_items" && !/^payment_items_\d+$/.test(f.key)) continue;
+      const parsed = parseCallAPaymentFact(f);
+      if (!parsed) continue;
+      if (parsed.category === "owed_anyway") owedAnyway.push(parsed);
+      else if (parsed.category === "either_way") eitherWay.push(parsed);
+      else if (parsed.category === "if_signed") ifSignedItems.push(parsed);
+      else heldOrForfeited.push(parsed);
+    }
+  }
+
+  const sumAmounts = (arr: NormalizedPaymentItem[]): number =>
+    arr.reduce((acc, item) => acc + (typeof item.amount === "number" && Number.isFinite(item.amount) ? item.amount : 0), 0);
+
+  const eitherSumRaw = sumAmounts(eitherWay);
+  const condSumRaw = sumAmounts(ifSignedItems);
+  const owedSumRaw = sumAmounts(owedAnyway);
+
+  let paidEitherWay = Math.round(eitherSumRaw);
+  let conditionalAdded = Math.round(condSumRaw);
+  let ifSigned = Math.round(eitherSumRaw + condSumRaw);
+  const owedAnywayTotal = Math.round(owedSumRaw);
+
+  const hasAnyItemRows = eitherWay.length > 0 || ifSignedItems.length > 0 || owedAnyway.length > 0 || heldOrForfeited.length > 0;
+  if (!hasAnyItemRows && p) {
+    const tu = typeof p.total_unconditional === "number" && Number.isFinite(p.total_unconditional) ? Math.round(p.total_unconditional) : null;
+    const ts = typeof p.total_if_signed === "number" && Number.isFinite(p.total_if_signed) ? Math.round(p.total_if_signed) : null;
+    if (tu !== null) paidEitherWay = tu;
+    if (ts !== null) {
+      if (tu !== null && ts < tu) {
+        conditionalAdded = ts;
+        ifSigned = tu + ts;
+      } else {
+        ifSigned = ts;
+        conditionalAdded = Math.max(0, ts - paidEitherWay);
+      }
+    } else if (tu !== null) {
+      ifSigned = tu;
+    }
+  }
+
+  const hasOfferPayments = eitherWay.length > 0 || ifSignedItems.length > 0 || (!hasAnyItemRows && p != null && (p.total_unconditional != null || p.total_if_signed != null));
+  const hasOwedAnyway = owedAnyway.length > 0;
+  const hasAnyPayments = hasOfferPayments || hasOwedAnyway || heldOrForfeited.length > 0;
+
+  return {
+    eitherWay,
+    ifSignedItems,
+    owedAnyway,
+    heldOrForfeited,
+    paidEitherWay,
+    conditionalAdded,
+    ifSigned,
+    owedAnywayTotal,
+    hasOfferPayments,
+    hasOwedAnyway,
+    hasAnyPayments,
+  };
+}
+
+/**
+ * Derive authoritative document offer total from Call A extracted facts (`payment_items` first, then `offer_amount`).
+ */
+export function resolveDocumentOfferFromFacts(
+  facts: Array<{ key?: string; value?: unknown; quote?: string | null; where?: string | null }> | null | undefined,
+): {
+  amount: number | null;
+  display: string | null;
+  quote: string | null;
+  where: string | null;
+  summary: ComputedPaymentsSummary;
+} {
+  const list = Array.isArray(facts) ? facts : [];
+  const paymentFacts = list.filter((f) => f && f.key === "payment_items" && f.value != null && String(f.value).trim() !== "");
+  const summary = summarizePayments(null, paymentFacts);
+  const fOffer = list.find((f) => f && f.key === "offer_amount" && f.value != null && String(f.value).trim() !== "");
+
+  if (summary.hasOfferPayments) {
+    const quoteParts = [...summary.eitherWay, ...summary.ifSignedItems]
+      .filter((item) => item.amount !== null)
+      .map((item) => `${item.label} ($${Math.round(item.amount!).toLocaleString()})`);
+    const whereFact = paymentFacts.find((f) => f.where) || fOffer;
+    return {
+      amount: summary.ifSigned,
+      display: `$${summary.ifSigned.toLocaleString()}`,
+      quote: quoteParts.length > 0 ? quoteParts.join(" + ") : fOffer?.quote || null,
+      where: whereFact?.where || null,
+      summary,
+    };
+  }
+
+  const parsedOffer = fOffer ? parsePaymentAmount(fOffer.value) : null;
+  if (parsedOffer !== null) {
+    const rounded = Math.round(parsedOffer);
+    if (summary.hasOwedAnyway && Math.abs(rounded - summary.owedAnywayTotal) <= 1) {
+      return {
+        amount: 0,
+        display: "$0",
+        quote: fOffer?.quote || null,
+        where: fOffer?.where || null,
+        summary,
+      };
+    }
+    return {
+      amount: rounded,
+      display: `$${rounded.toLocaleString()}`,
+      quote: fOffer?.quote || null,
+      where: fOffer?.where || null,
+      summary,
+    };
+  }
+
+  return {
+    amount: null,
+    display: fOffer?.value != null ? String(fOffer.value) : null,
+    quote: fOffer?.quote || null,
+    where: fOffer?.where || null,
+    summary,
+  };
+}

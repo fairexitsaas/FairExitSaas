@@ -5,6 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS, buildReportStepUrl } from "@/lib/report-storage";
+import { formatDurationValue } from "@/lib/duration";
+import { formatCourtDollarRangeK, normalizeDuplicateRangeText } from "@/lib/court-range";
 import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifySuccess } from "@/lib/notifications";
@@ -197,6 +199,12 @@ export default function ReportUploadPage({
       : "From your documents";
   const minFormatted = formatDollars(data.statutoryMin, 17000);
   const courtHighFormatted = formatDollars(data.courtAwardHigh, 193000);
+  const uploadRangeFormatted = formatCourtDollarRangeK(
+    data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000,
+    data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000,
+  ) || `${minFormatted} – ${courtHighFormatted}`;
+  const uploadYearsShort = formatDurationValue(data.years, data.yearsWhole, data.months, "short") || `${data.years || (isUS ? 9 : 14)} yrs`;
+  const uploadCourtMonths = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
 
   // Stepper labels based on country
   const stepLabels = isUS
@@ -1444,7 +1452,7 @@ export default function ReportUploadPage({
                   Years of service
                 </span>
                 <span className="font-sans font-[700] text-[13px] leading-[20px] text-[#062C55]">
-                  {data.years || (isUS ? 9 : 14)} yrs
+                  {uploadYearsShort}
                 </span>
               </div>
 
@@ -1555,11 +1563,11 @@ export default function ReportUploadPage({
                   LIVE ESTIMATE · NOT WHAT YOU&apos;RE OWED
                 </div>
                 <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mb-[3px]">
-                  {minFormatted} – {courtHighFormatted}
+                  {uploadRangeFormatted}
                 </div>
                 <div className="font-sans font-normal text-[11.5px] leading-[16px] text-[#5A6B78] mb-[2px]">
                   {data.noticeWeeks || 8} wks notice · court-awarded{" "}
-                  {data.courtMonths || "15–21 mo"}
+                  {uploadCourtMonths}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-[12px]">
                   {hasOffer ? (

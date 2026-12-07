@@ -20,6 +20,9 @@ export const answersSchema = z
     // shared
     age: numLike,
     years: numLike,
+    yearsWhole: numLike,
+    months: numLike,
+    yearsText: z.string().max(80).optional(),
     salary: numLike,
     offer: numLike,
     roleFactor: numLike,

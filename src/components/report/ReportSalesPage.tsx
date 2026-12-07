@@ -13,6 +13,9 @@ import {
   isUSState,
   detectIsUS,
 } from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { formatDurationValue } from "@/lib/duration";
+import { formatCourtDollarRangeK, formatCourtMonthsRange, normalizeDuplicateRangeText } from "@/lib/court-range";
 import { fairexit } from "@/lib/api/fairexit";
 import {
   ApplePayBadge,
@@ -204,12 +207,15 @@ export default function ReportSalesPage({
       );
 
       const fOffer = facts.find((f: any) => f.key === "offer_amount");
+      const docOfferResolved = resolveDocumentOfferFromFacts(facts);
       const fSignBy = facts.find((f: any) => f.key === "sign_by");
       const fDays = facts.find((f: any) => f.key === "days_to_decide");
       const fRelease = facts.find((f: any) => f.key === "release_required");
 
       let extractedOffer: number | undefined = undefined;
-      if (fOffer?.value) {
+      if (docOfferResolved.amount !== null && docOfferResolved.amount > 0) {
+        extractedOffer = docOfferResolved.amount;
+      } else if (fOffer?.value) {
         const parsed = typeof fOffer.value === "number" ? fOffer.value : parseFloat(String(fOffer.value).replace(/[^0-9.]/g, ""));
         if (parsed > 0) extractedOffer = parsed;
       }
@@ -251,12 +257,18 @@ export default function ReportSalesPage({
         daysToDecide: fDays?.value ? (fDays.value as number | string) : stored.daysToDecide,
         documentsExtracted: hasExtractedDocs,
         salary: cs.annualSalary !== undefined ? cs.annualSalary : stored.salary,
-        years: cs.tenureYears !== undefined ? cs.tenureYears : stored.years,
+        years: cs.tenureYears !== undefined ? cs.tenureYears : (cs.answers?.years !== undefined ? cs.answers.years : stored.years),
+        yearsWhole: cs.answers?.yearsWhole !== undefined ? cs.answers.yearsWhole : stored.yearsWhole,
+        months: cs.answers?.months !== undefined ? cs.answers.months : stored.months,
+        yearsText: cs.answers?.yearsText || stored.yearsText,
         age: cs.age !== undefined ? cs.age : stored.age,
         // In the US, there are no statutory min or court awarded common-law dollar ranges
-        statutoryMin: isCaseUS ? 0 : (freeRes.statutoryMin !== undefined ? freeRes.statutoryMin : stored.statutoryMin),
-        courtAwardLow: isCaseUS ? 0 : (freeRes.courtLow !== undefined ? freeRes.courtLow : stored.courtAwardLow),
-        courtAwardHigh: isCaseUS ? 0 : (freeRes.courtHigh !== undefined ? freeRes.courtHigh : stored.courtAwardHigh),
+        statutoryMin: isCaseUS ? 0 : (freeRes.statutoryMin ?? freeRes.minimum?.amount ?? stored.statutoryMin),
+        courtAwardLow: isCaseUS ? 0 : (freeRes.courtLow ?? freeRes.common_law?.lowAmount ?? stored.courtAwardLow),
+        courtAwardHigh: isCaseUS ? 0 : (freeRes.courtHigh ?? freeRes.common_law?.highAmount ?? stored.courtAwardHigh),
+        ...( !isCaseUS && freeRes.common_law?.lowMonths != null && freeRes.common_law?.highMonths != null
+          ? { courtMonths: formatCourtMonthsRange(freeRes.common_law.lowMonths, freeRes.common_law.highMonths, "short") }
+          : {}),
       };
       setData(updated);
       if (cs.email && !email) setEmail(cs.email);
@@ -270,13 +282,16 @@ export default function ReportSalesPage({
       fairexit.getExtractedFacts(activeCaseId).then((res: any) => {
         if (res?.facts && res.facts.length > 0) {
           const fOffer = res.facts.find((f: any) => f.key === "offer_amount");
+          const docOfferResolved = resolveDocumentOfferFromFacts(res.facts);
           const fSignBy = res.facts.find((f: any) => f.key === "sign_by");
           const fDays = res.facts.find((f: any) => f.key === "days_to_decide");
           const fRelease = res.facts.find((f: any) => f.key === "release_required");
 
           setData((prev) => {
             const updates: Partial<ReportInputs> = { documentsExtracted: true };
-            if (fOffer?.value) {
+            if (docOfferResolved.amount !== null && docOfferResolved.amount > 0) {
+              updates.offer = docOfferResolved.amount;
+            } else if (fOffer?.value) {
               const num = typeof fOffer.value === "number" ? fOffer.value : parseFloat(String(fOffer.value).replace(/[^0-9.]/g, ""));
               if (num > 0) updates.offer = num;
             }
@@ -320,9 +335,15 @@ export default function ReportSalesPage({
   const hasOffer = typeof data.offer === "number" ? data.offer > 0 : Boolean(data.offer && data.offer !== "—");
   const offerFormatted = hasOffer ? formatK(data.offer) : "—";
   const minFormatted = isUS ? "None" : formatK(data.statutoryMin, 17000);
-  const courtLowFormatted = formatK(data.courtAwardLow, 138000);
-  const courtHighFormatted = formatK(data.courtAwardHigh, 193000);
-  const courtRangeFormatted = `${courtLowFormatted}–${courtHighFormatted}`;
+  const courtLowVal = data.courtAwardLow !== undefined && data.courtAwardLow !== null ? Number(data.courtAwardLow) : 138000;
+  const courtHighVal = data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000;
+  const courtRangeFormatted = formatCourtDollarRangeK(courtLowVal, courtHighVal, { prefixAboutSingle: true });
+  const courtRangeCardFormatted = formatCourtDollarRangeK(courtLowVal, courtHighVal, { prefixAboutSingle: false });
+  const minNum = data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000;
+  const sidebarRangeFormatted = formatCourtDollarRangeK(minNum, courtHighVal, { prefixAboutSingle: false });
+  const courtMonthsDisplay = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
+  const yearsLongDisplay = data.yearsText || formatDurationValue(data.years, data.yearsWhole, data.months, "long") || `${data.years || (isUS ? 9 : 14)} years`;
+  const yearsShortDisplay = formatDurationValue(data.years, data.yearsWhole, data.months, "short") || `${data.years || (isUS ? 9 : 14)} yrs`;
   const payFormatted = data.salary ? `$${Math.round(Number(data.salary) / 1000)}k/yr` : "$110k/yr";
   const stateOrProvinceName = isUS
     ? (data.state || data.provinceName || "New York")
@@ -811,7 +832,7 @@ export default function ReportSalesPage({
                     {isUS ? "WHAT TO CHECK" : "WHAT COURTS AWARD"}
                   </div>
                   <div className="font-sans font-[700] text-[18px] leading-[28px] text-[#7A5A00]">
-                    {isUS ? "Release terms & deadlines" : courtRangeFormatted}
+                    {isUS ? "Release terms & deadlines" : courtRangeCardFormatted}
                   </div>
                 </div>
               </div>
@@ -833,8 +854,8 @@ export default function ReportSalesPage({
                     </h3>
                     <p className="font-sans font-normal text-[13.5px] leading-[21px] text-[#5A6B78]">
                       {isUS
-                        ? `Your ${data.years || 9} years of service, your age and your role are key factors in evaluating your agreement.`
-                        : `Your ${data.years || 14} years, your age and your role are the three biggest drivers.`}
+                        ? `Your ${yearsLongDisplay} of service, your age and your role are key factors in evaluating your agreement.`
+                        : `Your ${yearsLongDisplay}, your age and your role are the three biggest drivers.`}
                     </p>
                     {explainEach && (
                       <p className="font-sans text-[12px] text-[#0C8F72] mt-1">
@@ -1246,7 +1267,7 @@ export default function ReportSalesPage({
 
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[#5A6B78]">Years of service</span>
-                <span className="font-bold text-[#062C55]">{data.years || (isUS ? 9 : 14)} yrs</span>
+                <span className="font-bold text-[#062C55]">{yearsShortDisplay}</span>
               </div>
 
               <div className="flex items-center justify-between pt-2">
@@ -1320,10 +1341,10 @@ export default function ReportSalesPage({
                   LIVE ESTIMATE · NOT WHAT YOU&apos;RE OWED
                 </div>
                 <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mb-1">
-                  {minFormatted} – {courtHighFormatted}
+                  {sidebarRangeFormatted}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-1">
-                  {data.noticeWeeks || 8} wks notice · court-awarded {data.courtMonths || "15–21 mo"}
+                  {data.noticeWeeks || 8} wks notice · court-awarded {courtMonthsDisplay}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-3">
                   {hasOffer ? (

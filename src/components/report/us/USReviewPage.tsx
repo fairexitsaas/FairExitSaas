@@ -6,6 +6,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { formatDurationValue, parseDurationInput, validateYearsMonthsStrings } from "@/lib/duration";
+import { YearsMonthsField } from "@/components/report/YearsMonthsField";
 import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import PaidReportReadyPage from "@/components/report/PaidReportReadyPage";
@@ -178,11 +181,11 @@ export const US_FIELD_CONFIGS: Record<string, USFieldConfig> = {
   },
   years: {
     type: "number",
-    label: "Years on the job",
+    label: "How long did you work there?",
     placeholder: "e.g. 9",
     formatSave: (v) => {
-      const num = v.replace(/[^0-9.]/g, "");
-      return num ? `${num} years` : v;
+      const parsed = parseDurationInput(v);
+      return parsed ? parsed.text : v;
     },
   },
   salary: {
@@ -303,7 +306,9 @@ export default function USReviewPage({
   const [serviceConflictBusy, setServiceConflictBusy] = useState(false);
   const [serviceConflictError, setServiceConflictError] = useState("");
   const [showServiceConflictCustom, setShowServiceConflictCustom] = useState(false);
-  const [serviceConflictCustomVal, setServiceConflictCustomVal] = useState("");
+  const [serviceConflictCustomYears, setServiceConflictCustomYears] = useState("");
+  const [serviceConflictCustomMonths, setServiceConflictCustomMonths] = useState("");
+  const [serviceConflictCustomError, setServiceConflictCustomError] = useState<string | null>(null);
 
 
   // Resolved intake answers (from server case answers or client storage)
@@ -396,8 +401,12 @@ export default function USReviewPage({
       id: "years",
       section: "you",
       label: "Years on the job",
-      value: answers.years !== undefined && answers.years !== null ? `${answers.years} years` : (data.years ? `${data.years} years` : ""),
-      originalDocumentValue: answers.years !== undefined && answers.years !== null ? `${answers.years} years` : (data.years ? `${data.years} years` : ""),
+      value: answers.years !== undefined && answers.years !== null
+        ? formatDurationValue(answers.years, answers.yearsWhole, answers.months, "long")
+        : (data.years ? formatDurationValue(data.years, data.yearsWhole, data.months, "long") : ""),
+      originalDocumentValue: answers.years !== undefined && answers.years !== null
+        ? formatDurationValue(answers.years, answers.yearsWhole, answers.months, "long")
+        : (data.years ? formatDurationValue(data.years, data.yearsWhole, data.months, "long") : ""),
       source: "From your answers",
       confirmed: false,
     },
@@ -559,11 +568,15 @@ export default function USReviewPage({
       const checkRows: Record<string, any> = res.checkState?.rows || {};
       const conflicts: any[] = res.reviewModel?.conflicts || [];
 
-      // 1. Process Offer Conflict
+      // 1. Process Offer Conflict (C1: sum payment_items totals via resolveDocumentOfferFromFacts)
       const confOffer = conflicts.find((c: any) => c.key === 'offer_amount');
       const fOffer = pickExtractedFact(facts, 'offer_amount');
+      const docOfferResolved = resolveDocumentOfferFromFacts(facts);
       const offerNumFromFact = fOffer?.value ? Number(String(fOffer.value).replace(/[^0-9.]/g, '')) : NaN;
-      const validFactOfferNum = Number.isFinite(offerNumFromFact) && offerNumFromFact > 0 ? offerNumFromFact : null;
+      const validFactOfferNum =
+        typeof confOffer?.document?.value === 'number'
+          ? confOffer.document.value
+          : docOfferResolved.amount ?? (Number.isFinite(offerNumFromFact) && offerNumFromFact > 0 ? offerNumFromFact : null);
       const serverIntakeOfferNum = parseOfferNumber(res?.answers?.offer) ?? intakeOfferNum;
       const offerRowStatus = checkRows.offer_amount?.status;
       const offerAlreadyResolved =
@@ -575,11 +588,15 @@ export default function USReviewPage({
 
       let docOffVal = "";
       if (confOffer) {
-        docOffVal = confOffer.document?.display || (validFactOfferNum ? `$${validFactOfferNum.toLocaleString()}` : String(fOffer?.value || ""));
-        setDocOfferQuote(confOffer.document?.quote || fOffer?.quote || "");
-        setDocOfferWhere(confOffer.document?.where || fOffer?.where || "");
+        docOffVal = confOffer.document?.display || (validFactOfferNum !== null ? `$${validFactOfferNum.toLocaleString()}` : String(fOffer?.value || ""));
+        setDocOfferQuote(confOffer.document?.quote || docOfferResolved.quote || fOffer?.quote || "");
+        setDocOfferWhere(confOffer.document?.where || docOfferResolved.where || fOffer?.where || "");
+      } else if (validFactOfferNum !== null) {
+        docOffVal = `$${validFactOfferNum.toLocaleString()}`;
+        setDocOfferQuote(docOfferResolved.quote || fOffer?.quote || "");
+        setDocOfferWhere(docOfferResolved.where || fOffer?.where || "");
       } else if (fOffer?.value) {
-        docOffVal = validFactOfferNum ? `$${validFactOfferNum.toLocaleString()}` : String(fOffer.value);
+        docOffVal = String(fOffer.value);
         setDocOfferQuote(fOffer.quote || "");
         setDocOfferWhere(fOffer.where || "");
       }
@@ -601,7 +618,7 @@ export default function USReviewPage({
       const fRelease = pickExtractedFact(facts, 'release_required');
       const fName = pickExtractedFact(facts, 'employee_name');
       const fEmployer = pickExtractedFact(facts, 'employer_name');
-      const dOfferNum = fOffer?.value ? Number(String(fOffer.value).replace(/[^0-9.]/g, '')) : null;
+      const dOfferNum = validFactOfferNum;
       const syncUpdates: Partial<ReportInputs> = {
         documentsExtracted: true,
         extractionStatus: "success",
@@ -668,14 +685,15 @@ export default function USReviewPage({
         Boolean(checkRows.years?.status) ||
         Boolean(corrections.years);
       if (confService && !serviceAlreadyResolved) {
+        const activeAnsYears = res?.answers || answers;
         const docRawVal = confService.document?.value != null ? String(confService.document.value) : "";
-        const docDisp = confService.document?.display || (docRawVal ? `${docRawVal} years` : "");
+        const docDisp = confService.document?.display || (docRawVal ? formatDurationValue(docRawVal, undefined, undefined, "long") : "");
         setHasServiceConflict(true);
         setDocYearsValue(docRawVal);
         setDocServiceDisplay(docDisp);
         setDocServiceQuote(confService.document?.quote || "");
         setDocServiceWhere(confService.document?.where || "");
-        setIntakeServiceDisplay(confService.answers?.display || (answers.years ? `${answers.years} years` : ""));
+        setIntakeServiceDisplay(confService.answers?.display || (activeAnsYears?.years ? formatDurationValue(activeAnsYears.years, activeAnsYears.yearsWhole, activeAnsYears.months, "long") : ""));
         if (confService.resolved) {
           setServiceConflictChoice(
             confService.resolved.choice === 'answers' ? 'told' : confService.resolved.choice === 'custom' ? 'custom' : 'contract'
@@ -750,7 +768,10 @@ export default function USReviewPage({
           if (fact && fact.value !== null && fact.value !== undefined && fact.value !== "") {
             let formatted = String(fact.value);
             if (factKey === 'offer_amount') {
-              const n = Number(formatted.replace(/[^0-9.]/g, ''));
+              const n =
+                docOfferResolved.amount !== null && docOfferResolved.summary.hasOfferPayments
+                  ? docOfferResolved.amount
+                  : Number(formatted.replace(/[^0-9.]/g, ''));
               formatted = n > 0 ? `$${n.toLocaleString()}` : formatted;
               const pay = Number(answers.salary || data.salary || 0);
               if (pay > 0 && n > 0) {
@@ -793,8 +814,8 @@ export default function USReviewPage({
               if (checkRow.value !== null && checkRow.value !== undefined && checkRow.value !== '') {
                 if (item.id === 'age') val = String(checkRow.value);
                 else if (item.id === 'years') {
-                  const s = String(checkRow.value);
-                  val = s.includes('year') ? s : `${s} years`;
+                  const isAns = activeAnswers?.years !== undefined && Math.abs(Number(checkRow.value) - Number(activeAnswers.years)) < 0.0005;
+                  val = formatDurationValue(checkRow.value, isAns ? activeAnswers?.yearsWhole : undefined, isAns ? activeAnswers?.months : undefined, "long") || String(checkRow.value);
                 } else if (item.id === 'salary') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
                   val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(checkRow.value);
@@ -808,7 +829,7 @@ export default function USReviewPage({
               userChanged = true;
               const rawCorrected = checkRow.user_value ?? checkRow.value;
               if (item.id === 'years') {
-                val = String(rawCorrected).includes('year') ? String(rawCorrected) : `${rawCorrected} years`;
+                val = parseDurationInput(rawCorrected)?.text || formatDurationValue(rawCorrected) || String(rawCorrected);
               } else if (item.id === 'salary' || item.id === 'offerMoney') {
                 const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
                 val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(rawCorrected);
@@ -819,7 +840,9 @@ export default function USReviewPage({
             }
           } else if (correction) {
             userChanged = true;
-            val = String(correction.user_value);
+            val = item.id === 'years'
+              ? (parseDurationInput(correction.user_value)?.text || String(correction.user_value))
+              : String(correction.user_value);
             userChangeAck = !!correction.change_ack;
             if (correction.status === 'confirmed') confirmed = true;
           } else {
@@ -828,6 +851,10 @@ export default function USReviewPage({
                 val = String(activeAnswers.age);
               }
               if (docAge) origVal = String(docAge.value);
+            } else if (item.id === 'years') {
+              if (activeAnswers?.years !== undefined && activeAnswers?.years !== null && activeAnswers?.years !== '') {
+                val = formatDurationValue(activeAnswers.years, activeAnswers.yearsWhole, activeAnswers.months, "long") || val;
+              }
             } else if (item.id === 'salary') {
               if (activeAnswers?.salary !== undefined && activeAnswers?.salary !== null && activeAnswers?.salary !== '') {
                 const n = Number(String(activeAnswers.salary).replace(/[^0-9.]/g, ''));
@@ -1186,16 +1213,26 @@ export default function USReviewPage({
   };
 
   const handleChooseServiceConflict = async (choice: "contract" | "told" | "custom", customVal?: string) => {
-    let chosenVal = docServiceDisplay;
-    if (choice === "told") {
-      chosenVal = intakeServiceDisplay;
-    } else if (choice === "custom" && customVal) {
-      chosenVal = customVal;
-    }
+    const rawChosen =
+      choice === "told"
+        ? intakeServiceDisplay
+        : choice === "custom" && customVal
+          ? customVal
+          : (docYearsValue || docServiceDisplay);
+    const parsedChosen = parseDurationInput(rawChosen);
+    const chosenVal =
+      choice === "contract"
+        ? (docServiceDisplay || parsedChosen?.text || "")
+        : choice === "told"
+          ? (intakeServiceDisplay || parsedChosen?.text || "")
+          : (parsedChosen?.text || customVal || docServiceDisplay);
     const activeCaseId = caseId || cs?.id;
     const apiChoice = choice === "told" ? "answers" : choice === "custom" ? "other" : "document";
-    const parsedNum = Number(String(choice === "contract" && docYearsValue ? docYearsValue : chosenVal).replace(/[^0-9.]/g, ""));
-    const payloadVal = Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : chosenVal;
+    const parsedNum =
+      choice === "contract" && docYearsValue
+        ? (parseDurationInput(docYearsValue)?.decimalYears ?? NaN)
+        : (parsedChosen?.decimalYears ?? NaN);
+    const payloadVal = Number.isFinite(parsedNum) && parsedNum >= 0 ? parsedNum : chosenVal;
 
     if (activeCaseId) {
       setServiceConflictBusy(true);
@@ -1229,7 +1266,14 @@ export default function USReviewPage({
     setServiceConflictError("");
     setConflictBlockNotice("");
     setBuildError("");
-    if (Number.isFinite(parsedNum) && parsedNum > 0) {
+    if (parsedChosen) {
+      saveReportInputs({
+        years: Number.isFinite(parsedNum) ? parsedNum : parsedChosen.decimalYears,
+        yearsWhole: parsedChosen.years,
+        months: parsedChosen.months,
+        yearsText: parsedChosen.text,
+      });
+    } else if (Number.isFinite(parsedNum) && parsedNum > 0) {
       saveReportInputs({ years: parsedNum });
     }
     setItems((prev) =>
@@ -1444,7 +1488,8 @@ export default function USReviewPage({
           });
         } else {
           const keyMap = US_KEY_MAP;
-          fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: formattedVal }).catch(() => {});
+          const backendVal = id === 'years' ? (parseDurationInput(formattedVal)?.decimalYears ?? formattedVal) : formattedVal;
+          fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
           syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", formattedVal);
         }
       } else {
@@ -1533,7 +1578,15 @@ export default function USReviewPage({
     if (id === "years") {
       serviceResolvedLocallyRef.current = true;
       setServiceConflictChoice(kind === "doc" ? "contract" : "told");
-      if (cleanNum !== null) saveReportInputs({ years: cleanNum });
+      const parsedYears = valStr ? parseDurationInput(valStr) : null;
+      if (parsedYears) {
+        saveReportInputs({
+          years: parsedYears.decimalYears,
+          yearsWhole: parsedYears.years,
+          months: parsedYears.months,
+          yearsText: parsedYears.text,
+        });
+      }
       return;
     }
     if (id === "advanceNotice") {
@@ -1988,22 +2041,33 @@ export default function USReviewPage({
                   ) : (
                     <div className="p-3.5 bg-[#FAF9F5] border border-[#E7E4DD] rounded-[10px] mt-2 space-y-3">
                       <label className="block text-[13px] font-[700] text-[#062C55]">
-                        Enter correct years on the job:
+                        How long did you work there?
                       </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          placeholder="e.g. 14.6 years"
-                          value={serviceConflictCustomVal}
-                          onChange={(e) => setServiceConflictCustomVal(e.target.value)}
-                          className="h-[38px] px-3 rounded-[8px] border border-[#D8D3C8] bg-white text-[14px] text-[#062C55] w-[180px]"
+                      <div className="flex flex-wrap items-start gap-2.5">
+                        <YearsMonthsField
+                          years={serviceConflictCustomYears}
+                          months={serviceConflictCustomMonths}
+                          onChange={(nextY, nextM) => {
+                            setServiceConflictCustomYears(nextY);
+                            setServiceConflictCustomMonths(nextM);
+                            setServiceConflictCustomError(null);
+                          }}
+                          error={serviceConflictCustomError}
+                          compact
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            if (serviceConflictCustomVal) {
-                              handleChooseServiceConflict("custom", serviceConflictCustomVal);
+                            const check = validateYearsMonthsStrings(
+                              serviceConflictCustomYears,
+                              serviceConflictCustomMonths,
+                            );
+                            if (!check.ok) {
+                              setServiceConflictCustomError(check.error);
+                              return;
                             }
+                            setServiceConflictCustomError(null);
+                            handleChooseServiceConflict("custom", check.text);
                           }}
                           className="h-[38px] px-4 rounded-[8px] bg-[#062C55] text-white text-[13px] font-bold"
                         >
@@ -2011,7 +2075,10 @@ export default function USReviewPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setShowServiceConflictCustom(false)}
+                          onClick={() => {
+                            setShowServiceConflictCustom(false);
+                            setServiceConflictCustomError(null);
+                          }}
                           className="h-[38px] px-3 rounded-[8px] border border-[#D8D3C8] text-[#5A6B78] text-[13px]"
                         >
                           Cancel
@@ -2859,6 +2926,7 @@ function USItemCardInlineEditor({
   onAddClearerCopy: () => void;
 }) {
   const type = fieldConfig?.type || "text";
+  const isDurationItem = item.id === "years";
   const [localInput, setLocalInput] = useState(() => {
     if (item.inlineInputValue !== undefined) return item.inlineInputValue;
     if (type === "dollar") {
@@ -2869,6 +2937,15 @@ function USItemCardInlineEditor({
     }
     return item.value;
   });
+  const [yearsPart, setYearsPart] = useState(() => {
+    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
+    return parsed ? String(parsed.years) : "";
+  });
+  const [monthsPart, setMonthsPart] = useState(() => {
+    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
+    return parsed ? String(parsed.months) : "";
+  });
+  const [durationError, setDurationError] = useState<string | null>(null);
 
   const label =
     fieldConfig?.label ||
@@ -2938,6 +3015,18 @@ function USItemCardInlineEditor({
               autoFocus
             />
           </div>
+        ) : isDurationItem ? (
+          <YearsMonthsField
+            years={yearsPart}
+            months={monthsPart}
+            onChange={(nextY, nextM) => {
+              setYearsPart(nextY);
+              setMonthsPart(nextM);
+              setDurationError(null);
+            }}
+            error={durationError}
+            autoFocus
+          />
         ) : (
           <input
             type="text"
@@ -2953,7 +3042,19 @@ function USItemCardInlineEditor({
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"
-          onClick={() => onSave(localInput, false)}
+          onClick={() => {
+            if (isDurationItem) {
+              const check = validateYearsMonthsStrings(yearsPart, monthsPart);
+              if (!check.ok) {
+                setDurationError(check.error);
+                return;
+              }
+              setDurationError(null);
+              onSave(check.text, false);
+              return;
+            }
+            onSave(localInput, false);
+          }}
           className="h-[40px] px-5 rounded-[8px] bg-[#062C55] hover:bg-[#041D38] text-white font-[700] text-[14px] transition cursor-pointer"
         >
           Save
