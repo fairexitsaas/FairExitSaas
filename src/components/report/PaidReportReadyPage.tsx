@@ -1025,7 +1025,11 @@ export default function PaidReportReadyPage({
                 { label: "Years of service", value: yearsVal },
                 { label: "Pay", value: salaryVal },
                 { label: "Occupation", value: roleVal },
-                { label: isCanada ? "Employer payroll ≥ $2.5M" : "Employer size (100+ employees)", value: data.payroll || (isCanada ? "Not sure" : "100+") },
+                ...(isCanada && ((!answers.province && !data.province && provinceOrState === "Ontario") || answers.province === "ON" || data.province === "ON" || provinceOrState === "Ontario") && data.federal !== "Yes"
+                  ? [{ label: "Employer payroll ≥ $2.5M", value: data.payroll || "Not sure" }]
+                  : !isCanada
+                    ? [{ label: "Employer size (100+ employees)", value: data.payroll || "100+" }]
+                    : []),
                 { label: "Other pay", value: data.otherPay || "None" },
                 { label: "New job yet?", value: data.newJob || "Not yet" },
                 { label: "Min-only clause", value: data.minClause || "No" },
@@ -1065,7 +1069,7 @@ export default function PaidReportReadyPage({
                   {readyRangeFormatted}
                 </div>
                 <div className="font-sans font-[400] text-[11.5px] leading-[16px] text-[#5A6B78]">
-                  {data.noticeWeeks || 8} wks notice · court-awarded {readyCourtMonths}
+                  {data.noticeWeeks ? Number(Number(data.noticeWeeks).toFixed(2)) : 8} wks notice · court-awarded {readyCourtMonths}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
                   {hasOffer ? (

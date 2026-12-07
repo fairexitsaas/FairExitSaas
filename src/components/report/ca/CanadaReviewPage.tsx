@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
+import { ROLE_OPTIONS, resolveRoleOption } from "@/lib/roles";
 import { resolveDocumentOfferFromFacts } from "@/lib/payments";
 import {
   formatDurationForMeta,
@@ -194,16 +195,7 @@ export const CA_FIELD_CONFIGS: Record<string, CAFieldConfig> = {
   role: {
     type: "select",
     label: "Choose one",
-    options: [
-      "Middle management / Senior / Director",
-      "Upper management (VP, C-suite, executive)",
-      "Lower management / Supervisor",
-      "Professional (accountant, engineer, etc.)",
-      "Technical / skilled trade",
-      "Salesperson / Sales manager",
-      "Clerical / administrative",
-      "Labourer / general",
-    ],
+    options: ROLE_OPTIONS.map((r) => r.label),
   },
   howEnded: {
     type: "select",
@@ -313,6 +305,13 @@ export default function CanadaReviewPage({
   const [mismatchSavingKey, setMismatchSavingKey] = useState<string | null>(null);
   const [mismatchErrorByKey, setMismatchErrorByKey] = useState<Record<string, string>>({});
   const resolvedMismatchKeysRef = useRef<Set<string>>(new Set());
+  const reviewContextRef = useRef<{
+    answers?: any;
+    data?: ReportInputs;
+    facts?: any[];
+    checkRows?: Record<string, any>;
+    conflicts?: any[];
+  } | null>(null);
   const offerResolvedLocallyRef = useRef<boolean>(false);
   const contractResolvedLocallyRef = useRef<boolean>(false);
   const yearsResolvedLocallyRef = useRef<boolean>(false);
@@ -453,7 +452,7 @@ export default function CanadaReviewPage({
       id: "role",
       section: "you",
       label: "Your role",
-      value: answers.role || data.role || "",
+      value: answers.roleLabel || answers.role || (answers.roleKey ? resolveRoleOption(answers).label : data.role) || "",
       source: "From your answers",
       confirmed: false,
     },
@@ -789,8 +788,23 @@ export default function CanadaReviewPage({
       const hadBonus = isBonusInOtherPay(activeAnswers, data);
       setHasBonusQuestion(hadBonus);
 
-      // 3b. Detect age & annual pay mismatches (Round 2 Fix 3)
-      const docAge = extractDocAge(facts, false);
+      // 3b. Detect age & annual pay mismatches (Round 2 Fix 3 & H3 DOB vs last working day)
+      const fLastDay = facts.find((f: any) => f.key === 'last_day');
+      const lastDayForDob =
+        checkRows?.last_day?.value ||
+        corrections?.last_day?.value ||
+        corrections?.last_day ||
+        fLastDay?.value ||
+        activeAnswers?.lastDay ||
+        activeAnswers?.last_day;
+      reviewContextRef.current = {
+        answers: activeAnswers,
+        data,
+        facts,
+        checkRows,
+        conflicts,
+      };
+      const docAge = extractDocAge(facts, false, lastDayForDob);
       const docPay = extractDocAnnualPay(facts, false);
       const mmRows = buildMismatchRows({
         answers: activeAnswers,
@@ -1309,7 +1323,6 @@ export default function CanadaReviewPage({
           await fairexit.saveReviewData(activeCaseId, { key: 'working_notice_weeks', action: 'change', value: 0 });
         }
         await fairexit.saveReviewData(activeCaseId, { action: 'confirm_all' });
-        await fairexit.attest(activeCaseId);
       } catch (err) {
         console.error("Failed to confirm all:", err);
         setBuildError(toPlainReportErrorMessage(err));
@@ -1332,7 +1345,6 @@ export default function CanadaReviewPage({
     );
     setWorkingWeeksSaved(true);
     if (hasBonusQuestion) setBonusSaved(true);
-    setDeclaredCorrect(true);
     setConflictBlockNotice("");
     setBuildError("");
   };
@@ -1631,10 +1643,52 @@ export default function CanadaReviewPage({
               : formattedVal;
           fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
           syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
+          if (id === 'offerLastDay') refreshAgeMismatchFromLastDay(formattedVal);
         }
       } else {
         syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
+        if (id === 'offerLastDay') refreshAgeMismatchFromLastDay(formattedVal);
       }
+    }
+  };
+
+  const refreshAgeMismatchFromLastDay = (nextLastDay: string) => {
+    if (resolvedMismatchKeysRef.current.has("age") || !nextLastDay) return;
+    const snap = reviewContextRef.current;
+    if (!snap) return;
+    const updatedFacts = Array.isArray(snap.facts) ? [...snap.facts] : [];
+    const docAgeNext = extractDocAge(updatedFacts, false, nextLastDay);
+    const updatedRows = {
+      ...(snap.checkRows || {}),
+      last_day: { ...(snap.checkRows?.last_day || {}), value: nextLastDay },
+    };
+    const updatedMm = buildMismatchRows({
+      answers: snap.answers,
+      data: snap.data,
+      facts: updatedFacts,
+      checkRows: updatedRows,
+      conflicts: snap.conflicts,
+      isUS: false,
+    });
+    setMismatchRows((prev) => {
+      const next = { ...prev };
+      if (updatedMm.age) next.age = updatedMm.age;
+      else delete next.age;
+      return next;
+    });
+    if (docAgeNext) {
+      const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === "age"
+            ? {
+                ...it,
+                originalDocumentValue: String(docAgeNext.value),
+                ...(hasAgeMm ? { confirmed: false } : {}),
+              }
+            : it
+        )
+      );
     }
   };
 
@@ -1738,6 +1792,16 @@ export default function CanadaReviewPage({
           yearsText: parsedYears.text,
         });
       }
+      return;
+    }
+    if (id === "role" && valStr) {
+      const matched = resolveRoleOption({ roleLabel: valStr, role: valStr });
+      saveReportInputs({
+        role: matched.label,
+        roleKey: matched.key,
+        roleLabel: matched.label,
+        roleFactor: matched.factor,
+      });
       return;
     }
     if (id === "contractLimit") {
@@ -2668,6 +2732,10 @@ export default function CanadaReviewPage({
                 if (hasBlockingMismatches) {
                   setConflictBlockNotice(mismatchHelperText);
                   scrollToFirstUnresolvedMismatch();
+                  return;
+                }
+                if (isAllConfirmed && !declaredCorrect) {
+                  setConflictBlockNotice("Please tick the personal confirmation box above before building your report.");
                 }
               }}
             >
@@ -2678,6 +2746,10 @@ export default function CanadaReviewPage({
                 if (hasBlockingMismatches) {
                   setConflictBlockNotice(mismatchHelperText);
                   scrollToFirstUnresolvedMismatch();
+                  return;
+                }
+                if (!declaredCorrect) {
+                  setConflictBlockNotice("Please tick the personal confirmation box above before building your report.");
                   return;
                 }
                 if (buildSubmitLock.current || isBuilding) return;

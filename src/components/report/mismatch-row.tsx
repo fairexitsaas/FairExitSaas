@@ -62,7 +62,8 @@ export function findMismatches(rows: Rows): Mismatch[] {
     const d = toNumber(row.doc_value);
     let differs: boolean;
     if (rule.kind !== "text" && u !== null && d !== null) {
-      if (rule.kind === "whole") differs = Math.round(u) !== Math.round(d);
+      if (key === "age") differs = Math.abs(u - d) >= 1;
+      else if (rule.kind === "whole") differs = Math.round(u) !== Math.round(d);
       else differs = Math.abs(u - d) > (rule.tol ?? 0.02) * Math.max(Math.abs(u), Math.abs(d));
     } else {
       differs = String(row.user_value).trim().toLowerCase() !== String(row.doc_value).trim().toLowerCase();

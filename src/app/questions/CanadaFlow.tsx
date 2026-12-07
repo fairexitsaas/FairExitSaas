@@ -27,17 +27,7 @@ import SeveranceReportPreviewDialog from "@/components/dialogs/SeveranceReportPr
 import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
-// Roles & occupation factors
-const OCCUPATIONS = [
-  { value: 1.25, label: "Upper management (VP, C-suite, executive)" },
-  { value: 1.15, label: "Middle management / Senior / Director" },
-  { value: 1.1, label: "Lower management / Supervisor" },
-  { value: 1.12, label: "Professional (accountant, engineer, etc.)" },
-  { value: 1.08, label: "Technical / skilled trade" },
-  { value: 1.08, label: "Salesperson / Sales manager" },
-  { value: 1.0, label: "Clerical / administrative" },
-  { value: 1.0, label: "Labourer / general" },
-];
+import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
 
 const US_STATES = [
   "California",
@@ -49,6 +39,11 @@ const US_STATES = [
   "Washington",
   "Other state",
 ];
+
+function fmtMax2(n: number): string {
+  if (!Number.isFinite(n)) return String(n);
+  return Number(n.toFixed(2)).toString();
+}
 
 function kMoney(n: number): string {
   n = Math.round(n);
@@ -281,28 +276,6 @@ function QuestionsContent() {
   // 1 = Basics, 2 = Money, 3 = Key questions, 4 = Details, 5 = Analyzing, 6 = Results
   // "union" = Union stop
   const [currentStep, setCurrentStep] = useState<string>("q1");
-  const [explainOn, setExplainOn] = useState<boolean>(true);
-
-  // Default "Explain each question" switch to off under 768px (phone), on for desktop
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("fx_plain");
-      if (stored !== null) {
-        setExplainOn(stored === "1");
-        return;
-      }
-    } catch (e) {}
-    if (typeof window !== "undefined") {
-      setExplainOn(window.innerWidth >= 768);
-    }
-  }, []);
-
-  const handleToggleExplain = (checked: boolean) => {
-    setExplainOn(checked);
-    try {
-      localStorage.setItem("fx_plain", checked ? "1" : "0");
-    } catch (e) {}
-  };
 
   const [editingBasics, setEditingBasics] = useState<boolean>(false);
   const [mobileSummOpen, setMobileSummOpen] = useState<boolean>(false);
@@ -414,6 +387,7 @@ function QuestionsContent() {
   const [caseId, setCaseId] = useState<string | null>(null);
   const caseSaving = React.useRef<Promise<string> | null>(null);
   const ensureCase = (latest?: Record<string, unknown>) => {
+    const selectedRole = resolveRoleOption(latest || state);
     if (!caseSaving.current) {
       const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : "ON";
       const yInt = parseValidWholeInt(state.yearsWhole);
@@ -425,6 +399,10 @@ function QuestionsContent() {
         ...state,
         province: prov,
         years: yrsNum,
+        roleKey: selectedRole.key,
+        role: selectedRole.label,
+        roleLabel: selectedRole.label,
+        roleFactor: selectedRole.factor,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
         ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         ...(latest || {}),
@@ -440,6 +418,7 @@ function QuestionsContent() {
   const handleUnlockReport = async () => {
     setCheckoutState("verifying");
     try {
+      const selectedRole = resolveRoleOption(state);
       let est: any = null;
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
@@ -458,7 +437,7 @@ function QuestionsContent() {
             age: ageNum,
             years: effectiveYrs,
             salary: salNum,
-            roleFactor: state.roleFactor || 1,
+            roleFactor: selectedRole.factor || state.roleFactor || 1,
             payrollGlobal: state.payroll === "yes" ? 3000000 : 0,
           });
           est = marketAdjust(est, state.market);
@@ -482,12 +461,15 @@ function QuestionsContent() {
           : { offer: undefined, offerSource: undefined }),
         documentsExtracted: false,
         extractionStatus: "none",
-        role: userAnswers.role || "Middle management / Senior / Director",
+        role: selectedRole.label,
+        roleKey: selectedRole.key,
+        roleLabel: selectedRole.label,
+        roleFactor: selectedRole.factor,
         union: state.union === "yes" ? "Yes" : "No",
         employment: state.emptype || "Regular employee",
         signed: state.signed === "yes" ? "Yes" : "No",
         federal: state.federal === "yes" ? "Yes" : "No",
-        payroll: state.payroll === "yes" ? "Yes (≥ $2.5M)" : state.payroll === "no" ? "No" : "Not sure",
+        payroll: state.province === "ON" && state.federal !== "yes" ? (state.payroll === "yes" ? "Yes (≥ $2.5M)" : state.payroll === "no" ? "No" : "Not sure") : "",
         otherPay: Object.entries(state.pay || {}).filter(([, v]) => v).map(([k]) => k).join(", ") || "None",
         newJob: state.reemployed === "yes" ? "Yes" : state.reemployed === "no" ? "No" : "Not yet",
         minClause: state.clause === "yes" ? "Yes" : "No",
@@ -566,9 +548,7 @@ function QuestionsContent() {
   };
 
   const populateAllAnswers = (s: typeof state) => {
-    const occLabel =
-      OCCUPATIONS.find((o) => Math.abs(o.value - s.roleFactor) < 0.01)?.label ||
-      "Middle management / Senior / Director";
+    const occLabel = resolveRoleOption(s).label;
     const payLabelMap: Record<string, string> = {
       bonus: "Bonus",
       stock: "Stock",
@@ -629,7 +609,9 @@ function QuestionsContent() {
       salary: s.salary ? `${kMoney(parseFloat(s.salary))}/yr` : "—",
       occupation: occLabel,
       payroll:
-        s.payroll === "yes" ? "Yes" : s.payroll === "no" ? "No" : s.payroll ? "Not sure" : "—",
+        s.province === "ON" && s.federal !== "yes"
+          ? (s.payroll === "yes" ? "Yes" : s.payroll === "no" ? "No" : s.payroll ? "Not sure" : "—")
+          : "",
       otherPay: otherPayText,
       reemployed:
         s.reemployed === "no"
@@ -678,6 +660,7 @@ function QuestionsContent() {
     months: "",
     salary: "",
     payroll: "",
+    roleKey: DEFAULT_ROLE_KEY,
     roleFactor: 1.15,
     pay: {
       bonus: false,
@@ -775,7 +758,12 @@ function QuestionsContent() {
           : {}),
         ...(s ? { salary: s.replace(/\D/g, "") } : {}),
         ...(a ? { age: a.replace(/\D/g, "") } : {}),
-        ...(r ? { roleFactor: parseFloat(r) } : {}),
+        ...(r
+          ? (() => {
+              const resolvedR = resolveRoleOption({ roleParam: r });
+              return { roleKey: resolvedR.key, roleFactor: resolvedR.factor };
+            })()
+          : {}),
         ...(off ? { offer: parseInt(off.replace(/\D/g, ""), 10) } : {}),
         ...(grp ? { groupLayoff: grp, reason: grp === "yes" ? "mass" : prev.reason } : {}),
         ...(grpSize ? { groupSize: parseInt(grpSize, 10) } : {}),
@@ -797,6 +785,7 @@ function QuestionsContent() {
       loadingParam === "1"
     ) {
       setCurrentStep("step-analyzing");
+      const resolvedParamRole = r ? resolveRoleOption({ roleParam: r }) : null;
       populateAllAnswers({
         ...state,
         province: p || state.province,
@@ -805,7 +794,8 @@ function QuestionsContent() {
         months: hasDurationParam ? parsedDur.months : state.months,
         salary: s ? s.replace(/\D/g, "") : state.salary,
         age: a ? a.replace(/\D/g, "") : state.age,
-        roleFactor: r ? parseFloat(r) : state.roleFactor,
+        roleKey: resolvedParamRole ? resolvedParamRole.key : state.roleKey,
+        roleFactor: resolvedParamRole ? resolvedParamRole.factor : state.roleFactor,
         offer: off ? parseInt(off.replace(/\D/g, ""), 10) : state.offer,
       });
     } else if (stepParam === "union") {
@@ -826,6 +816,7 @@ function QuestionsContent() {
       if (off) saveAnswer("offer", `$${off}`);
     } else if (stepParam === "step-results" || stepParam === "results") {
       setCurrentStep("step-results");
+      const resolvedParamRole = r ? resolveRoleOption({ roleParam: r }) : null;
       populateAllAnswers({
         ...state,
         province: p || state.province,
@@ -834,7 +825,8 @@ function QuestionsContent() {
         months: hasDurationParam ? parsedDur.months : state.months,
         salary: s ? s.replace(/\D/g, "") : state.salary,
         age: a ? a.replace(/\D/g, "") : state.age,
-        roleFactor: r ? parseFloat(r) : state.roleFactor,
+        roleKey: resolvedParamRole ? resolvedParamRole.key : state.roleKey,
+        roleFactor: resolvedParamRole ? resolvedParamRole.factor : state.roleFactor,
         offer: off ? parseInt(off.replace(/\D/g, ""), 10) : state.offer,
       });
     } else {
@@ -891,6 +883,7 @@ function QuestionsContent() {
     state.salary,
     state.province,
     state.federal,
+    state.roleKey,
     state.roleFactor,
     state.payroll,
     state.reason,
@@ -908,7 +901,7 @@ function QuestionsContent() {
       years: parseFloat(state.years) || 0,
       isLegacyDecimal: isLegacyDecimalDuration,
       salary: parseFloat(state.salary) || 0,
-      roleF: state.roleFactor || 1,
+      roleF: resolveRoleOption(state).factor || state.roleFactor || 1,
       pay: state.pay,
       reemployed: state.reemployed,
       clause: state.clause,
@@ -919,93 +912,6 @@ function QuestionsContent() {
       redflag: state.redflag,
     });
   }, [state]);
-
-  // Context Why Card data matching active question
-  const whyCopy = useMemo(() => {
-    if (isCanada) {
-      if (currentStep === "q1") {
-        return {
-          title: "UNION JOBS FOLLOW THEIR OWN RULES",
-          text: "If you're in a union, your severance is set by your collective agreement and handled through your union — the rules below don't apply to you.",
-        };
-      } else if (currentStep === "q2") {
-        return {
-          title: "YOUR JOB TYPE CHANGES WHAT'S OWED",
-          text: 'A fixed-term contract can be owed the rest of the term; a commission or contractor role may not be an "employee" at all. Both change the answer.',
-        };
-      } else if (currentStep === "q3") {
-        return {
-          title: "A SIGNATURE CAN CLOSE SOME DOORS",
-          text: "A signed release is usually final, but some rights survive it. Knowing this now means we don't show you options you no longer have.",
-        };
-      } else if (currentStep === "q4") {
-        return {
-          title: "FEDERAL JOBS HAVE THEIR OWN LAW",
-          text: "Banks, airlines, telecom and rail follow federal rules (Canada Labour Code), not provincial ones — different minimums.",
-        };
-      } else if (
-        ["basics-q1", "basics-q2", "step-basics"].includes(currentStep)
-      ) {
-        return {
-          title: "ONTARIO'S EXTRA LAYER",
-          text: "Ontario has an extra layer called severance pay — a week per year, up to 26 weeks — but only for people with 5+ years at an employer whose global payroll tops $2.5 million — every location, plus parent and related companies count. Many people never hear about it, and most calculators get it wrong.",
-        };
-      } else if (currentStep === "money-q1") {
-        return {
-          title: "YOUR WHOLE PAY COUNTS",
-          text: "Notice is usually measured in months of your total pay — bonus, commission and benefits count. Leaving them out makes the number too small.",
-        };
-      } else if (currentStep === "money-q2") {
-        return {
-          title: "WHERE YOUR OFFER LANDS",
-          text: "So the read can show where your offer sits — under the floor, near it, or inside the range courts award. That gap is the whole conversation.",
-        };
-      } else if (["money-q3", "step-money"].includes(currentStep)) {
-        return {
-          title: "A NEW JOB CAN SHRINK THE CLAIM",
-          text: "If you've started a new job, the amount you can claim usually goes down — the law expects you to look for work, and counts what you earn.",
-        };
-      } else if (["clause-q1", "step-clause"].includes(currentStep)) {
-        return {
-          title: "THE SENTENCE THAT CAN CAP YOU",
-          text: "This one sentence in a contract is what employers rely on to pay only the minimum. Courts often find these clauses don't hold up — and then the bigger what courts award applies. It's the first thing a lawyer reads.",
-        };
-      } else if (currentStep === "clause-q2") {
-        return {
-          title: "AN OLD CONTRACT MAY NOT BIND YOU",
-          text: "No contract means no clause can cap you. An old contract from before a promotion often can't either — the job it describes isn't the job you were doing.",
-        };
-      } else if (["details-q1", "step-details"].includes(currentStep)) {
-        return {
-          title: "HOW IT ENDED CHANGES EVERYTHING",
-          text: '"for cause" means the employer says you did something serious enough to owe you nothing — a bar they rarely clear. "Forced out" (constructive dismissal) can count the same as being let go. A "temporary layoff" you never agreed to in writing can be a termination in disguise. And if 50+ people at one location lost their jobs within 4 weeks, Ontario\'s mass-termination rules can raise the minimum notice.',
-        };
-      } else if (currentStep === "details-q2") {
-        return {
-          title: "SCARCE JOBS MEAN LONGER NOTICE",
-          text: "This is the fourth thing courts weigh (with age, tenure and role): how long it realistically takes someone like you to land an equivalent job. Specialised roles, small towns and shrinking industries all push the range up.",
-        };
-      } else if (currentStep === "details-q3") {
-        return {
-          title: "SEPARATE CLAIMS, ON TOP OF SEVERANCE",
-          text: "Mistreatment or discrimination is a separate claim on top of severance; unpaid wages or bonus are owed regardless. Both change what a lawyer would look at.",
-        };
-      }
-    } else {
-      if (currentStep === "us-situation") {
-        return {
-          title: "YOUR STATE CAN ADD RULES",
-          text: "Federal law is the floor. Several states add their own layoff notice, severance or non-compete rules on top. Remote workers: your own state's rules usually apply, even if the agreement names another one.",
-        };
-      } else if (currentStep === "step-basics") {
-        return {
-          title: "UNION JOBS FOLLOW THEIR OWN RULES",
-          text: "If you're under a collective agreement, severance and disputes usually go through your union rep, not a private agreement.",
-        };
-      }
-    }
-    return { title: "", text: "" };
-  }, [isCanada, currentStep]);
 
   // Overall progress percentage for track
   const progressPercent = useMemo(() => {
@@ -1533,29 +1439,6 @@ function QuestionsContent() {
                       "Here's where you stand."}
                   </span>
                 </div>
-
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#5a6b78] select-none ml-auto">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={explainOn}
-                    onChange={(e) => handleToggleExplain(e.target.checked)}
-                  />
-                  <span
-                    className={`w-9 h-5 rounded-full transition-colors relative ${
-                      explainOn ? "bg-[#0eb28d]" : "bg-[#cdd3d8]"
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
-                        explainOn ? "translate-x-4" : ""
-                      }`}
-                    />
-                  </span>
-                  <span className={explainOn ? "text-[#0c8f72]" : ""}>
-                    Explain each question
-                  </span>
-                </label>
               </div>
             </div>
 
@@ -1595,29 +1478,6 @@ function QuestionsContent() {
                   First — a few things that decide how this works.
                 </h1>
 
-                {/* Mobile Ontario Explainer: ONLY when explainOn is true and md:hidden */}
-                {explainOn && (
-                  <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b>How severance works in Ontario, in one breath:</b> there
-                    are three layers. <b>1 · Notice pay</b> — about a week per
-                    year, max 8 weeks; everyone gets this.{" "}
-                    <b>2 · Severance pay</b> — an extra week per year (max 26)
-                    only if you were there 5+ years and the employer&apos;s
-                    payroll is over $2.5M. <b>3 · Common law</b> — what courts
-                    award when your contract doesn&apos;t validly cap you:
-                    months not weeks, up to about 24. Most people are only
-                    offered layer 1.{" "}
-                    <a
-                      href="https://www.ontario.ca/document/your-guide-employment-standards-act-0/termination-employment"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0c8f72] font-bold underline"
-                    >
-                      Official source →
-                    </a>
-                  </div>
-                )}
-
                 <p className="text-[13.5px] sm:text-sm text-[#5a6b78] mt-2 mb-5">
                   These change which rules apply to you. They take ten seconds
                   and make everything after more accurate.
@@ -1627,18 +1487,6 @@ function QuestionsContent() {
                 <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                   Were you in a union?
                 </div>
-
-                {/* Mobile contextual explanation box */}
-                {explainOn && (
-                  <div className="md:hidden mb-3.5 p-3 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b className="block text-[#0c8f72] font-bold uppercase text-[11px] mb-1">
-                      Union jobs follow their own rules
-                    </b>
-                    If you&apos;re in a union, your severance is set by your
-                    collective agreement and handled through your union — the
-                    rules below don&apos;t apply to you.
-                  </div>
-                )}
 
                 {/* Big Pills */}
                 <div className="space-y-2.5">
@@ -1749,28 +1597,6 @@ function QuestionsContent() {
                   First — a few things that decide how this works.
                 </h1>
 
-                {explainOn && (
-                  <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b>How severance works in Ontario, in one breath:</b> there
-                    are three layers. <b>1 · Notice pay</b> — about a week per
-                    year, max 8 weeks; everyone gets this.{" "}
-                    <b>2 · Severance pay</b> — an extra week per year (max 26)
-                    only if you were there 5+ years and the employer&apos;s
-                    payroll is over $2.5M. <b>3 · Common law</b> — what courts
-                    award when your contract doesn&apos;t validly cap you:
-                    months not weeks, up to about 24. Most people are only
-                    offered layer 1.{" "}
-                    <a
-                      href="https://www.ontario.ca/document/your-guide-employment-standards-act-0/termination-employment"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0c8f72] font-bold underline"
-                    >
-                      Official source →
-                    </a>
-                  </div>
-                )}
-
                 <p className="text-[13.5px] sm:text-sm text-[#5a6b78] mt-2 mb-5">
                   These change which rules apply to you. They take ten seconds
                   and make everything after more accurate.
@@ -1780,18 +1606,6 @@ function QuestionsContent() {
                 <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                   What kind of role was it?
                 </div>
-
-                {/* Mobile contextual explanation box */}
-                {explainOn && (
-                  <div className="md:hidden mb-3.5 p-3 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b className="block text-[#0c8f72] font-bold uppercase text-[11px] mb-1">
-                      Your job type changes what&apos;s owed
-                    </b>
-                    A fixed-term contract can be owed the rest of the term; a
-                    commission or contractor role may not be an
-                    &quot;employee&quot; at all. Both change the answer.
-                  </div>
-                )}
 
                 {/* Big Pills */}
                 <div className="space-y-2.5">
@@ -1898,28 +1712,6 @@ function QuestionsContent() {
                   First — a few things that decide how this works.
                 </h1>
 
-                {explainOn && (
-                  <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b>How severance works in Ontario, in one breath:</b> there
-                    are three layers. <b>1 · Notice pay</b> — about a week per
-                    year, max 8 weeks; everyone gets this.{" "}
-                    <b>2 · Severance pay</b> — an extra week per year (max 26)
-                    only if you were there 5+ years and the employer&apos;s
-                    payroll is over $2.5M. <b>3 · Common law</b> — what courts
-                    award when your contract doesn&apos;t validly cap you:
-                    months not weeks, up to about 24. Most people are only
-                    offered layer 1.{" "}
-                    <a
-                      href="https://www.ontario.ca/document/your-guide-employment-standards-act-0/termination-employment"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0c8f72] font-bold underline"
-                    >
-                      Official source →
-                    </a>
-                  </div>
-                )}
-
                 <p className="text-[13.5px] sm:text-sm text-[#5a6b78] mt-2 mb-5">
                   These change which rules apply to you. They take ten seconds
                   and make everything after more accurate.
@@ -1929,18 +1721,6 @@ function QuestionsContent() {
                 <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                   Have you signed anything yet?
                 </div>
-
-                {/* Mobile contextual explanation box */}
-                {explainOn && (
-                  <div className="md:hidden mb-3.5 p-3 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b className="block text-[#0c8f72] font-bold uppercase text-[11px] mb-1">
-                      A signature can close some doors
-                    </b>
-                    A signed release is usually final, but some rights survive
-                    it. Knowing this now means we don&apos;t show you options
-                    you no longer have.
-                  </div>
-                )}
 
                 {/* Big Pills */}
                 <div className="space-y-2.5">
@@ -2047,28 +1827,6 @@ function QuestionsContent() {
                   First — a few things that decide how this works.
                 </h1>
 
-                {explainOn && (
-                  <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b>How severance works in Ontario, in one breath:</b> there
-                    are three layers. <b>1 · Notice pay</b> — about a week per
-                    year, max 8 weeks; everyone gets this.{" "}
-                    <b>2 · Severance pay</b> — an extra week per year (max 26)
-                    only if you were there 5+ years and the employer&apos;s
-                    payroll is over $2.5M. <b>3 · Common law</b> — what courts
-                    award when your contract doesn&apos;t validly cap you:
-                    months not weeks, up to about 24. Most people are only
-                    offered layer 1.{" "}
-                    <a
-                      href="https://www.ontario.ca/document/your-guide-employment-standards-act-0/termination-employment"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0c8f72] font-bold underline"
-                    >
-                      Official source →
-                    </a>
-                  </div>
-                )}
-
                 <p className="text-[13.5px] sm:text-sm text-[#5a6b78] mt-2 mb-5">
                   These change which rules apply to you. They take ten seconds
                   and make everything after more accurate.
@@ -2078,18 +1836,6 @@ function QuestionsContent() {
                 <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                   Was your employer federally regulated?
                 </div>
-
-                {/* Mobile contextual explanation box */}
-                {explainOn && (
-                  <div className="md:hidden mb-3.5 p-3 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b className="block text-[#0c8f72] font-bold uppercase text-[11px] mb-1">
-                      Federal jobs have their own law
-                    </b>
-                    Banks, airlines, telecom and rail follow federal rules
-                    (Canada Labour Code), not provincial ones — different
-                    minimums.
-                  </div>
-                )}
 
                 {/* Big Pills */}
                 <div className="space-y-2.5">
@@ -2116,15 +1862,22 @@ function QuestionsContent() {
                         No / not sure
                       </div>
                       <div className="text-xs text-[#5a6b78] mt-0.5">
-                        Most Ontario jobs are provincially regulated.
+                        {state.province && state.province !== "OTHER"
+                          ? `Most ${PROVINCE_NAMES[state.province] || state.province} jobs are provincially regulated.`
+                          : "Most jobs in your province are provincially regulated."}
                       </div>
                     </div>
                   </div>
 
                   <div
                     onClick={() => {
-                      setState({ ...state, federal: "yes" });
+                      setState({ ...state, federal: "yes", payroll: "" });
                       saveAnswer("federal", "Yes");
+                      setUserAnswers((prev) => {
+                        const next = { ...prev };
+                        delete next.payroll;
+                        return next;
+                      });
                     }}
                     className={`flex items-start gap-3 p-3.5 px-4 rounded-[14px] border-[1.5px] cursor-pointer transition-all ${
                       state.federal === "yes"
@@ -2650,7 +2403,18 @@ function QuestionsContent() {
                           value={state.province}
                           onChange={(e) => {
                             const val = e.target.value;
-                            setState({ ...state, province: val });
+                            setState({
+                              ...state,
+                              province: val,
+                              ...(val !== "ON" ? { payroll: "" } : {}),
+                            });
+                            if (val !== "ON") {
+                              setUserAnswers((prev) => {
+                                const next = { ...prev };
+                                delete next.payroll;
+                                return next;
+                              });
+                            }
                             if (val === "OTHER") {
                               saveAnswer(
                                 "province",
@@ -2807,75 +2571,64 @@ function QuestionsContent() {
                   </div>
                 )}
 
-                {/* Question 1: Global payroll */}
-                <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
-                  Is your employer&apos;s payroll over $2.5 million a year —
-                  counting every location and any parent or sister company?
-                </div>
+                {/* Question 1: Global payroll (Ontario non-federal only) */}
+                {state.province === "ON" && state.federal !== "yes" && (
+                  <>
+                    <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
+                      Is your employer&apos;s payroll over $2.5 million a year —
+                      counting every location and any parent or sister company?
+                    </div>
 
-                {/* Mobile contextual note (when explainOn is true) */}
-                {explainOn && (
-                  <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                    <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                      Ontario&apos;s extra layer
-                    </b>
-                    Ontario has an <i>extra</i> layer called severance pay — a
-                    week per year, up to 26 weeks — but only for people with 5+
-                    years at an employer whose <i>global</i> payroll tops $2.5
-                    million — every location, plus parent and related companies
-                    count. Many people never hear about it, and most calculators
-                    get it wrong.
-                  </div>
+                    {/* Payroll Options Pills */}
+                    <div className="flex flex-col gap-2 mt-3 items-start">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setState({ ...state, payroll: "yes" });
+                          saveAnswer("payroll", "Yes (50+)");
+                        }}
+                        className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
+                          state.payroll === "yes"
+                            ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
+                            : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
+                        }`}
+                      >
+                        Yes — a big employer (50+ staff)
+                      </button>
+
+                      <div className="flex items-center gap-2 flex-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setState({ ...state, payroll: "no" });
+                            saveAnswer("payroll", "No");
+                          }}
+                          className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                            state.payroll === "no"
+                              ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
+                              : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
+                          }`}
+                        >
+                          No — small employer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setState({ ...state, payroll: "unsure" });
+                            saveAnswer("payroll", "Not sure");
+                          }}
+                          className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                            state.payroll === "unsure"
+                              ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
+                              : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
+                          }`}
+                        >
+                          Not sure
+                        </button>
+                      </div>
+                    </div>
+                  </>
                 )}
-
-                {/* Payroll Options Pills */}
-                <div className="flex flex-col gap-2 mt-3 items-start">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setState({ ...state, payroll: "yes" });
-                      saveAnswer("payroll", "Yes (50+)");
-                    }}
-                    className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer ${
-                      state.payroll === "yes"
-                        ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
-                        : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
-                    }`}
-                  >
-                    Yes — a big employer (50+ staff)
-                  </button>
-
-                  <div className="flex items-center gap-2 flex-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setState({ ...state, payroll: "no" });
-                        saveAnswer("payroll", "No");
-                      }}
-                      className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer whitespace-nowrap ${
-                        state.payroll === "no"
-                          ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
-                          : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
-                      }`}
-                    >
-                      No — small employer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setState({ ...state, payroll: "unsure" });
-                        saveAnswer("payroll", "Not sure");
-                      }}
-                      className={`px-4 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer whitespace-nowrap ${
-                        state.payroll === "unsure"
-                          ? "bg-[#062c55] text-white border border-[#062c55] shadow-sm"
-                          : "border border-[#e0ddd4] bg-white text-[#17242f] hover:border-[#c3ccd3]"
-                      }`}
-                    >
-                      Not sure
-                    </button>
-                  </div>
-                </div>
 
                 {errorMessage && (
                   <div className="mt-4 text-xs sm:text-[13px] font-bold text-[#e53e3e] flex items-center gap-1.5 animate-in fade-in">
@@ -2926,14 +2679,22 @@ function QuestionsContent() {
                         "salary",
                         `${kMoney(parseFloat(state.salary))}/yr`,
                       );
-                      saveAnswer(
-                        "payroll",
-                        state.payroll === "yes"
-                          ? "Yes (50+)"
-                          : state.payroll === "no"
-                            ? "No"
-                            : "Not sure",
-                      );
+                      if (state.province === "ON" && state.federal !== "yes") {
+                        saveAnswer(
+                          "payroll",
+                          state.payroll === "yes"
+                            ? "Yes (50+)"
+                            : state.payroll === "no"
+                              ? "No"
+                              : "Not sure",
+                        );
+                      } else {
+                        setUserAnswers((prev) => {
+                          const next = { ...prev };
+                          delete next.payroll;
+                          return next;
+                        });
+                      }
                       setCurrentStep("basics-q2");
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
@@ -3018,7 +2779,18 @@ function QuestionsContent() {
                           value={state.province}
                           onChange={(e) => {
                             const val = e.target.value;
-                            setState({ ...state, province: val });
+                            setState({
+                              ...state,
+                              province: val,
+                              ...(val !== "ON" ? { payroll: "" } : {}),
+                            });
+                            if (val !== "ON") {
+                              setUserAnswers((prev) => {
+                                const next = { ...prev };
+                                delete next.payroll;
+                                return next;
+                              });
+                            }
                             if (val === "OTHER") {
                               saveAnswer(
                                 "province",
@@ -3185,17 +2957,20 @@ function QuestionsContent() {
                     </span>
                   </label>
                   <select
-                    value={state.roleFactor}
-                    onChange={(e) =>
+                    value={state.roleKey}
+                    onChange={(e) => {
+                      const chosen = resolveRoleOption({ roleKey: e.target.value });
                       setState({
                         ...state,
-                        roleFactor: parseFloat(e.target.value),
-                      })
-                    }
+                        roleKey: chosen.key,
+                        roleFactor: chosen.factor,
+                      });
+                      saveAnswer("occupation", chosen.label);
+                    }}
                     className="w-full border-[1.5px] border-[#0eb28d] rounded-xl px-4 py-3 text-sm font-medium text-[#17242f] bg-white focus:outline-none shadow-sm cursor-pointer"
                   >
                     {OCCUPATIONS.map((occ) => (
-                      <option key={occ.label} value={occ.value}>
+                      <option key={occ.key} value={occ.key}>
                         {occ.label}
                       </option>
                     ))}
@@ -3241,10 +3016,7 @@ function QuestionsContent() {
                       setFieldErrors({});
                       setErrorMessage("");
 
-                      const occ =
-                        OCCUPATIONS.find(
-                          (o) => Math.abs(o.value - state.roleFactor) < 0.01,
-                        )?.label || "Middle management / Senior / Director";
+                      const occ = resolveRoleOption(state).label;
                       saveAnswer("age", state.age);
                       saveAnswer("years", formattedDurationShort || `${state.years} yrs`);
                       saveAnswer(
@@ -3362,17 +3134,19 @@ function QuestionsContent() {
                       Your role / occupation
                     </label>
                     <select
-                      value={state.roleFactor}
-                      onChange={(e) =>
+                      value={state.roleKey}
+                      onChange={(e) => {
+                        const chosen = resolveRoleOption({ roleKey: e.target.value });
                         setState({
                           ...state,
-                          roleFactor: parseFloat(e.target.value),
-                        })
-                      }
+                          roleKey: chosen.key,
+                          roleFactor: chosen.factor,
+                        });
+                      }}
                       className="w-full border border-[#cdd3d8] rounded-xl px-3.5 py-2.5 text-sm font-medium bg-white focus:outline-none focus:border-[#0eb28d]"
                     >
                       {OCCUPATIONS.map((occ) => (
-                        <option key={occ.label} value={occ.value}>
+                        <option key={occ.key} value={occ.key}>
                           {occ.label}
                         </option>
                       ))}
@@ -3433,17 +3207,6 @@ function QuestionsContent() {
                   <div className="font-bold text-[14.5px] sm:text-[15px] text-[#062c55] mb-3">
                     Did your pay include any of these?
                   </div>
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        Your whole pay counts
-                      </b>
-                      Notice is usually measured in months of your total pay —
-                      bonus, commission and benefits count. Leaving them out
-                      makes the number too small.
-                    </div>
-                  )}
                   <div className="flex gap-2 flex-wrap">
                     {[
                       { k: "bonus", label: "Bonus" },
@@ -3559,18 +3322,6 @@ function QuestionsContent() {
                     </span>
                   </div>
 
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        Where your offer lands
-                      </b>
-                      So the read can show where your offer sits — under the
-                      floor, near it, or inside the range courts award. That gap
-                      is the whole conversation.
-                    </div>
-                  )}
-
                   <input
                     type="text"
                     inputMode="numeric"
@@ -3677,17 +3428,6 @@ function QuestionsContent() {
                     Have you already found a new job?
                   </div>
 
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        A new job can shrink the claim
-                      </b>
-                      If you&apos;ve started a new job, the amount you can claim
-                      usually goes down — the law expects you to look for work,
-                      and counts what you earn.
-                    </div>
-                  )}
                   <div className="flex gap-2 flex-wrap">
                     {[
                       { k: "no", label: "Not yet", summary: "Not yet" },
@@ -3788,19 +3528,6 @@ function QuestionsContent() {
                     to the minimum required by law?
                   </div>
 
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        The sentence that can cap you
-                      </b>
-                      This one sentence in a contract is what employers rely on
-                      to pay only the minimum. Courts often find these clauses
-                      don&apos;t hold up — and then the bigger what courts award
-                      applies. It&apos;s the first thing a lawyer reads.
-                    </div>
-                  )}
-
                   <div className="flex gap-2 flex-wrap">
                     {[
                       { k: "yes", label: "Yes, it says that", summary: "Yes" },
@@ -3881,18 +3608,6 @@ function QuestionsContent() {
                   <div className="font-bold text-[14.5px] sm:text-[15px] text-[#062c55] mb-3">
                     Did you sign an employment contract?
                   </div>
-
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        An old contract may not bind you
-                      </b>
-                      No contract means no clause can cap you. An old contract
-                      from before a promotion often can&apos;t either — the job
-                      it describes isn&apos;t the job you were doing.
-                    </div>
-                  )}
 
                   <div className="flex gap-2 flex-wrap">
                     {[
@@ -3993,24 +3708,6 @@ function QuestionsContent() {
                   <div className="font-bold text-[14.5px] sm:text-[15px] text-[#062c55] mb-3">
                     How did your job end?
                   </div>
-
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        How it ended changes everything
-                      </b>
-                      &quot;for cause&quot; means the employer says you did
-                      something serious enough to owe you nothing — a bar they
-                      rarely clear. &quot;Forced out&quot; (constructive
-                      dismissal) can count the same as being let go. A
-                      &quot;temporary layoff&quot; you never agreed to in
-                      writing can be a termination in disguise. And if 50+
-                      people at one location lost their jobs within 4 weeks,
-                      Ontario&apos;s mass-termination rules can raise the
-                      minimum notice.
-                    </div>
-                  )}
 
                   <div className="flex gap-2 flex-wrap">
                     {[
@@ -4190,19 +3887,6 @@ function QuestionsContent() {
                     How hard would it be to find a similar job near you?
                   </div>
 
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        Scarce jobs mean longer notice
-                      </b>
-                      This is the fourth thing courts weigh (with age, tenure
-                      and role): how long it realistically takes someone like
-                      you to land an equivalent job. Specialised roles, small
-                      towns and shrinking industries all push the range up.
-                    </div>
-                  )}
-
                   <div className="flex gap-2 flex-wrap">
                     {[
                       {
@@ -4290,18 +3974,6 @@ function QuestionsContent() {
                   <div className="font-bold text-[14.5px] sm:text-[15px] text-[#062c55] mb-3">
                     Anything else you&apos;d flag?
                   </div>
-
-                  {/* Mobile explainer note (when explainOn) */}
-                  {explainOn && (
-                    <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                      <b className="block text-[#0c7a60] font-bold uppercase text-[11px] mb-1">
-                        Separate claims, on top of severance
-                      </b>
-                      Mistreatment or discrimination is a separate claim on top
-                      of severance; unpaid wages or bonus are owed regardless.
-                      Both change what a lawyer would look at.
-                    </div>
-                  )}
 
                   <div className="flex gap-2 flex-wrap">
                     {[
@@ -4454,7 +4126,7 @@ function QuestionsContent() {
                   st.potentialSeveranceMessage
                     ? st.potentialSeveranceMessage
                     : sevWeeks > 0
-                      ? `${sevWeeks} wks severance pay`
+                      ? `${fmtMax2(sevWeeks)} wks severance pay`
                       : state.province === "ON"
                         ? (parseFloat(state.years) >= 5
                             ? "no ESA severance pay (payroll under $2.5M)"
@@ -4553,8 +4225,8 @@ function QuestionsContent() {
                           the left number is the legal minimum you can check
                           yourself. The right number is what courts have awarded
                           people like you when no valid clause capped them. Your
-                          offer will usually sit somewhere between — and where it
-                          sits is the whole conversation.
+                          offer can be compared against these two reference points.
+                          Where it falls helps frame the questions worth asking.
                         </div>
 
                         {/* 3 Column Grid Breakdown */}
@@ -4565,10 +4237,10 @@ function QuestionsContent() {
                             </b>
                             <span>
                               {st.conditionalGroupMessage
-                                ? `${termWeeks} wks + ${st.conditionalGroupMessage}`
+                                ? `${fmtMax2(termWeeks)} wks + ${st.conditionalGroupMessage}`
                                 : st.groupWeeks && st.groupWeeks > 0
-                                  ? `${termWeeks} wks (group)`
-                                  : `${termWeeks} wks · the minimum everyone gets`}
+                                  ? `${fmtMax2(termWeeks)} wks (group)`
+                                  : `${fmtMax2(termWeeks)} wks · your ${state.federal === "yes" ? "federal " : ""}statutory minimum notice pay`}
                             </span>
                           </div>
                           <div className="border border-[#e7e4dd] rounded-[10px] p-2.5 sm:p-3 bg-[#fafcfb] text-xs text-[#5a6b78]">
@@ -4862,18 +4534,6 @@ function QuestionsContent() {
 
           {/* ── RIGHT: DESKTOP SIDEBAR ── */}
           <aside className="hidden lg:block w-full sticky top-20 lg:pt-[82px]">
-            {/* Dynamic Why Card */}
-            {explainOn && whyCopy.title && (
-              <div className="mb-3.5 p-3.5 rounded-r-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd] transition-all">
-                <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                  {whyCopy.title}
-                </b>
-                <span className="text-xs text-[#2b3a45] leading-relaxed">
-                  {whyCopy.text}
-                </span>
-              </div>
-            )}
-
             {/* FairExit Summary Card */}
             <div className="bg-[#EEF1F4] border border-[#e7e4dd] rounded-2xl p-5 shadow-[0_4px_20px_0_rgba(6,44,85,0.06)]">
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#5a6b78]">
@@ -5043,13 +4703,7 @@ function QuestionsContent() {
                       : userAnswers["otherPay"] || "Benefits";
 
                   const getRoleLabel = () => {
-                    const occ = OCCUPATIONS.find(
-                      (o) => Math.abs(o.value - state.roleFactor) < 0.01,
-                    );
-                    if (occ) {
-                      return occ.label.split(" (")[0];
-                    }
-                    return "Professional";
+                    return resolveRoleOption(state).label.split(" (")[0];
                   };
 
                   const contractMap: Record<string, string> = {
@@ -5155,15 +4809,19 @@ function QuestionsContent() {
                       label: "Employment contract",
                       value: contractMap[state.contract] || "Unsure",
                     },
-                    {
-                      label: "Payroll ≥ $2.5M",
-                      value:
-                        state.payroll === "yes"
-                          ? "Yes"
-                          : state.payroll === "no"
-                            ? "No"
-                            : "Unsure",
-                    },
+                    ...(state.province === "ON" && state.federal !== "yes"
+                      ? [
+                          {
+                            label: "Payroll ≥ $2.5M",
+                            value:
+                              state.payroll === "yes"
+                                ? "Yes"
+                                : state.payroll === "no"
+                                  ? "No"
+                                  : "Unsure",
+                          },
+                        ]
+                      : []),
                     {
                       label: "How it ended",
                       value:

@@ -272,7 +272,28 @@ export function fixItalicSpaces(html: string): string {
 // ---------------------------------------------------------------------------
 // HTML & Asset Helpers
 // ---------------------------------------------------------------------------
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
+const escRaw = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
+
+/** Format a numeric value with at most 2 decimal places for display without trailing zeroes. */
+function fmtDec2(v: number | string | null | undefined): string {
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    return String(Number(v.toFixed(2)))
+  }
+  const raw = String(v ?? '')
+  const trimmed = raw.trim()
+  if (trimmed !== '' && /\.\d{3,}$/.test(trimmed)) {
+    const n = Number(trimmed)
+    if (Number.isFinite(n)) return String(Number(n.toFixed(2)))
+  }
+  return raw
+}
+
+/** Cap excessive fractional float runs (3+ decimal digits) in display prose at 2 decimals. */
+function formatExcessiveDecimals(text: string): string {
+  return text.replace(/(^|[^.\d])(\d+\.\d{3,})(?!\.\d)/g, (_m, prefix, num) => `${prefix}${Number(Number(num).toFixed(2))}`)
+}
+
+const esc = (s: unknown) => escRaw(formatExcessiveDecimals(String(s ?? '')))
 
 function getAssetPath(filename: string): string {
   const candidates = [
@@ -552,7 +573,7 @@ function sourceLink(id: string | null | undefined, m: RenderMeta): string {
   const s = m.sources.find((x) => x.id === id)
   if (!s) return ''
   return s.url
-    ? `<a class="src-link" href="${esc(s.url)}">${esc(sourceLabel(s))}</a>`
+    ? `<a class="src-link" href="${escRaw(s.url)}">${esc(sourceLabel(s))}</a>`
     : `<b>${esc(sourceLabel(s))}</b>`
 }
 
@@ -752,7 +773,7 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     if (wm) minWeeks = parseInt(wm[1], 10)
   }
   const minAmtStr = minAmount !== null ? money(minAmount) : (isUS ? 'None (at-will)' : 'Not stated')
-  const minDisplayWithWeeks = minAmount !== null ? `${money(minAmount)}${minWeeks ? ` (${minWeeks} weeks)` : ''}` : minAmtStr
+  const minDisplayWithWeeks = minAmount !== null ? `${money(minAmount)}${minWeeks ? ` (${fmtDec2(minWeeks)} weeks)` : ''}` : minAmtStr
 
   // 8. Decide by / Deadline
   const deadlineCheck = r.checks?.find((c) => /deadline/i.test(c.topic))
@@ -925,14 +946,28 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   // -------------------------------------------------------------------------
   // 2. CONTENTS PAGE ("What's in this report" - ca2.png / us2.png)
   // -------------------------------------------------------------------------
-  const tocItems = [
+  const tocItems: Array<{
+    num: string
+    title: string
+    desc: string
+    subItems?: Array<{ title: string; desc: string }>
+  }> = [
     { num: '1', title: 'Where you stand', desc: 'Your offer checked against the rules, and what lines up.' },
     { num: '2', title: isUS ? "Why there's no minimum" : 'Two numbers to understand', desc: isUS ? "What applies to you comes from what was promised." : 'The legal minimum, and what a court might award.' },
     { num: '3', title: "What's in your letter and contract", desc: 'Clause by clause, with sources.' },
     { num: '4', title: 'Questions to prepare', desc: "Calm questions for HR, and this week's steps." },
-    { num: '5', title: 'Your next step', desc: 'The three paths, side by side.' },
-    { num: String(m.pages?.s6_sources ?? '·'), title: 'Where every number comes from', desc: 'Every number and rule, with its official source.' },
-    { num: String(m.pages?.s7_lawyer ?? '·'), title: isUS ? 'Talking to an attorney' : 'Talking to a lawyer', desc: isUS ? 'How to hand this report over, and your report ID.' : 'How to hand this report to a lawyer, and your report ID.' },
+    {
+      num: '5',
+      title: 'Your next step',
+      desc: 'The three paths, side by side.',
+      subItems: [
+        { title: 'Where every number comes from', desc: 'Every number and rule, with its official source.' },
+        {
+          title: isUS ? 'Talking to an attorney' : 'Talking to a lawyer',
+          desc: isUS ? 'How to hand this report over, and your report ID.' : 'How to hand this report to a lawyer, and your report ID.',
+        },
+      ],
+    },
   ]
 
   const tocHtml = `
@@ -949,6 +984,19 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             <div class="toc-body">
               <div class="toc-title">${esc(item.title)}</div>
               <div class="toc-desc">${esc(item.desc)}</div>
+              ${item.subItems?.length ? `
+                <div class="toc-sub-list">
+                  ${item.subItems.map((sub) => `
+                    <div class="toc-sub-item">
+                      <span class="toc-sub-bullet" aria-hidden="true">–</span>
+                      <div class="toc-sub-content">
+                        <div class="toc-sub-title">${esc(sub.title)}</div>
+                        <div class="toc-sub-desc">${esc(sub.desc)}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
             </div>
           </div>
         `).join('')}
@@ -1303,8 +1351,8 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const termWeeks = nb?.minimum?.terminationWeeks ?? (nb?.minimum?.weeks != null && nb?.minimum?.severanceWeeks != null ? nb.minimum.weeks - nb.minimum.severanceWeeks : dyn.minWeeks)
     const sevWeeks = nb?.minimum?.severanceWeeks || 0
     const floorText = sevWeeks > 0
-      ? `${termWeeks} weeks notice + ${sevWeeks} weeks severance pay`
-      : `${termWeeks ?? dyn.minWeeks} weeks ${m.jurisdiction.has_statutory_severance ? 'notice' : 'compensation for length of service'}`
+      ? `${fmtDec2(termWeeks)} weeks notice + ${fmtDec2(sevWeeks)} weeks severance pay`
+      : `${fmtDec2(termWeeks ?? dyn.minWeeks)} weeks ${m.jurisdiction.has_statutory_severance ? 'notice' : 'compensation for length of service'}`
     const monthsText = dyn.rangeMonthsLong ? `about ${dyn.rangeMonthsLong} of base pay` : 'our estimate of a court award'
     const computedGaugeLabel = offerNumForGauge !== null && dyn.minAmount !== null
       ? (offerNumForGauge < dyn.minAmount
@@ -1952,11 +2000,11 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     if (term !== null && weekly !== null && total !== null) {
       const termAmt = term * weekly
       const label = m.jurisdiction.has_statutory_severance ? 'Termination pay' : 'Notice pay'
-      minLines.push(`${label}: ${term} weeks × ${money2(weekly)} = ${money2(termAmt)} (${statute})`)
-      if (sev > 0) minLines.push(`Severance pay: ${sev} weeks × ${money2(weekly)} = ${money2(sev * weekly)} (${statute})`)
-      minHow = sev > 0 ? `${term} + ${sev} weeks × ${money2(weekly)} a week` : `${term} weeks × ${money2(weekly)} a week`
+      minLines.push(`${label}: ${fmtDec2(term)} weeks × ${money2(weekly)} = ${money2(termAmt)} (${statute})`)
+      if (sev > 0) minLines.push(`Severance pay: ${fmtDec2(sev)} weeks × ${money2(weekly)} = ${money2(sev * weekly)} (${statute})`)
+      minHow = sev > 0 ? `${fmtDec2(term)} + ${fmtDec2(sev)} weeks × ${money2(weekly)} a week` : `${fmtDec2(term)} weeks × ${money2(weekly)} a week`
     } else if (wk !== null) {
-      minLines.push(`${wk} weeks × your regular weekly pay (${statute})`)
+      minLines.push(`${fmtDec2(wk)} weeks × your regular weekly pay (${statute})`)
     }
   }
 
@@ -2422,7 +2470,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
               <td>${esc(row.how)}</td>
               <td>
                 <div class="src-id-title">${esc(row.src ? `${row.src.rule} · ${String(row.src.section || '').split(' (')[0]}` : row.srcText || '')}</div>
-                ${row.src?.url ? `<a class="src-url" href="${esc(row.src.url)}">${esc((row.src.id && shortNameById.get(row.src.id)) || sourceLabel(row.src))}</a>` : ''}
+                ${row.src?.url ? `<a class="src-url" href="${escRaw(row.src.url)}">${esc((row.src.id && shortNameById.get(row.src.id)) || sourceLabel(row.src))}</a>` : ''}
               </td>
             </tr>
           `).join('')}
@@ -2458,7 +2506,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           <div class="qr-box">
             ${qrSvgCode}
           </div>
-          <div class="qr-sub">Report ID <b>${esc(m.reportId)}</b>${qrUrl ? `<br/><a class="qr-link" href="${esc(qrUrl)}" style="color:#0D2B23;font-size:6.5pt;text-decoration:none;">${esc(displayUrl(qrUrl))}</a>` : ''}</div>
+          <div class="qr-sub">Report ID <b>${esc(m.reportId)}</b>${qrUrl ? `<br/><a class="qr-link" href="${escRaw(qrUrl)}" style="color:#0D2B23;font-size:6.5pt;text-decoration:none;">${esc(displayUrl(qrUrl))}</a>` : ''}</div>
         </div>
       </div>
 
@@ -2752,6 +2800,40 @@ b, strong, .bold {
   font-size: 8.5pt;
   color: #6B7A86;
   margin-top: 4px;
+}
+.toc-sub-list {
+  margin-top: 9px;
+  padding-left: 14px;
+  border-left: 1.5px solid #E2DDD3;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.toc-sub-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.toc-sub-bullet {
+  color: #6B7A86;
+  font-size: 9pt;
+  line-height: 1.3;
+  flex: none;
+}
+.toc-sub-content {
+  flex: 1;
+}
+.toc-sub-title {
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 10.5pt;
+  font-weight: 500;
+  color: #062C55;
+  line-height: 1.25;
+}
+.toc-sub-desc {
+  font-size: 8pt;
+  color: #6B7A86;
+  margin-top: 2px;
 }
 .toc-range {
   font-size: 8.5pt;

@@ -4,6 +4,7 @@
  */
 import { estimate, marketAdjust, RULES_VERSION } from './severanceRules'
 import { buildJurisdiction, codeFromAnswers, Country, CA_NOT_COVERED } from './jurisdictions'
+import { resolveRoleOption } from './checkPage'
 
 const num = (v: unknown): number => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0
@@ -39,7 +40,7 @@ export function engineInputs(answers: Record<string, any>) {
     age: num(answers.age),
     years: num(answers.years),
     salary: num(answers.salary ?? answers.pay),
-    roleFactor: num(answers.roleFactor ?? answers.roleF) || 1,
+    roleFactor: num(answers.roleFactor ?? answers.roleF) || resolveRoleOption(answers)?.factor || 1,
     payrollGlobal: isPayrollYes ? 3000000 : (hasPayrollGlobal ? answers.payrollGlobal : 0),
     payrollUnknown: isPayrollUnknown,
     groupLayoff: isGroup,

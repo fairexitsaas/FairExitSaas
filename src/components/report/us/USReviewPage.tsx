@@ -304,6 +304,13 @@ export default function USReviewPage({
   const [mismatchSavingKey, setMismatchSavingKey] = useState<string | null>(null);
   const [mismatchErrorByKey, setMismatchErrorByKey] = useState<Record<string, string>>({});
   const resolvedMismatchKeysRef = useRef<Set<string>>(new Set());
+  const reviewContextRef = useRef<{
+    answers?: any;
+    data?: ReportInputs;
+    facts?: any[];
+    checkRows?: Record<string, any>;
+    conflicts?: any[];
+  } | null>(null);
   const offerResolvedLocallyRef = useRef<boolean>(false);
   const serviceResolvedLocallyRef = useRef<boolean>(false);
   const noticeResolvedLocallyRef = useRef<boolean>(false);
@@ -772,7 +779,21 @@ export default function USReviewPage({
 
       // 3. Update items from extracted facts and review rows
       const activeAnswers = res?.answers || answers;
-      const docAge = extractDocAge(facts, true);
+      const lastDayForDob =
+        checkRows?.last_day?.value ||
+        corrections?.last_day?.value ||
+        corrections?.last_day ||
+        fLastDay?.value ||
+        activeAnswers?.lastDay ||
+        activeAnswers?.last_day;
+      reviewContextRef.current = {
+        answers: activeAnswers,
+        data,
+        facts,
+        checkRows,
+        conflicts,
+      };
+      const docAge = extractDocAge(facts, true, lastDayForDob);
       const docPay = extractDocAnnualPay(facts, true);
       const mmRows = buildMismatchRows({
         answers: activeAnswers,
@@ -1272,7 +1293,6 @@ export default function USReviewPage({
           await Promise.allSettled(pending);
         }
         await fairexit.saveReviewData(activeCaseId, { action: 'confirm_all' });
-        await fairexit.attest(activeCaseId);
       } catch (err) {
         console.error("Failed to confirm all:", err);
         setBuildError(toPlainReportErrorMessage(err));
@@ -1295,7 +1315,6 @@ export default function USReviewPage({
     );
     setLastDayWork((prev) => prev || items.find(i => i.id === "lastDayAgreement")?.value || "");
     setLastDayWorkSaved(true);
-    setDeclaredCorrect(true);
     setConflictBlockNotice("");
     setBuildError("");
   };
@@ -1472,6 +1491,7 @@ export default function USReviewPage({
     if (activeCaseId) {
       fairexit.saveReviewData(activeCaseId, { key: 'last_day', action: 'change', value: finalVal }).catch(() => {});
     }
+    refreshAgeMismatchFromLastDay(finalVal);
   };
 
   const handleUndoLastDay = () => {
@@ -1625,10 +1645,52 @@ export default function USReviewPage({
               : formattedVal;
           fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
           syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
+          if (id === 'lastDayAgreement') refreshAgeMismatchFromLastDay(formattedVal);
         }
       } else {
         syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
+        if (id === 'lastDayAgreement') refreshAgeMismatchFromLastDay(formattedVal);
       }
+    }
+  };
+
+  const refreshAgeMismatchFromLastDay = (nextLastDay: string) => {
+    if (resolvedMismatchKeysRef.current.has("age") || !nextLastDay) return;
+    const snap = reviewContextRef.current;
+    if (!snap) return;
+    const updatedFacts = Array.isArray(snap.facts) ? [...snap.facts] : [];
+    const docAgeNext = extractDocAge(updatedFacts, true, nextLastDay);
+    const updatedRows = {
+      ...(snap.checkRows || {}),
+      last_day: { ...(snap.checkRows?.last_day || {}), value: nextLastDay },
+    };
+    const updatedMm = buildMismatchRows({
+      answers: snap.answers,
+      data: snap.data,
+      facts: updatedFacts,
+      checkRows: updatedRows,
+      conflicts: snap.conflicts,
+      isUS: true,
+    });
+    setMismatchRows((prev) => {
+      const next = { ...prev };
+      if (updatedMm.age) next.age = updatedMm.age;
+      else delete next.age;
+      return next;
+    });
+    if (docAgeNext) {
+      const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === "age"
+            ? {
+                ...it,
+                originalDocumentValue: String(docAgeNext.value),
+                ...(hasAgeMm ? { confirmed: false } : {}),
+              }
+            : it
+        )
+      );
     }
   };
 
@@ -2662,6 +2724,10 @@ export default function USReviewPage({
                 if (hasBlockingMismatches) {
                   setConflictBlockNotice(mismatchHelperText);
                   scrollToFirstUnresolvedMismatch();
+                  return;
+                }
+                if (isAllConfirmed && !declaredCorrect) {
+                  setConflictBlockNotice("Please tick the personal confirmation box above before building your report.");
                 }
               }}
             >
@@ -2672,6 +2738,10 @@ export default function USReviewPage({
                 if (hasBlockingMismatches) {
                   setConflictBlockNotice(mismatchHelperText);
                   scrollToFirstUnresolvedMismatch();
+                  return;
+                }
+                if (!declaredCorrect) {
+                  setConflictBlockNotice("Please tick the personal confirmation box above before building your report.");
                   return;
                 }
                 if (buildSubmitLock.current || isBuilding) return;

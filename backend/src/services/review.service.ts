@@ -152,10 +152,10 @@ export const reviewService = {
       hasCorrections: !!input.corrections,
     })
 
-    // If confirm_all action
+    // If confirm_all action: confirm all individual comparison rows ONLY without checking personal attestation (L2)
     if (input.action === 'confirm_all') {
       const updatedCase = await caseService.get(c.id)
-      const res = await flowService.attest(updatedCase, true)
+      const res = await flowService.confirmAllRows(updatedCase)
       return { success: true, checkState: res }
     }
 

@@ -86,6 +86,25 @@ export function yearsBetween(fromIso: string, toIso?: string | null): number {
   return (b - a) / (365.25 * 864e5)
 }
 
+/**
+ * Calculates whole completed chronological age on `refDateRaw` (never falls back to Date.now()).
+ * Properly handles leap-year birthdays and whether the birthday has occurred by `refDateRaw`.
+ */
+export function calculateAgeOnDate(dobRaw: unknown, refDateRaw: unknown): number | null {
+  const dobIso = parseDate(dobRaw)
+  const refIso = parseDate(refDateRaw)
+  if (!dobIso || !refIso) return null
+  const [dobY, dobM, dobD] = dobIso.split('-').map(Number)
+  const [refY, refM, refD] = refIso.split('-').map(Number)
+  if (!Number.isFinite(dobY) || !Number.isFinite(dobM) || !Number.isFinite(dobD)) return null
+  if (!Number.isFinite(refY) || !Number.isFinite(refM) || !Number.isFinite(refD)) return null
+  let age = refY - dobY
+  if (refM < dobM || (refM === dobM && refD < dobD)) {
+    age -= 1
+  }
+  return age >= 16 && age <= 100 ? age : null
+}
+
 export function fmtMoney(n: unknown, country: 'CA' | 'US' = 'CA'): string {
   const v = typeof n === 'number' ? n : parseMoney(n)
   if (v == null) return String(n ?? '')

@@ -1231,12 +1231,14 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(feNormalizeDup('2 to 2 months')).toBe('2 months')
     })
 
-    it('BC 2 years, age 34 ($85,000): Free Check and PDF report present single clean court figures without duplicates', () => {
+    it('Scenario A (Equal range): BC 2 years, age 34 ($85,000, roleFactor 1.00) presents single clean court figures without duplicates', () => {
       const freeRes = computeFreeResult('CA', {
         province: 'BC',
         age: 34,
         years: 2,
         salary: 85000,
+        roleKey: 'clerical',
+        roleFactor: 1.00,
       }) as { covered: true; minimum: { amount: number }; common_law: { lowAmount: number; highAmount: number; lowMonths: number; highMonths: number } }
 
       expect(freeRes.common_law.lowMonths).toBe(freeRes.common_law.highMonths)
@@ -1289,6 +1291,66 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(html).not.toContain(dupDollar)
       expect(html).not.toContain('$14k–$14k')
       expect(html).toContain(`${freeRes.common_law.lowMonths} months`)
+    })
+
+    it('Scenario B (Unequal range): BC 2 years, age 34 ($85,000, Middle management / Senior / Director, roleFactor 1.15) preserves distinct court range', () => {
+      const freeRes = computeFreeResult('CA', {
+        province: 'BC',
+        age: 34,
+        years: 2,
+        salary: 85000,
+        roleKey: 'middle_management',
+        roleFactor: 1.15,
+      }) as { covered: true; minimum: { amount: number }; common_law: { lowAmount: number; highAmount: number; lowMonths: number; highMonths: number } }
+
+      expect(freeRes.common_law.lowMonths).toBeLessThan(freeRes.common_law.highMonths)
+      expect(freeRes.common_law.lowAmount).toBeLessThan(freeRes.common_law.highAmount)
+
+      const jBC = buildJurisdiction('CA-BC')!
+      const html = renderReportHtml(
+        makeReportPayload({
+          cover: { role_line: 'Middle management · 2 years', place_line: 'British Columbia, Canada', name_line: 'Sam Chen' },
+          glance: `Court range is $${freeRes.common_law.lowAmount.toLocaleString()}–$${freeRes.common_law.highAmount.toLocaleString()} (${freeRes.common_law.lowMonths}–${freeRes.common_law.highMonths} months).`,
+          bottom_line: `Common-law range ${freeRes.common_law.lowMonths} to ${freeRes.common_law.highMonths} months.`,
+          checks: [
+            { topic: 'Their offer', letter_says: '$3,269', status: 'bad', source_id: 'DOC-LETTER' },
+            {
+              topic: 'Reasonable notice',
+              rule_says: `${freeRes.common_law.lowMonths}–${freeRes.common_law.highMonths} months`,
+              status: 'info',
+              source_id: 'BC-CL-1',
+            },
+          ],
+        }),
+        {
+          reportId: 'FX-BC-C3-B',
+          jurisdiction: jBC,
+          sources: sourcesFor('CA-BC'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: {
+            country: 'CA',
+            minimum: { amount: freeRes.minimum.amount, weeks: 2, none: false },
+            range: {
+              low: freeRes.common_law.lowAmount,
+              high: freeRes.common_law.highAmount,
+              lowMonths: freeRes.common_law.lowMonths,
+              highMonths: freeRes.common_law.highMonths,
+              basis: 'Bardal',
+            },
+            offer: 6538,
+            gauge: { low: freeRes.minimum.amount, high: freeRes.common_law.highAmount, offer: 6538, position: 0.3, label: 'Your offer — on the low end' },
+            factorValues: { service: '2 years', age: '34', job_level: 'Middle management / Senior / Director' },
+          },
+          answers: { age: 34, years: 2, salary: 85000, offer: 6538, roleKey: 'middle_management', roleFactor: 1.15 },
+          input: {},
+        },
+      )
+
+      const rangeText = formatCourtMonthsRange(freeRes.common_law.lowMonths, freeRes.common_law.highMonths, 'long')
+      expect(rangeText).toContain('–')
+      expect(html).toContain(formatCourtDollarRangeExact(freeRes.common_law.lowAmount, freeRes.common_law.highAmount, (n) => `$${Math.round(n).toLocaleString()}`, { upToIfNoLow: true }))
     })
   })
 })

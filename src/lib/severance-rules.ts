@@ -201,7 +201,8 @@ const STRATEGIES = {
     }
 
     const potSevAmount = potSevWeeks > 0 ? Math.round(weekly * potSevWeeks) : undefined;
-    const potSevMsg = potSevWeeks > 0 ? `may apply, up to ${potSevWeeks} wks ($${potSevAmount!.toLocaleString("en-CA")})` : undefined;
+    const potSevWeeksFmt = Number(potSevWeeks.toFixed(2));
+    const potSevMsg = potSevWeeks > 0 ? `may apply, up to ${potSevWeeksFmt} wks ($${potSevAmount!.toLocaleString("en-CA")})` : undefined;
 
     const res: StrategyResult = {
       individualNoticeWeeks: ind,
@@ -236,7 +237,8 @@ const STRATEGIES = {
         if (gn.weeks > ind) {
           condWeeks = gn.weeks - ind;
           condAmount = Math.round(weekly * condWeeks);
-          condMsg = `may add ${condWeeks} wks ($${condAmount.toLocaleString("en-CA")}), ask a lawyer`;
+          const condWeeksFmt = Number(condWeeks.toFixed(2));
+          condMsg = `may add ${condWeeksFmt} wks ($${condAmount.toLocaleString("en-CA")}), ask a lawyer`;
         }
       } else {
         appliedNotice = Math.max(ind, gn.weeks);

@@ -928,8 +928,8 @@ export default function ReportUploadPage({
                     If it has a termination clause, whether that clause is{" "}
                     <em className="italic">valid</em> is what sets your range: a
                     valid one can hold you at the minimum; an invalid one
-                    (recent Ontario court decisions have struck down many)
-                    reopens the full range. Upload it first.
+                    reopens the full range. Courts have struck down many of
+                    these clauses. Upload it first.
                   </>
                 )}
               </p>
@@ -1478,6 +1478,7 @@ export default function ReportUploadPage({
                 </span>
               </div>
 
+              {(isUS || ((!data.province || data.province === "ON" || data.provinceName === "Ontario") && data.federal !== "Yes")) && (
               <div className="flex items-center justify-between py-[7px]">
                 <span className="font-sans font-normal text-[13px] leading-[20px] text-[#5A6B78]">
                   {isUS ? "Employer size (100+ employees)" : "Employer payroll ≥ $2.5M"}
@@ -1486,6 +1487,7 @@ export default function ReportUploadPage({
                   {data.payroll || (isUS ? "100+" : "Not sure")}
                 </span>
               </div>
+              )}
 
               <div className="flex items-center justify-between py-[7px]">
                 <span className="font-sans font-normal text-[13px] leading-[20px] text-[#5A6B78]">
@@ -1570,7 +1572,7 @@ export default function ReportUploadPage({
                   {uploadRangeFormatted}
                 </div>
                 <div className="font-sans font-normal text-[11.5px] leading-[16px] text-[#5A6B78] mb-[2px]">
-                  {data.noticeWeeks || 8} wks notice · court-awarded{" "}
+                  {data.noticeWeeks ? Number(Number(data.noticeWeeks).toFixed(2)) : 8} wks notice · court-awarded{" "}
                   {uploadCourtMonths}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-[12px]">

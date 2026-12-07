@@ -14,7 +14,7 @@ import { logger } from '../utils/logger'
 import { emailService } from './email.service'
 import { buildJurisdiction, normalizeCode, Country } from '../fairexit/jurisdictions'
 import type { CaseRow, Platform } from '../fairexit/types'
-import { ROLE_OPTIONS } from '../fairexit/checkPage'
+import { ROLE_OPTIONS, resolveRoleOption } from '../fairexit/checkPage'
 
 export function consentText(country: Country, region: string) {
   const W = country === 'US' ? 'attorney' : 'lawyer'
@@ -35,7 +35,7 @@ export function leadSummary(c: CaseRow | null) {
   const a = c.answers || {}
   const rows = c.check_state?.rows || {}
   const confirmed = (k: string) => (rows[k] && (rows[k].status === 'confirmed' || (rows[k].status === 'corrected' && rows[k].change_ack)) ? rows[k].value : null)
-  const role = a.roleLabel || ROLE_OPTIONS.find((r) => r.factor === Number(a.roleFactor))?.label || null
+  const role = a.roleLabel || resolveRoleOption(a)?.label || null
   const fr = c.free_result || {}
   return {
     role_level: role,

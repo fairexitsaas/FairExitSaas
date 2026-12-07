@@ -22,17 +22,7 @@ import SeveranceReportPreviewDialog from "@/components/dialogs/SeveranceReportPr
 import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
-// Roles & occupation factors
-const OCCUPATIONS = [
-  { value: 1.25, label: "Upper management (VP, C-suite, executive)" },
-  { value: 1.15, label: "Middle management / Senior / Director" },
-  { value: 1.1, label: "Lower management / Supervisor" },
-  { value: 1.12, label: "Professional (accountant, engineer, etc.)" },
-  { value: 1.08, label: "Technical / skilled trade" },
-  { value: 1.08, label: "Salesperson / Sales manager" },
-  { value: 1.0, label: "Clerical / administrative" },
-  { value: 1.0, label: "Labourer / general" },
-];
+import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
 
 const US_STATES = [
   "Alabama",
@@ -337,28 +327,6 @@ export default function USFlow() {
   // Step 6: "step-analyzing" -> "step-results" (Your results)
   const [hasPrefilledState, setHasPrefilledState] = useState<boolean>(initialEntry.hasPrefilledState);
   const [currentStep, setCurrentStep] = useState<string>(initialEntry.initialStep);
-  const [explainOn, setExplainOn] = useState<boolean>(true);
-
-  // Default "Explain each question" switch to off under 768px (phone), on for desktop
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("fx_plain");
-      if (stored !== null) {
-        setExplainOn(stored === "1");
-        return;
-      }
-    } catch (e) {}
-    if (typeof window !== "undefined") {
-      setExplainOn(window.innerWidth >= 768);
-    }
-  }, []);
-
-  const handleToggleExplain = (checked: boolean) => {
-    setExplainOn(checked);
-    try {
-      localStorage.setItem("fx_plain", checked ? "1" : "0");
-    } catch (e) {}
-  };
 
   const [mobileSummOpen, setMobileSummOpen] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -387,9 +355,14 @@ export default function USFlow() {
       const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
       const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
       const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
+      const selectedRole = resolveRoleOption(latest || state);
       const payload: Record<string, unknown> = {
         ...state,
         years: yrsNum,
+        roleKey: selectedRole.key,
+        role: selectedRole.label,
+        roleLabel: selectedRole.label,
+        roleFactor: selectedRole.factor,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
         ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         usState: state.usState || "California",
@@ -418,6 +391,7 @@ export default function USFlow() {
       const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
       const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
 
+      const selectedRole = resolveRoleOption(state);
       saveReportInputs({
         country: "US",
         state: state.usState || "California",
@@ -432,7 +406,10 @@ export default function USFlow() {
           : { offer: undefined, offerSource: undefined }),
         documentsExtracted: false,
         extractionStatus: "none",
-        role: "Middle management / Senior / Director",
+        role: selectedRole.label,
+        roleKey: selectedRole.key,
+        roleLabel: selectedRole.label,
+        roleFactor: selectedRole.factor,
         union: state.union === "yes" ? "Yes" : state.union === "no" ? "No" : "Not sure",
         employment: "Regular employee",
         ...(state.signed ? { signed: state.signed === "yes" ? "Yes" : "No" } : {}),
@@ -502,6 +479,7 @@ export default function USFlow() {
     release: "",
     promise: "",
     groupLayoff: "",
+    roleKey: DEFAULT_ROLE_KEY,
     roleFactor: 1.15,
     offer: 0,
     reemployed: "",
@@ -1077,113 +1055,6 @@ export default function USFlow() {
     }
   }, [searchParams]);
 
-  // Context Why Card data matching active question
-  const whyCopy = useMemo(() => {
-    switch (currentStep) {
-      case "us-situation-q1":
-        return {
-          title: "YOUR STATE CAN ADD RULES",
-          text: "Federal law is the floor. Several states add their own layoff notice, severance or non-compete rules on top. Remote workers: your own state's rules usually apply, even if the agreement names another one.",
-        };
-      case "us-situation-q2":
-        return {
-          title: "FORTY IS THE LINE",
-          text: "If you're 40 or older and they want you to give up age-discrimination claims, federal law gives you a set number of days to decide and 7 days to take it back after signing. Under 40, those rules don't apply.",
-        };
-      case "us-situation-q3":
-        return {
-          title: "PAY SETS THE STAKES",
-          text: "There's no US minimum to compare your offer to, but your pay tells us what a week of notice is worth and whether unpaid bonus, PTO or equity is a meaningful amount.",
-        };
-      case "us-situation-q4":
-        return {
-          title: "A RELEASE CAN WAIVE THESE",
-          text: "Signing usually gives up claims to money you've already earned unless it's paid first. Bonus, commission, unused PTO and vested equity are the usual things left on the table.",
-        };
-      case "us-situation-q5":
-        return {
-          title: "A SIGNATURE CAN CLOSE SOME DOORS",
-          text: "A signed release is usually final, but if you're 40+ you may still have 7 days to take it back, and some claims can't be signed away.",
-        };
-      case "layoff-q1":
-      case "step-basics":
-        return {
-          title: "UNION JOBS FOLLOW THEIR OWN RULES",
-          text: "If you're under a collective agreement, severance and disputes usually go through your union rep, not a private agreement. Talk to your rep before signing anything.",
-        };
-      case "layoff-q2":
-        return {
-          title: "GROUP LAYOFFS GET MORE PROTECTION",
-          text: "A site closing or a big group let go at once can trigger advance-notice rules and, if you're 40+, a longer time to decide plus a list of who was let go.",
-        };
-      case "layoff-q3":
-        return {
-          title: "THE 100-EMPLOYEE LINE",
-          text: "The federal advance-notice law (WARN) only covers employers with 100 or more employees. Smaller employers may still be covered by a state version.",
-        };
-      case "layoff-q4":
-        return {
-          title: "FIFTY AT ONE SITE IS THE TRIGGER",
-          text: "WARN generally applies when 50 or more people at one location lose their jobs in a short window. It's about your site, not the whole company.",
-        };
-      case "layoff-q5":
-        return {
-          title: "SIXTY DAYS IS THE STANDARD",
-          text: "For a covered mass layoff or closing, the employer generally owes 60 days' written notice. Paying you instead of notifying you can still be a shortfall.",
-        };
-      case "papers-q1":
-      case "step-money":
-        return {
-          title: "THE RELEASE IS THE WHOLE DEAL",
-          text: "A release means you give up the right to bring claims in exchange for the money. If you're 40+ and it covers age claims, federal law sets rules for how it must be offered.",
-        };
-      case "papers-q2":
-        return {
-          title: "NO MINIMUM TO COMPARE TO",
-          text: "US law doesn't set a severance amount, so we won't judge the number. We show it in your summary and in your report next to what the agreement asks you to give up.",
-        };
-      case "papers-q3":
-        return {
-          title: "A WRITTEN PROMISE IS THE ONLY MINIMUM",
-          text: "No law requires severance, but a severance policy, an offer-letter clause or a handbook section can. If one exists, the offer has to match it.",
-        };
-      case "clause-q1":
-      case "step-clause":
-        return {
-          title: "THEIR DEADLINE ISN'T THE LAW'S",
-          text: "If you're 40+ and giving up age claims, the law says you must be offered at least 21 days to consider (45 in a group program). A shorter deadline is the most common slip.",
-        };
-      case "clause-q2":
-        return {
-          title: "IT HAS TO SAY SO",
-          text: "An age-40+ release must advise you in writing to consult an attorney. Missing that line is one of the things that can make the waiver unenforceable.",
-        };
-      case "clause-q3":
-        return {
-          title: "THE LIST IS REQUIRED IN A GROUP PROGRAM",
-          text: "For an age-40+ group layoff, the employer must disclose the job titles and ages of who was selected and who wasn't. It's how you'd spot a pattern.",
-        };
-      case "clause-q4":
-        return {
-          title: "SEVEN DAYS TO TAKE IT BACK",
-          text: "An age-40+ release must give you 7 days after signing to revoke it, and that can't be waived. If the agreement doesn't say so, that's worth an attorney's look.",
-        };
-      case "details-q1":
-      case "step-details":
-        return {
-          title: "SEPARATE CLAIMS, ON TOP OF SEVERANCE",
-          text: "Discrimination or retaliation is its own claim. Unpaid wages, bonus or PTO are owed regardless of what you sign. Both change what an attorney looks at first.",
-        };
-      case "details-q2":
-        return {
-          title: "DEPENDS ENTIRELY ON YOUR STATE",
-          text: "Some states void non-competes outright, others enforce them. If one is in your agreement, whether it can stop you working is a state-law question.",
-        };
-      default:
-        return { title: "", text: "" };
-    }
-  }, [currentStep]);
-
   const isLayoffStep = [
     "layoff-q1",
     "layoff-q2",
@@ -1660,29 +1531,6 @@ export default function USFlow() {
                       "Here's where you stand."}
                   </span>
                 </div>
-
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#5a6b78] select-none ml-auto mt-0.5 sm:mt-0">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={explainOn}
-                    onChange={(e) => handleToggleExplain(e.target.checked)}
-                  />
-                  <span
-                    className={`w-9 h-5 rounded-full transition-colors relative ${
-                      explainOn ? "bg-[#0eb28d]" : "bg-[#cdd3d8]"
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
-                        explainOn ? "translate-x-4" : ""
-                      }`}
-                    />
-                  </span>
-                  <span className={explainOn ? "text-[#0c8f72]" : ""}>
-                    Explain each question
-                  </span>
-                </label>
               </div>
             </div>
 
@@ -1745,19 +1593,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       Which state did you physically work in?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Your state can add rules
-                        </b>
-                        federal law is the floor. Several states add their own
-                        layoff notice, severance or non-compete rules on top.
-                        Remote workers: your own state&apos;s rules usually
-                        apply, even if the agreement names another one.
-                      </div>
-                    )}
 
                     <select
                       value={state.usState}
@@ -1824,19 +1659,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       Your age and years there
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Forty is the line
-                        </b>
-                        if you&apos;re 40 or older and they want you to give up
-                        age-discrimination claims, federal law gives you a set
-                        number of days to decide and 7 days to take it back
-                        after signing. Under 40, those rules don&apos;t apply.
-                      </div>
-                    )}
 
                     <div className="grid grid-cols-2 gap-3 sm:gap-4">
                       <div>
@@ -2035,19 +1857,6 @@ export default function USFlow() {
                       Pay per year ($, before tax)
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Pay sets the stakes
-                        </b>
-                        there&apos;s no US minimum to compare your offer to, but
-                        your pay tells us what a week of notice is worth and
-                        whether unpaid bonus, PTO or equity is a meaningful
-                        amount.
-                      </div>
-                    )}
-
                     <input
                       type="text"
                       inputMode="numeric"
@@ -2123,19 +1932,6 @@ export default function USFlow() {
                       Anything on top of base pay?
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          A release can waive these
-                        </b>
-                        signing usually gives up claims to money you&apos;ve
-                        already earned unless it&apos;s paid first. Bonus,
-                        commission, unused PTO and vested equity are the usual
-                        things left on the table.
-                      </div>
-                    )}
-
                     <div className="flex gap-2 flex-wrap">
                       {[
                         { k: "bonus", label: "Bonus / commission" },
@@ -2194,18 +1990,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       Have you signed anything yet?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          A signature can close some doors
-                        </b>
-                        a signed release is usually final, but if you&apos;re
-                        40+ you may still have 7 days to take it back, and some
-                        claims can&apos;t be signed away.
-                      </div>
-                    )}
 
                     <div className="flex gap-2 flex-wrap mb-5">
                       {[
@@ -2430,19 +2214,6 @@ export default function USFlow() {
                       Are you covered by a union contract?
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Union jobs follow their own rules
-                        </b>
-                        if you&apos;re under a collective agreement, severance
-                        and disputes usually go through your union rep, not a
-                        private agreement. Talk to your rep before signing
-                        anything.
-                      </div>
-                    )}
-
                     {/* Options: Yes / No / Not sure */}
                     <div className="flex gap-2.5 flex-wrap">
                       {[
@@ -2492,18 +2263,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       How did your job end?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Group layoffs get more protection
-                        </b>
-                        a site closing or a big group let go at once can trigger
-                        advance-notice rules and, if you&apos;re 40+, a longer
-                        time to decide plus a list of who was let go.
-                      </div>
-                    )}
 
                     {/* Options: Laid off / My whole site closed / A big group of us / For cause */}
                     <div className="flex gap-2.5 flex-wrap">
@@ -2558,18 +2317,6 @@ export default function USFlow() {
                       How big is the employer?
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          The 100-employee line
-                        </b>
-                        the federal advance-notice law (WARN) only covers
-                        employers with 100 or more employees. Smaller employers
-                        may still be covered by a state version.
-                      </div>
-                    )}
-
                     {/* Options: Under 100 / 100 or more / Not sure */}
                     <div className="flex gap-2.5 flex-wrap">
                       {[
@@ -2619,18 +2366,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       Roughly how many people lost their job at your site?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Fifty at one site is the trigger
-                        </b>
-                        WARN generally applies when 50 or more people at one
-                        location lose their jobs in a short window. It&apos;s
-                        about your site, not the whole company.
-                      </div>
-                    )}
 
                     {/* Options: Just me / A handful / 50 or more / Not sure */}
                     <div className="flex gap-2.5 flex-wrap">
@@ -2682,18 +2417,6 @@ export default function USFlow() {
                     <div className="font-bold text-[15px] sm:text-[16px] text-[#062c55] mb-2.5">
                       How much advance notice did they give you?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          Sixty days is the standard
-                        </b>
-                        for a covered mass layoff or closing, the employer
-                        generally owes 60 days&apos; written notice. Paying you
-                        instead of notifying you can still be a shortfall.
-                      </div>
-                    )}
 
                     {/* Options: None / same day / 1–2 weeks / 3–8 weeks / 60+ days */}
                     <div className="flex gap-2.5 flex-wrap">
@@ -2800,19 +2523,6 @@ export default function USFlow() {
                       money?
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          The release is the whole deal
-                        </b>
-                        a release means you give up the right to bring claims in
-                        exchange for the money. If you&apos;re 40+ and it covers
-                        age claims, federal law sets rules for how it must be
-                        offered.
-                      </div>
-                    )}
-
                     {/* Options: Yes / No / Not sure */}
                     <div className="flex gap-2.5 flex-wrap">
                       {[
@@ -2863,19 +2573,6 @@ export default function USFlow() {
                       What are they offering you?
                     </div>
 
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          No minimum to compare to
-                        </b>
-                        US law doesn&apos;t set a severance amount, so we
-                        won&apos;t judge the number. We show it in your summary
-                        and in your report next to what the agreement asks you
-                        to give up.
-                      </div>
-                    )}
-
                     <input
                       type="text"
                       inputMode="numeric"
@@ -2916,18 +2613,6 @@ export default function USFlow() {
                       Does your offer letter, contract or employee handbook
                       promise severance?
                     </div>
-
-                    {/* Mobile Explainer */}
-                    {explainOn && (
-                      <div className="md:hidden my-3 p-3.5 bg-[#f3faf6] border border-[#cfe8dd] border-l-[3px] border-l-[#0eb28d] rounded-r-xl text-xs text-[#2b3a45] leading-relaxed">
-                        <b className="block text-[#0c7a60] font-bold text-[11px] mb-1">
-                          A written promise is the only minimum
-                        </b>
-                        no law requires severance, but a severance policy, an
-                        offer-letter clause or a handbook section can. If one
-                        exists, the offer has to match it.
-                      </div>
-                    )}
 
                     {/* Options: Yes — it's written down somewhere (full width on mobile) / No / Not sure */}
                     <div className="flex flex-wrap gap-2.5">
@@ -3047,21 +2732,6 @@ export default function USFlow() {
                       How long did they give you to decide?
                     </h2>
 
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          THEIR DEADLINE ISN&apos;T THE LAW&apos;S
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          If you&apos;re 40+ and giving up age claims, the law
-                          says you must be offered at least 21 days to consider
-                          (45 in a group program). A shorter deadline is the
-                          most common slip.
-                        </span>
-                      </div>
-                    )}
-
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
                       {[
@@ -3113,20 +2783,6 @@ export default function USFlow() {
                       attorney before signing?
                     </h2>
 
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          IT HAS TO SAY SO
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          An age-40+ release must advise you in writing to
-                          consult an attorney. Missing that line is one of the
-                          things that can make the waiver unenforceable.
-                        </span>
-                      </div>
-                    )}
-
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
                       {[
@@ -3177,21 +2833,6 @@ export default function USFlow() {
                       was let go and who was kept?
                     </h2>
 
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          THE LIST IS REQUIRED IN A GROUP PROGRAM
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          For an age-40+ group layoff, the employer must
-                          disclose the job titles and ages of who was selected
-                          and who wasn&apos;t. It&apos;s how you&apos;d spot a
-                          pattern.
-                        </span>
-                      </div>
-                    )}
-
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
                       {[
@@ -3240,21 +2881,6 @@ export default function USFlow() {
                     <h2 className="text-sm sm:text-base font-semibold text-[#062c55] mb-3">
                       Does it give you 7 days after signing to change your mind?
                     </h2>
-
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          SEVEN DAYS TO TAKE IT BACK
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          An age-40+ release must give you 7 days after signing
-                          to revoke it, and that can&apos;t be waived. If the
-                          agreement doesn&apos;t say so, that&apos;s worth an
-                          attorney&apos;s look.
-                        </span>
-                      </div>
-                    )}
 
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
@@ -3352,20 +2978,6 @@ export default function USFlow() {
                       Anything else you&apos;d flag?
                     </h2>
 
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          SEPARATE CLAIMS, ON TOP OF SEVERANCE
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          Discrimination or retaliation is its own claim. Unpaid
-                          wages, bonus or PTO are owed regardless of what you
-                          sign. Both change what an attorney looks at first.
-                        </span>
-                      </div>
-                    )}
-
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
                       {[
@@ -3417,20 +3029,6 @@ export default function USFlow() {
                     <h2 className="text-sm sm:text-base font-semibold text-[#062c55] mb-3">
                       Is there a non-compete in your agreement?
                     </h2>
-
-                    {/* Mobile In-card explanation */}
-                    {explainOn && (
-                      <div className="lg:hidden mb-4 p-3.5 rounded-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd]">
-                        <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                          DEPENDS ENTIRELY ON YOUR STATE
-                        </b>
-                        <span className="text-xs text-[#2b3a45] leading-relaxed">
-                          Some states void non-competes outright, others enforce
-                          them. If one is in your agreement, whether it can stop
-                          you working is a state-law question.
-                        </span>
-                      </div>
-                    )}
 
                     {/* Option Pills */}
                     <div className="flex flex-wrap gap-2 mb-6">
@@ -3852,18 +3450,6 @@ export default function USFlow() {
 
           {/* ── RIGHT: DESKTOP SIDEBAR ── */}
           <aside className="hidden lg:block w-full sticky top-20 lg:pt-[82px]">
-            {/* Dynamic Why Card */}
-            {explainOn && whyCopy.title && (
-              <div className="mb-3.5 p-3.5 rounded-r-xl border-l-[3px] border-[#0eb28d] bg-[#f3faf6] border border-[#cfe8dd] transition-all">
-                <b className="block text-[11px] font-extrabold tracking-wider uppercase text-[#0c8f72] mb-1">
-                  {whyCopy.title}
-                </b>
-                <span className="text-xs text-[#2b3a45] leading-relaxed">
-                  {whyCopy.text}
-                </span>
-              </div>
-            )}
-
             {/* FairExit Summary Card */}
             <div className="bg-[#EEF1F4] border border-[#e7e4dd] rounded-[14px] p-4 sm:p-5 shadow-[0_4px_20px_0_rgba(6,44,85,0.06)] overflow-hidden">
               <span className="font-sans font-[800] uppercase text-[10.5px] leading-[16px] tracking-[0.8px] text-[#5a6b78]">

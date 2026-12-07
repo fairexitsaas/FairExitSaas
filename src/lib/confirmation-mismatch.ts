@@ -32,6 +32,72 @@ function parsePositiveNum(v: unknown): number | null {
   return null;
 }
 
+const CALENDAR_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+export function parseCalendarDate(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const isoMatch = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const mdyText = s.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
+  if (mdyText) {
+    const mi = CALENDAR_MONTHS.indexOf(mdyText[1].slice(0, 3).toLowerCase());
+    if (mi >= 0) {
+      const y = Number(mdyText[3]);
+      const d = Number(mdyText[2]);
+      if (d >= 1 && d <= 31) return `${y}-${String(mi + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+  }
+  const dmyText = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/);
+  if (dmyText) {
+    const mi = CALENDAR_MONTHS.indexOf(dmyText[2].slice(0, 3).toLowerCase());
+    if (mi >= 0) {
+      const y = Number(dmyText[3]);
+      const d = Number(dmyText[1]);
+      if (d >= 1 && d <= 31) return `${y}-${String(mi + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+  }
+  const slash = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slash) {
+    const m = Number(slash[1]);
+    const d = Number(slash[2]);
+    const y = Number(slash[3]);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+  }
+  return null;
+}
+
+export function calculateAgeOnDate(dobRaw: unknown, refDateRaw: unknown): number | null {
+  const dobIso = parseCalendarDate(dobRaw);
+  const refIso = parseCalendarDate(refDateRaw);
+  if (!dobIso || !refIso) return null;
+  const [dobY, dobM, dobD] = dobIso.split("-").map(Number);
+  const [refY, refM, refD] = refIso.split("-").map(Number);
+  if (!Number.isFinite(dobY) || !Number.isFinite(dobM) || !Number.isFinite(dobD)) return null;
+  if (!Number.isFinite(refY) || !Number.isFinite(refM) || !Number.isFinite(refD)) return null;
+  let age = refY - dobY;
+  if (refM < dobM || (refM === dobM && refD < dobD)) {
+    age -= 1;
+  }
+  return age >= 16 && age <= 100 ? age : null;
+}
+
+function parseExactAgeNumber(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 16 && raw <= 100 ? raw : null;
+  }
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\d{2,3}(?:\.\d+)?$/.test(trimmed)) {
+    const n = parseFloat(trimmed);
+    return Number.isFinite(n) && n >= 16 && n <= 100 ? n : null;
+  }
+  return parseAgeNumber(raw);
+}
+
 function parseAgeNumber(raw: unknown): number | null {
   if (typeof raw === "number") {
     const r = Math.round(raw);
@@ -87,8 +153,28 @@ function docPriority(doc?: string): number {
   return 2;
 }
 
-export function extractDocAge(facts: RawFact[] | undefined, isUS?: boolean): ExtractedDocValue | null {
+export function extractDocAge(facts: RawFact[] | undefined, isUS?: boolean, lastDayRaw?: unknown): ExtractedDocValue | null {
   if (!Array.isArray(facts) || facts.length === 0) return null;
+
+  const refDate =
+    lastDayRaw ??
+    facts.find((f) => f.key === "last_day" && f.value != null && String(f.value).trim() !== "")?.value;
+  if (refDate != null) {
+    const dobFacts = facts
+      .filter((f) => f.key === "date_of_birth" && f.value != null && String(f.value).trim() !== "")
+      .sort((a, b) => docPriority(a.document) - docPriority(b.document));
+    for (const f of dobFacts) {
+      const derived = calculateAgeOnDate(f.value, refDate);
+      if (derived !== null) {
+        return {
+          value: derived,
+          source: normalizeDocSource(f.document, isUS),
+          quote: f.quote || undefined,
+          where: f.where || undefined,
+        };
+      }
+    }
+  }
 
   const direct = facts
     .filter((f) => (f.key === "age_stated" || f.key === "age") && f.value != null && String(f.value).trim() !== "")
@@ -190,7 +276,16 @@ export function buildMismatchRows(params: {
   const ageResolved = Boolean(checkRows?.age?.status);
   if (!ageResolved) {
     const ageConflict = conflicts?.find((c) => c.key === "age");
-    const typedAge = parseAgeNumber(answers?.age ?? data?.age ?? ageConflict?.answers?.value);
+    const lastDayCandidate =
+      (checkRows?.last_day?.status
+        ? (checkRows.last_day.value ?? checkRows.last_day.user_value ?? checkRows.last_day.doc_value)
+        : undefined) ??
+      checkRows?.last_day?.doc_value ??
+      (Array.isArray(facts)
+        ? facts.find((f) => f.key === "last_day" && f.value != null && String(f.value).trim() !== "")?.value
+        : undefined) ??
+      answers?.last_day;
+    const typedAge = parseExactAgeNumber(answers?.age ?? data?.age ?? ageConflict?.answers?.value);
     const docAge = ageConflict?.document?.value != null
       ? (() => {
           const n = parseAgeNumber(ageConflict.document!.value);
@@ -203,9 +298,9 @@ export function buildMismatchRows(params: {
               }
             : null;
         })()
-      : extractDocAge(facts, isUS);
+      : extractDocAge(facts, isUS, lastDayCandidate);
 
-    if (typedAge !== null && docAge !== null) {
+    if (typedAge !== null && docAge !== null && Math.abs(typedAge - docAge.value) >= 1) {
       rows.age = {
         value: typedAge,
         source: docAge.source,

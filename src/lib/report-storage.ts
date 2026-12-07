@@ -11,6 +11,9 @@ export interface ReportInputs {
   salary?: number | string;
   offer?: number | string;
   role?: string;
+  roleKey?: string;
+  roleFactor?: number;
+  roleLabel?: string;
   union?: string;
   employment?: string;
   signed?: string;

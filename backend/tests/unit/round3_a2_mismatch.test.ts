@@ -195,8 +195,10 @@ describe('Round 3 A2 — Mismatch Confirmation Fix', () => {
     })
     expect(findUnresolvedMismatches(afterRows, findMismatches(afterRows))).toEqual([])
 
-    // Run Confirm all (saveUserCorrection confirm_all -> autoConfirmAll + attest)
+    // Run Confirm all (saveUserCorrection confirm_all -> autoConfirmAll ONLY, without auto-attesting per L2)
     await reviewService.saveUserCorrection(stored.id, { action: 'confirm_all' })
+    expect(stored.check_state.attested).toBe(false)
+    await flowService.attest(stored, true)
     expect(stored.check_state.attested).toBe(true)
 
     // Verify Confirm all NEVER overwrote mixed choices!
@@ -337,6 +339,9 @@ describe('Round 3 A2 — Mismatch Confirmation Fix', () => {
     const mm = buildMismatchRows({ answers: cleanCase.answers, facts: cleanCase.call_a!.facts, isUS: false })
     expect(findMismatches(mm)).toEqual([])
     await reviewService.saveUserCorrection(cleanCase.id, { action: 'confirm_all' })
+    expect(cleanCase.check_state.attested).toBe(false)
+    await expect(flowService.startBuild(cleanCase)).rejects.toThrow()
+    await flowService.attest(cleanCase, true)
     expect(cleanCase.check_state.attested).toBe(true)
     const built = await flowService.startBuild(cleanCase)
     expect(built.started).toBe(true)

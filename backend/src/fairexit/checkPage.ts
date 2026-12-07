@@ -10,7 +10,7 @@
 import type { Country } from './jurisdictions'
 import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from './jurisdictions'
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
-import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, fmtMoney, fmtDate, isPlaceholderValue } from './values'
+import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, calculateAgeOnDate, fmtMoney, fmtDate, isPlaceholderValue } from './values'
 import { summarizePayments } from './payments'
 import {
   formatDuration,
@@ -75,16 +75,52 @@ const num = (v: unknown): number | null => {
 // ---------------------------------------------------------------------------
 // option lists (labels exactly as the prototype shows them)
 // ---------------------------------------------------------------------------
-export const ROLE_OPTIONS: Array<{ label: string; factor: number }> = [
-  { label: 'Upper management (VP, C-suite, executive)', factor: 1.25 },
-  { label: 'Middle management / Senior / Director', factor: 1.15 },
-  { label: 'Lower management / Supervisor', factor: 1.1 },
-  { label: 'Professional (accountant, engineer, etc.)', factor: 1.12 },
-  { label: 'Technical / skilled trade', factor: 1.08 },
-  { label: 'Salesperson / Sales manager', factor: 1.08 },
-  { label: 'Clerical / administrative', factor: 1 },
-  { label: 'Labourer / general', factor: 1 },
+export interface RoleOption {
+  key: string
+  label: string
+  factor: number
+}
+
+export const ROLE_OPTIONS: RoleOption[] = [
+  { key: 'upper_management', label: 'Upper management (VP, C-suite, executive)', factor: 1.25 },
+  { key: 'middle_management', label: 'Middle management / Senior / Director', factor: 1.15 },
+  { key: 'lower_management', label: 'Lower management / Supervisor', factor: 1.1 },
+  { key: 'professional', label: 'Professional (accountant, engineer, etc.)', factor: 1.12 },
+  { key: 'technical', label: 'Technical / skilled trade', factor: 1.08 },
+  { key: 'salesperson', label: 'Salesperson / Sales manager', factor: 1.08 },
+  { key: 'clerical', label: 'Clerical / administrative', factor: 1 },
+  { key: 'labourer', label: 'Labourer / general', factor: 1 },
 ]
+
+export const ROLE_FACTOR_BY_KEY: Record<string, number> = Object.fromEntries(
+  ROLE_OPTIONS.map((r) => [r.key, r.factor])
+)
+
+export function resolveRoleOption(a: Record<string, any> | null | undefined): RoleOption | undefined {
+  if (!a) return undefined
+  const rawKey = typeof a.roleKey === 'string' ? a.roleKey.trim() : ''
+  if (rawKey) {
+    const byKey = ROLE_OPTIONS.find((r) => r.key === rawKey)
+    if (byKey) return byKey
+  }
+  const rawLabel =
+    typeof a.roleLabel === 'string'
+      ? a.roleLabel.trim()
+      : typeof a.role === 'string'
+        ? a.role.trim()
+        : ''
+  if (rawLabel) {
+    const byLabel =
+      ROLE_OPTIONS.find((r) => r.label === rawLabel) ||
+      ROLE_OPTIONS.find((r) => r.key === rawLabel)
+    if (byLabel) return byLabel
+  }
+  const f = num(a.roleFactor ?? a.roleF)
+  if (f !== null) {
+    return ROLE_OPTIONS.find((r) => Math.abs(r.factor - f) < 0.001)
+  }
+  return undefined
+}
 const CA_REASON: Record<string, string> = {
   layoff: 'Laid off, no cause', cause: 'For cause', constructive: 'Forced out', templayoff: '"Temporary layoff"', mass: 'Part of a big layoff (50+)',
 }
@@ -97,8 +133,7 @@ const LST: Opt[] = [['given', 'Given to you'], ['missing', 'Missing']]
 
 function roleLabel(a: Record<string, any>): string {
   if (a.roleLabel) return String(a.roleLabel)
-  const f = num(a.roleFactor ?? a.roleF)
-  const hit = ROLE_OPTIONS.find((r) => r.factor === f)
+  const hit = resolveRoleOption(a)
   return hit ? hit.label : ''
 }
 
@@ -194,6 +229,11 @@ function displayYearsValue(v: unknown, ctx: CheckCtx): string {
 // ---------------------------------------------------------------------------
 // row definitions
 // ---------------------------------------------------------------------------
+function fmtWeeksDisplay(v: unknown): string {
+  const n = Number(v)
+  return Number.isFinite(n) ? String(Number(n.toFixed(2))) : String(v ?? '')
+}
+
 const CA_ROWS: RowDef[] = [
   {
     key: 'employee_name', group: 'you', label: 'Your name', type: 'text', source: 'letter',
@@ -227,7 +267,15 @@ const CA_ROWS: RowDef[] = [
     key: 'role', group: 'you', label: 'Your role', type: 'choice', source: 'answers',
     options: ROLE_OPTIONS.map((r) => [r.label, r.label] as Opt),
     fromAnswers: (a) => roleLabel(a) || null,
-    toAnswers: (v, a) => { const r = ROLE_OPTIONS.find((x) => x.label === v); if (r) { a.roleFactor = r.factor; a.roleLabel = r.label } },
+    toAnswers: (v, a) => {
+      const r = ROLE_OPTIONS.find((x) => x.label === v || x.key === v)
+      if (r) {
+        a.roleKey = r.key
+        a.role = r.label
+        a.roleLabel = r.label
+        a.roleFactor = r.factor
+      }
+    },
   },
   {
     key: 'ended', group: 'you', label: 'How your job ended', type: 'choice', source: 'answers',
@@ -241,7 +289,7 @@ const CA_ROWS: RowDef[] = [
   },
   {
     key: 'notice_weeks', group: 'offer', label: 'Notice or pay in place of notice', type: 'weeks', source: 'letter',
-    display: (v) => `${v} weeks of pay`,
+    display: (v) => `${fmtWeeksDisplay(v)} weeks of pay`,
   },
   {
     key: 'vacation_on_notice', group: 'offer', label: 'Vacation pay on that notice', type: 'choice', source: 'letter',
@@ -250,7 +298,7 @@ const CA_ROWS: RowDef[] = [
   { key: 'last_day', group: 'offer', label: 'Last day of work', type: 'date', source: 'letter' },
   {
     key: 'working_notice_weeks', group: 'offer', label: 'Notice you already worked', type: 'weeks', source: 'letter',
-    ask: 'Did you keep working after they told you? How many weeks?', display: (v) => (Number(v) === 0 ? 'None' : `${v} weeks`),
+    ask: 'Did you keep working after they told you? How many weeks?', display: (v) => (Number(v) === 0 ? 'None' : `${fmtWeeksDisplay(v)} weeks`),
   },
   {
     key: 'sign_by', group: 'offer', label: 'Decide by', type: 'date', source: 'letter',
@@ -655,7 +703,7 @@ export function display(ctx: CheckCtx, d: RowDef, v: unknown): string {
   if (d.display && typed) return d.display(v, ctx)
   if (d.type === 'money' && typeof v === 'number') return fmtMoney(v, ctx.country)
   if (d.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtDate(v)
-  if (d.type === 'weeks' && typeof v === 'number') return `${v} weeks`
+  if (d.type === 'weeks' && typeof v === 'number') return `${fmtWeeksDisplay(v)} weeks`
   if (d.type === 'days' && typeof v === 'number') return `${v} days`
   if (d.type === 'choice') {
     const o = optionsOf(ctx, d)?.find((x) => x[0] === v)
@@ -757,8 +805,43 @@ function docFactPriority(doc: string): number {
   return 2
 }
 
+function resolvedLastDayIso(ctx: CheckCtx): string | null {
+  const raw =
+    confirmedValue(ctx, 'last_day') ??
+    ctx.check.rows?.last_day?.doc_value ??
+    docValue(ctx, 'last_day') ??
+    ctx.answers?.last_day
+  return parseDate(raw)
+}
+
+function parseExactAgeValue(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 16 && raw <= 100 ? raw : null
+  }
+  if (typeof raw !== 'string') return null
+  const s = raw.trim()
+  if (!s) return null
+  if (/^\d{2,3}(?:\.\d+)?$/.test(s)) {
+    const n = parseFloat(s)
+    return Number.isFinite(n) && n >= 16 && n <= 100 ? n : null
+  }
+  return parseAgeFactValue(raw)
+}
+
 export function extractedAgeFact(ctx: CheckCtx): { value: number; document: string; quote: string | null; where: string | null } | null {
   const facts = ctx.callA?.facts || []
+  const lastDayIso = resolvedLastDayIso(ctx)
+  if (lastDayIso) {
+    const dobFacts = facts
+      .filter((f) => f.key === 'date_of_birth' && f.value !== null && f.value !== undefined && String(f.value).trim() !== '')
+      .sort((a, b) => docFactPriority(a.document) - docFactPriority(b.document))
+    for (const f of dobFacts) {
+      const calculated = calculateAgeOnDate(f.value, lastDayIso)
+      if (calculated !== null) {
+        return { value: calculated, document: f.document, quote: f.quote || null, where: f.where || null }
+      }
+    }
+  }
   const direct = facts
     .filter((f) => (f.key === 'age_stated' || f.key === 'age') && f.value !== null && f.value !== undefined && String(f.value).trim() !== '')
     .sort((a, b) => docFactPriority(a.document) - docFactPriority(b.document))
@@ -903,12 +986,12 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
     }
   }
 
-  // Age mismatch (typed answer vs document-extracted age)
+  // Age mismatch (typed answer vs document-extracted age / DOB on last working day)
   if (!dismissed.has('age')) {
     const ageRow = rec(ctx, 'age')
-    const typedAge = parseAgeFactValue(ctx.answers.age)
+    const typedAge = parseExactAgeValue(ctx.answers.age)
     const docAge = extractedAgeFact(ctx)
-    if (!ageRow.status && typedAge !== null && docAge !== null && Math.round(typedAge) !== Math.round(docAge.value)) {
+    if (!ageRow.status && typedAge !== null && docAge !== null && Math.abs(typedAge - docAge.value) >= 1) {
       const w = docWord(ctx, docAge.document)
       out.push({
         key: 'age',

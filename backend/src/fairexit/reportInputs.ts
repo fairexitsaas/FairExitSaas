@@ -9,7 +9,7 @@
 import { buildJurisdiction, codeFromAnswers, normalizeCode, Jurisdiction } from './jurisdictions'
 import { estimate, marketAdjust, getRule, RULES_VERSION, TableRow } from './severanceRules'
 import { regionRulesFor, sourcesFor, latestCheckedDate } from './regionData'
-import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS } from './checkPage'
+import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS, resolveRoleOption } from './checkPage'
 import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
 import { fmtMoney, parseDate, parseWeeks, yearsBetween } from './values'
@@ -78,7 +78,10 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
   const confirmedAge = ctx ? num(confirmedValue(ctx, 'age')) : null
   const confirmedPay = ctx ? num(confirmedValue(ctx, 'pay')) : null
   const confirmedYears = ctx ? (num(confirmedValue(ctx, 'years')) ?? confirmedDocYears(ctx)) : null
-  const role = a.roleLabel || ROLE_OPTIONS.find((r) => r.factor === num(a.roleFactor ?? a.roleF))?.label || null
+  const resolvedRole = resolveRoleOption(a)
+  const role = a.roleLabel || resolvedRole?.label || null
+  const roleKey = a.roleKey || resolvedRole?.key || null
+  const roleFactor = num(a.roleFactor ?? a.roleF) ?? resolvedRole?.factor ?? null
   const extras = Object.entries((c.country === 'US' ? a.comp : a.pay) || {}).filter(([, v]) => !!v).map(([k]) => k)
   const confirmedRows = ctx ? exportConfirmedFacts(ctx).rows : {}
   const allFacts = (ctx?.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
@@ -108,6 +111,8 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
       : {}),
     pay_extras: extras,
     role,
+    ...(roleKey ? { role_key: roleKey } : {}),
+    ...(roleFactor != null ? { role_factor: roleFactor } : {}),
     union: a.union || null,
     employer_size: c.country === 'US' ? a.empsize || null : a.payroll ? `payroll over $2.5M: ${a.payroll}` : null,
     how_it_ended: ENDED[String(a.reason || a.ended)] || a.reason || a.ended || null,
@@ -179,7 +184,8 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
   if (worked && worked > 0) {
     const sub = Math.min(worked, st.terminationWeeks) // never subtract more than the notice period
     terminationWeeks = st.terminationWeeks - sub
-    arithmetic = `${j.statute_short} notice ${st.terminationWeeks} weeks − ${sub} weeks you worked = ${terminationWeeks} weeks still due as pay.`
+    const fmtW = (n: number) => String(Number(n.toFixed(2)))
+    arithmetic = `${j.statute_short} notice ${fmtW(st.terminationWeeks)} weeks − ${fmtW(sub)} weeks you worked = ${fmtW(terminationWeeks)} weeks still due as pay.`
   }
   const weeks = terminationWeeks + st.severanceWeeks
   const minimum = {

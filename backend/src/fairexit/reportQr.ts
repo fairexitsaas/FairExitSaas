@@ -4,19 +4,21 @@ import { env } from '../config/env'
 const DEFAULT_SITE_ORIGIN = 'https://fairexit.io'
 
 /**
- * Resolves the canonical public web origin used in QR destinations.
- * Defaults to https://fairexit.io per Round 2 QR specification.
+ * Resolves the canonical public web origin used in printed report links and QR destinations
+ * (`${PUBLIC_URL}/r/${reportId}`). Never uses preview/Vercel fallback domains.
  */
 export function getQrSiteOrigin(): string {
-  const configured = String(env.APP_WEB_URL || '').trim().replace(/\/$/, '')
-  if (!configured || /localhost|127\.0\.0\.1/i.test(configured)) {
+  const configured = String(process.env.PUBLIC_SITE_URL || env.PUBLIC_SITE_URL || '')
+    .trim()
+    .replace(/\/$/, '')
+  if (!configured || /localhost|127\.0\.0\.1|vercel\.app/i.test(configured)) {
     return DEFAULT_SITE_ORIGIN
   }
   return configured
 }
 
 /**
- * Builds the QR destination URL for a specific report ID:
+ * Builds the QR destination and printed report URL for a specific report ID:
  *   https://fairexit.io/r/[actual-report-id]
  */
 export function reportLawyerUrl(reportId: string): string {
@@ -24,7 +26,9 @@ export function reportLawyerUrl(reportId: string): string {
   if (!/^[A-Za-z0-9_-]{3,64}$/.test(id)) {
     throw new Error(`Invalid report id for QR URL: "${reportId}"`)
   }
-  return `${getQrSiteOrigin()}/r/${encodeURIComponent(id)}`
+  const PUBLIC_URL = getQrSiteOrigin()
+  const reportLink = `${PUBLIC_URL}/r/${encodeURIComponent(id)}`
+  return reportLink
 }
 
 /**

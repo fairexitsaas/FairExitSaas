@@ -61,6 +61,16 @@ const C = {
   slate: "#5a6b78", ink: "#17242f", amber: "#b07a00", amberbg: "#fbf3df", violet: "#6b4bbf", violetbg: "#f3effc", red: "#d42e2b",
 };
 
+function formatDisplayMax2(v: unknown): string {
+  const n = typeof v === "number" ? v : Number(v);
+  if (typeof v === "string" && v.trim() === "") return "";
+  return Number.isFinite(n) ? String(Number(n.toFixed(2))) : String(v ?? "");
+}
+
+function formatExcessiveDecimalsInText(text: string): string {
+  return text.replace(/(^|[^.\d])(\d+\.\d{3,})(?!\.\d)/g, (_m, prefix, num) => `${prefix}${Number(Number(num).toFixed(2))}`);
+}
+
 function errText(e: unknown) {
   return e instanceof FairExitApiError ? e.message : e instanceof Error ? e.message : "Something went wrong";
 }
@@ -770,6 +780,8 @@ function CheckStep({ cs, words, onAddClearerCopy, onBuilt }: { cs: any; words: a
 
   const mismatchRows = buildMismatchRows({
     answers: cs?.answers,
+    facts: cs?.call_a?.facts ?? cs?.extractedFacts,
+    checkRows: cs?.check_state?.rows,
     conflicts: page.conflicts,
     isUS: page.country === "US",
   });
@@ -1260,9 +1272,9 @@ function ReadyStep({ cs, caseId, words, onLawyer }: { cs: any; caseId: string; w
               )}
             </>}
             <div className="text-left text-[13.5px] mt-3 space-y-1">
-              <div><b>Legal minimum ({nb.minimum.statute_short}):</b> {money(nb.minimum.amount, country)}{nb.minimum.weeks != null && ` · ${nb.minimum.weeks} weeks of pay`}</div>
-              {nb.minimum.arithmetic && <div className="text-[#5a6b78]">{nb.minimum.arithmetic}</div>}
-              <div><b>What courts have awarded people like you:</b> {money(nb.range.low, country)} – {money(nb.range.high, country)} · {nb.range.lowMonths} to {nb.range.highMonths} months ({nb.range.basis})</div>
+              <div><b>Legal minimum ({nb.minimum.statute_short}):</b> {money(nb.minimum.amount, country)}{nb.minimum.weeks != null && ` · ${formatDisplayMax2(nb.minimum.weeks)} weeks of pay`}</div>
+              {nb.minimum.arithmetic && <div className="text-[#5a6b78]">{formatExcessiveDecimalsInText(nb.minimum.arithmetic)}</div>}
+              <div><b>What courts have awarded people like you:</b> {money(nb.range.low, country)} – {money(nb.range.high, country)} · {formatDisplayMax2(nb.range.lowMonths)} to {formatDisplayMax2(nb.range.highMonths)} months ({nb.range.basis})</div>
             </div>
           </Card>
           <div className="mt-2 rounded-xl border border-[#ecdca6] border-l-4 border-l-[#c9a227] bg-[#fff8e8] p-2 text-[12.5px] text-[#6b5a1e]">An estimate, not legal advice or a guarantee. Only a licensed employment {words.lawyer} can confirm what you&apos;re owed.</div>

@@ -664,6 +664,19 @@ export const flowService = {
     return CP.buildModel(ctxOf(saved))
   },
 
+  /** Confirm all individual check rows without auto-checking personal attestation (L2). */
+  async confirmAllRows(c: CaseRow) {
+    this.assertCheckable(c)
+    const ctx = ctxOf(c)
+    const openMismatch = CP.conflicts(ctx).find((x) => x.key === 'age' || x.key === 'pay')
+    if (openMismatch) {
+      throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
+    }
+    CP.autoConfirmAll(ctx)
+    const saved = await saveCtx(c, ctx)
+    return CP.buildModel(ctxOf(saved))
+  },
+
   async attest(c: CaseRow, agreed: boolean) {
     this.assertCheckable(c)
     if (!agreed) throw ApiError.unprocessable('Tick the final agreement to continue')

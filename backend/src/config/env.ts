@@ -73,6 +73,8 @@ const envSchema = z.object({
   // ---------------------------------------------------------------------------
   /** Public web app URL used in emails ("private link back to your report"). */
   APP_WEB_URL: z.string().url().default('http://localhost:3000'),
+  /** Canonical public domain used in QR codes and printed report links (/r/:id). */
+  PUBLIC_SITE_URL: z.string().url().default('https://fairexit.io'),
 
   // Claude (prompt v0.6: Opus only, JSON only)
   ANTHROPIC_API_KEY: z.string().optional(),

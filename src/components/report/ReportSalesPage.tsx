@@ -1320,6 +1320,7 @@ export default function ReportSalesPage({
                 </span>
               </div>
 
+              {(isUS || ((!data.province || data.province === "ON" || data.provinceName === "Ontario") && data.federal !== "Yes")) && (
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[#5A6B78]">
                   {isUS ? "Employer size (100+ employees)" : "Employer payroll ≥ $2.5M"}
@@ -1328,6 +1329,7 @@ export default function ReportSalesPage({
                   {data.payroll || (isUS ? "100+" : "Not sure")}
                 </span>
               </div>
+              )}
 
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[#5A6B78]">Other pay</span>
@@ -1382,7 +1384,7 @@ export default function ReportSalesPage({
                   {sidebarRangeFormatted}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-1">
-                  {data.noticeWeeks || 8} wks notice · court-awarded {courtMonthsDisplay}
+                  {data.noticeWeeks ? Number(Number(data.noticeWeeks).toFixed(2)) : 8} wks notice · court-awarded {courtMonthsDisplay}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-3">
                   {hasOffer ? (
