@@ -7,7 +7,14 @@ import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fairexit, caseStore, FairExitApiError } from "@/lib/api/fairexit";
 import { detectIsUS, buildReportStepUrl } from "@/lib/report-storage";
-import { parseDurationInput, validateYearsMonthsStrings } from "@/lib/duration";
+import {
+  formatDurationForMeta,
+  hasExplicitYearsMonthsMeta,
+  isLegacyDecimalDurationMeta,
+  parseDurationInput,
+  validateYearsMonthsStrings,
+  type DurationMetaLike,
+} from "@/lib/duration";
 import { YearsMonthsField } from "@/components/report/YearsMonthsField";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifyError, notifySuccess } from "@/lib/notifications";
@@ -835,6 +842,7 @@ function CheckStep({ cs, words, onAddClearerCopy, onBuilt }: { cs: any; words: a
                   <Row
                     r={r}
                     words={words}
+                    legacyAnswers={cs?.answers}
                     busy={busyKey.startsWith(r.key + ":")}
                     busyAction={busyKey}
                     act={act}
@@ -865,21 +873,77 @@ function CheckStep({ cs, words, onAddClearerCopy, onBuilt }: { cs: any; words: a
   );
 }
 
-function ValueEditor({ r, initial, onSave, onCancel, extra }: { r: any; initial?: unknown; onSave: (v: unknown) => void; onCancel?: () => void; extra?: React.ReactNode }) {
+function ValueEditor({
+  r,
+  initial,
+  legacyAnswers,
+  onSave,
+  onCancel,
+  extra,
+}: {
+  r: any;
+  initial?: unknown;
+  legacyAnswers?: DurationMetaLike | null;
+  onSave: (v: unknown) => void;
+  onCancel?: () => void;
+  extra?: React.ReactNode;
+}) {
   const isYearsField = r.key === "years";
+  const displayStr = typeof r.display === "string" ? r.display : "";
+  const parsedDisplay = isYearsField && displayStr ? parseDurationInput(displayStr, { preserveLegacyDecimal: true }) : null;
+  const parsedInitial = isYearsField && !parsedDisplay ? parseDurationInput(initial, { preserveLegacyDecimal: true }) : null;
+  const activeParsed = parsedDisplay ?? parsedInitial;
+  const metaMatchesInitial =
+    initial !== null &&
+    initial !== undefined &&
+    legacyAnswers?.years !== undefined &&
+    Math.abs(Number(initial) - Number(legacyAnswers.years)) < 0.0005;
+  const isLegacyDecimalInitial = Boolean(
+    isYearsField &&
+      initial !== null &&
+      initial !== undefined &&
+      initial !== "" &&
+      (activeParsed?.hasExplicitMonths
+        ? false
+        : activeParsed?.isLegacyDecimal || (metaMatchesInitial && isLegacyDecimalDurationMeta(legacyAnswers))) &&
+      !(metaMatchesInitial && hasExplicitYearsMonthsMeta(legacyAnswers) && activeParsed?.hasExplicitMonths === false && !displayStr.includes(".")),
+  );
+  const legacyInitialLabel = isLegacyDecimalInitial
+    ? formatDurationForMeta(initial, metaMatchesInitial ? legacyAnswers : { years: initial, yearsText: displayStr }, "long") ||
+      (displayStr && displayStr !== "Not answered" ? displayStr : `${initial} years`)
+    : "";
+
   const [v, setV] = useState<string>(initial === null || initial === undefined ? "" : String(initial));
   const [yearsPart, setYearsPart] = useState<string>(() => {
-    const p = isYearsField ? parseDurationInput(initial) : null;
-    return p ? String(p.years) : "";
+    if (!isYearsField || isLegacyDecimalInitial) return "";
+    return activeParsed ? String(activeParsed.years) : "";
   });
   const [monthsPart, setMonthsPart] = useState<string>(() => {
-    const p = isYearsField ? parseDurationInput(initial) : null;
-    return p ? String(p.months) : "";
+    if (!isYearsField || isLegacyDecimalInitial) return "";
+    return activeParsed ? String(activeParsed.months) : "";
   });
   const [durationError, setDurationError] = useState<string | null>(null);
-  const input = isYearsField
-    ? <YearsMonthsField years={yearsPart} months={monthsPart} onChange={(y, m) => { setYearsPart(y); setMonthsPart(m); setDurationError(null); }} error={durationError} autoFocus compact />
-    : r.type === "choice" && r.options
+  const input = isYearsField ? (
+    <div>
+      {isLegacyDecimalInitial && legacyInitialLabel && (
+        <p className="text-[12.5px] text-[#5a6b78] mb-2">
+          Current value: <strong className="text-[#062c55]">{legacyInitialLabel}</strong> (leave blank to keep, or enter years &amp; months)
+        </p>
+      )}
+      <YearsMonthsField
+        years={yearsPart}
+        months={monthsPart}
+        onChange={(y, m) => {
+          setYearsPart(y);
+          setMonthsPart(m);
+          setDurationError(null);
+        }}
+        error={durationError}
+        autoFocus
+        compact
+      />
+    </div>
+  ) : r.type === "choice" && r.options
     ? <select className="min-h-[44px] rounded-xl border border-[#d5dde4] px-3 w-full" value={v} onChange={(e) => setV(e.target.value)} autoFocus>
         <option value="">Choose…</option>
         {r.options.map((o: string[]) => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
@@ -894,13 +958,18 @@ function ValueEditor({ r, initial, onSave, onCancel, extra }: { r: any; initial?
         <Btn
           onClick={() => {
             if (isYearsField) {
+              if (isLegacyDecimalInitial && yearsPart.trim() === "" && monthsPart.trim() === "") {
+                setDurationError(null);
+                onSave(initial);
+                return;
+              }
               const check = validateYearsMonthsStrings(yearsPart, monthsPart);
               if (!check.ok) {
                 setDurationError(check.error);
                 return;
               }
               setDurationError(null);
-              onSave(check.decimalYears);
+              onSave(`${check.yearsInt} years, ${check.monthsInt} months`);
               return;
             }
             if (v !== "") onSave(["money", "weeks", "days", "number"].includes(r.type) ? Number(String(v).replace(/[$,\s]/g, "")) : v);
@@ -919,6 +988,7 @@ function ValueEditor({ r, initial, onSave, onCancel, extra }: { r: any; initial?
 function Row({
   r,
   words,
+  legacyAnswers,
   busy,
   busyAction,
   act,
@@ -930,6 +1000,7 @@ function Row({
 }: {
   r: any;
   words: any;
+  legacyAnswers?: DurationMetaLike | null;
   busy: boolean;
   busyAction: string;
   act: (k: string, a: string, x?: any) => void;
@@ -992,7 +1063,7 @@ function Row({
       )}
 
       {editing && !lookingAgain && (
-        <ValueEditor r={r} initial={r.value} onCancel={() => setEditing(false)}
+        <ValueEditor r={r} initial={r.value} legacyAnswers={legacyAnswers} onCancel={() => setEditing(false)}
           onSave={(v) => { act(r.key, "change", { value: v }); setEditing(false); }}
           extra={<>
             {r.isDocumentRow && <Btn kind="o" onClick={() => { act(r.key, "not_in_docs"); setEditing(false); }}>Not in my documents</Btn>}

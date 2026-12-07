@@ -14,7 +14,7 @@ import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
 import { fmtMoney, parseDate, parseWeeks, yearsBetween } from './values'
 import { resolveOfferAndPayments } from './payments'
-import { formatDurationValue } from './duration'
+import { formatDurationForMeta, formatDurationValue } from './duration'
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null
@@ -88,7 +88,10 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
     fallbackAnswerOffer: a.offer,
   })
   const yearsVal = confirmedYears ?? num(a.years)
-  const yearsText = yearsVal != null ? formatDurationValue(yearsVal, a.yearsWhole, a.months, 'long') : null
+  const matchesAnswersYears = yearsVal != null && a.years != null && Math.abs(yearsVal - Number(a.years)) < 0.0005
+  const yearsText = yearsVal != null
+    ? (matchesAnswersYears ? formatDurationForMeta(yearsVal, a, 'long') : formatDurationValue(yearsVal, undefined, undefined, 'long'))
+    : null
   return {
     [j.words.region]: j.name,
     age: confirmedAge ?? num(a.age),

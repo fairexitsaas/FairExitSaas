@@ -14,7 +14,7 @@ import {
   detectIsUS,
 } from "@/lib/report-storage";
 import { resolveDocumentOfferFromFacts } from "@/lib/payments";
-import { formatDurationValue } from "@/lib/duration";
+import { formatDurationForMeta } from "@/lib/duration";
 import { formatCourtDollarRangeK, formatCourtMonthsRange, normalizeDuplicateRangeText } from "@/lib/court-range";
 import { fairexit } from "@/lib/api/fairexit";
 import {
@@ -258,9 +258,15 @@ export default function ReportSalesPage({
         documentsExtracted: hasExtractedDocs,
         salary: cs.annualSalary !== undefined ? cs.annualSalary : stored.salary,
         years: cs.tenureYears !== undefined ? cs.tenureYears : (cs.answers?.years !== undefined ? cs.answers.years : stored.years),
-        yearsWhole: cs.answers?.yearsWhole !== undefined ? cs.answers.yearsWhole : stored.yearsWhole,
-        months: cs.answers?.months !== undefined ? cs.answers.months : stored.months,
-        yearsText: cs.answers?.yearsText || stored.yearsText,
+        yearsWhole: (cs.tenureYears !== undefined || cs.answers?.years !== undefined)
+          ? cs.answers?.yearsWhole
+          : stored.yearsWhole,
+        months: (cs.tenureYears !== undefined || cs.answers?.years !== undefined)
+          ? cs.answers?.months
+          : stored.months,
+        yearsText: (cs.tenureYears !== undefined || cs.answers?.years !== undefined)
+          ? cs.answers?.yearsText
+          : stored.yearsText,
         age: cs.age !== undefined ? cs.age : stored.age,
         // In the US, there are no statutory min or court awarded common-law dollar ranges
         statutoryMin: isCaseUS ? 0 : (freeRes.statutoryMin ?? freeRes.minimum?.amount ?? stored.statutoryMin),
@@ -342,8 +348,8 @@ export default function ReportSalesPage({
   const minNum = data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000;
   const sidebarRangeFormatted = formatCourtDollarRangeK(minNum, courtHighVal, { prefixAboutSingle: false });
   const courtMonthsDisplay = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
-  const yearsLongDisplay = data.yearsText || formatDurationValue(data.years, data.yearsWhole, data.months, "long") || `${data.years || (isUS ? 9 : 14)} years`;
-  const yearsShortDisplay = formatDurationValue(data.years, data.yearsWhole, data.months, "short") || `${data.years || (isUS ? 9 : 14)} yrs`;
+  const yearsLongDisplay = formatDurationForMeta(data.years, data, "long") || data.yearsText || `${data.years || (isUS ? 9 : 14)} years`;
+  const yearsShortDisplay = formatDurationForMeta(data.years, data, "short") || `${data.years || (isUS ? 9 : 14)} yrs`;
   const payFormatted = data.salary ? `$${Math.round(Number(data.salary) / 1000)}k/yr` : "$110k/yr";
   const stateOrProvinceName = isUS
     ? (data.state || data.provinceName || "New York")

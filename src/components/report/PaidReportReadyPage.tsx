@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS } from "@/lib/report-storage";
 import { resolveDocumentOfferFromFacts } from "@/lib/payments";
-import { formatDurationValue } from "@/lib/duration";
+import { formatDurationForMeta } from "@/lib/duration";
 import { formatCourtDollarRangeK, normalizeDuplicateRangeText } from "@/lib/court-range";
 import AskLawyerModal from "@/components/dialogs/AskLawyerModal";
 import { fairexit, caseStore, FairExitApiError, FAIREXIT_API_URL } from "@/lib/api/fairexit";
@@ -481,9 +481,10 @@ export default function PaidReportReadyPage({
     (isCanada ? data.provinceName || "Ontario" : data.state || "California");
 
   const ageVal = String(answers.age !== undefined && answers.age !== null ? answers.age : (data.age || 52));
-  const yearsRaw = answers.years !== undefined && answers.years !== null ? answers.years : (data.years ?? 14);
+  const hasAnswersYears = answers.years !== undefined && answers.years !== null;
+  const yearsRaw = hasAnswersYears ? answers.years : (data.years ?? 14);
   const yearsVal =
-    formatDurationValue(yearsRaw, answers.yearsWhole ?? data.yearsWhole, answers.months ?? data.months, "short") ||
+    formatDurationForMeta(yearsRaw, hasAnswersYears ? answers : data, "short") ||
     `${yearsRaw} yrs`;
 
   const rawSalary = Number(answers.salary ?? answers.pay ?? data.salary ?? 110000);

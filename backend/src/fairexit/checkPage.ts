@@ -12,7 +12,17 @@ import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from '.
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
 import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, fmtMoney, fmtDate, isPlaceholderValue } from './values'
 import { summarizePayments } from './payments'
-import { formatDuration, formatDurationValue, decimalToYearsAndMonths, parseDurationInput } from './duration'
+import {
+  formatDuration,
+  formatDurationForMeta,
+  formatDurationValue,
+  formatLegacyDecimalDuration,
+  decimalToYearsAndMonths,
+  hasExplicitYearsMonthsMeta,
+  parseDurationInput,
+  parseValidWholeInt,
+  toDecimalYears,
+} from './duration'
 
 export const FINAL_AGREEMENT_TEXT =
   "I've checked each item against my documents and confirmed it's correct to the best of my knowledge. I understand my report is built on what I confirmed here."
@@ -146,6 +156,41 @@ function normNonCompete(s: string) {
   return 'yes'
 }
 
+function writeYearsToAnswers(v: unknown, a: Record<string, unknown>) {
+  const n = num(v)
+  a.years = v
+  if (n === null || !Number.isFinite(n)) return
+
+  if (hasExplicitYearsMonthsMeta(a)) {
+    const yInt = parseValidWholeInt(a.yearsWhole)
+    const mEmpty = a.months === '' || a.months === null || a.months === undefined
+    const mInt = mEmpty ? (yInt !== null ? 0 : null) : parseValidWholeInt(a.months)
+    if (yInt !== null || (mInt !== null && mInt >= 0 && mInt <= 11)) {
+      const yFinal = yInt ?? 0
+      const mFinal = mInt ?? 0
+      if (Math.abs(toDecimalYears(yFinal, mFinal) - n) < 0.0005) {
+        a.yearsWhole = yFinal
+        a.months = mFinal
+        a.yearsText = formatDuration(yFinal, mFinal)
+        return
+      }
+    }
+  }
+
+  delete a.yearsWhole
+  delete a.months
+  a.yearsText = formatLegacyDecimalDuration(n, 'long')
+}
+
+function displayYearsValue(v: unknown, ctx: CheckCtx): string {
+  const n = num(v)
+  const isAns = n !== null && ctx.answers.years !== undefined && Math.abs(n - Number(ctx.answers.years)) < 0.0005
+  if (isAns) {
+    return formatDurationForMeta(v, ctx.answers, 'long') || `${v}${Number(v) === 1 ? ' year' : ' years'}`
+  }
+  return formatDurationValue(v, undefined, undefined, 'long') || `${v}${Number(v) === 1 ? ' year' : ' years'}`
+}
+
 // ---------------------------------------------------------------------------
 // row definitions
 // ---------------------------------------------------------------------------
@@ -174,27 +219,8 @@ const CA_ROWS: RowDef[] = [
   {
     key: 'years', group: 'you', label: 'Years on the job', type: 'number', source: 'answers',
     fromAnswers: (a) => num(a.years),
-    toAnswers: (v, a) => {
-      const n = num(v)
-      a.years = v
-      if (n !== null && Number.isFinite(n)) {
-        const frac = n - Math.floor(n)
-        if (frac < 0.0005 || Math.abs(frac - Math.round(frac * 12) / 12) < 0.0015) {
-          const parts = decimalToYearsAndMonths(n)
-          a.yearsWhole = parts.years
-          a.months = parts.months
-          a.yearsText = formatDuration(parts.years, parts.months)
-        } else {
-          delete a.yearsWhole
-          delete a.months
-          a.yearsText = formatDurationValue(n)
-        }
-      }
-    },
-    display: (v, ctx) => {
-      const isAns = ctx.answers.years !== undefined && num(v) !== null && Math.abs(Number(v) - Number(ctx.answers.years)) < 0.0005
-      return formatDurationValue(v, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `${v} years`
-    },
+    toAnswers: writeYearsToAnswers,
+    display: displayYearsValue,
   },
   { key: 'pay', group: 'you', label: 'Pay per year', type: 'money', source: 'answers', fromAnswers: (a) => num(a.salary ?? a.pay), toAnswers: (v, a) => { a.salary = v } },
   {
@@ -295,27 +321,8 @@ const US_ROWS: RowDef[] = [
   {
     key: 'years', group: 'you', label: 'Years on the job', type: 'number', source: 'answers',
     fromAnswers: (a) => num(a.years),
-    toAnswers: (v, a) => {
-      const n = num(v)
-      a.years = v
-      if (n !== null && Number.isFinite(n)) {
-        const frac = n - Math.floor(n)
-        if (frac < 0.0005 || Math.abs(frac - Math.round(frac * 12) / 12) < 0.0015) {
-          const parts = decimalToYearsAndMonths(n)
-          a.yearsWhole = parts.years
-          a.months = parts.months
-          a.yearsText = formatDuration(parts.years, parts.months)
-        } else {
-          delete a.yearsWhole
-          delete a.months
-          a.yearsText = formatDurationValue(n)
-        }
-      }
-    },
-    display: (v, ctx) => {
-      const isAns = ctx.answers.years !== undefined && num(v) !== null && Math.abs(Number(v) - Number(ctx.answers.years)) < 0.0005
-      return formatDurationValue(v, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `${v}${Number(v) === 1 ? ' year' : ' years'}`
-    },
+    toAnswers: writeYearsToAnswers,
+    display: displayYearsValue,
   },
   { key: 'pay', group: 'you', label: 'Pay per year', type: 'money', source: 'answers', fromAnswers: (a) => num(a.salary ?? a.pay), toAnswers: (v, a) => { a.salary = v } },
   {
@@ -629,8 +636,17 @@ export function coerce(ctx: CheckCtx, key: string, v: unknown): unknown {
   if (!d) throw new Error(`Unknown check row: ${key}`)
   if (v === null || v === undefined || v === '') throw new Error('A value is required')
   if (key === 'years') {
-    const parsed = parseDurationInput(v)
+    const parsed = parseDurationInput(v, { preserveLegacyDecimal: true })
     if (!parsed) throw new Error('Enter valid years (0–70) and months (0–11)')
+    if (parsed.hasExplicitMonths) {
+      ctx.answers.yearsWhole = parsed.years
+      ctx.answers.months = parsed.months
+      ctx.answers.yearsText = parsed.text
+    } else if (parsed.isLegacyDecimal) {
+      delete ctx.answers.yearsWhole
+      delete ctx.answers.months
+      ctx.answers.yearsText = formatLegacyDecimalDuration(parsed.decimalYears, 'long')
+    }
     return parsed.decimalYears
   }
   switch (d.type) {
@@ -895,7 +911,9 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
         const docParts = decimalToYearsAndMonths(dy)
         const docDisplay = `About ${formatDuration(docParts.years, docParts.months)}`
         const isAns = ctx.answers.years !== undefined && Math.abs(y - Number(ctx.answers.years)) < 0.0005
-        const ansDisplay = formatDurationValue(y, isAns ? ctx.answers.yearsWhole : undefined, isAns ? ctx.answers.months : undefined, 'long') || `About ${y} years`
+        const ansDisplay = isAns
+          ? (formatDurationForMeta(y, ctx.answers, 'long') || `About ${y} years`)
+          : (formatDurationValue(y, undefined, undefined, 'long') || `About ${y} years`)
         out.push({
           key: 'years', title: 'Years on the job', lead: "Your contract's start date doesn't match the years you gave us.",
           document: { value: docYears, display: docDisplay, quote: start.quote || hireFact?.quote || null, where: start.where || hireFact?.where || null, label: 'Your contract says' },

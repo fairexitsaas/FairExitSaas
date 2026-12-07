@@ -8,7 +8,10 @@ import { summarizePayments, resolveOfferAndPayments } from '../../src/fairexit/p
 import {
   toDecimalYears,
   formatDuration,
+  formatDurationForMeta,
   formatDurationValue,
+  hasExplicitYearsMonthsMeta,
+  isLegacyDecimalDurationMeta,
   isValidMonthsInput,
   isValidYearsInput,
   parseDurationQueryParams,
@@ -43,7 +46,10 @@ import {
 import {
   toDecimalYears as feToDecimalYears,
   formatDuration as feFormatDuration,
+  formatDurationForMeta as feFormatDurationForMeta,
   formatDurationValue as feFormatDurationValue,
+  hasExplicitYearsMonthsMeta as feHasExplicitYearsMonthsMeta,
+  isLegacyDecimalDurationMeta as feIsLegacyDecimalDurationMeta,
   isValidMonthsInput as feIsValidMonthsInput,
   parseDurationQueryParams as feParseDurationQueryParams,
   parseDurationInput as feParseDurationInput,
@@ -686,6 +692,253 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(usFlow).not.toContain('decimalToYearsAndMonths(parseFloat(state.years))')
       expect(quickForm).toContain('qsMonths')
       expect(quickForm).toContain('How long did you work there?')
+    })
+
+    it('parseDurationInput & formatDurationForMeta preserve legacy decimals ("2.1 years", "4.5 years", "2 years") without decomposing to months', () => {
+      for (const [fn, fmtMeta, hasExp, isLeg] of [
+        [parseDurationInput, formatDurationForMeta, hasExplicitYearsMonthsMeta, isLegacyDecimalDurationMeta],
+        [feParseDurationInput, feFormatDurationForMeta, feHasExplicitYearsMonthsMeta, feIsLegacyDecimalDurationMeta],
+      ] as const) {
+        const p21 = fn('2.1 years')
+        expect(p21?.decimalYears).toBe(2.1)
+        expect(p21?.text).toBe('2.1 years')
+        expect(p21?.isLegacyDecimal).toBe(true)
+        expect(p21?.hasExplicitMonths).toBe(false)
+
+        const p45 = fn('4.5 years')
+        expect(p45?.decimalYears).toBe(4.5)
+        expect(p45?.text).toBe('4.5 years')
+        expect(p45?.isLegacyDecimal).toBe(true)
+        expect(p45?.hasExplicitMonths).toBe(false)
+
+        const p2 = fn('2 years')
+        expect(p2?.decimalYears).toBe(2)
+        expect(p2?.text).toBe('2 years')
+        expect(p2?.isLegacyDecimal).toBe(true)
+        expect(p2?.hasExplicitMonths).toBe(false)
+
+        const exp46 = fn('4 years, 6 months')
+        expect(exp46?.years).toBe(4)
+        expect(exp46?.months).toBe(6)
+        expect(exp46?.decimalYears).toBe(4.5)
+        expect(exp46?.text).toBe('4 years, 6 months')
+        expect(exp46?.isLegacyDecimal).toBe(false)
+        expect(exp46?.hasExplicitMonths).toBe(true)
+
+        const exp20 = fn('2 years, 0 months')
+        expect(exp20?.years).toBe(2)
+        expect(exp20?.months).toBe(0)
+        expect(exp20?.decimalYears).toBe(2)
+        expect(exp20?.text).toBe('2 years')
+        expect(exp20?.isLegacyDecimal).toBe(false)
+        expect(exp20?.hasExplicitMonths).toBe(true)
+
+        const exp06 = fn('0 years, 6 months')
+        expect(exp06?.years).toBe(0)
+        expect(exp06?.months).toBe(6)
+        expect(exp06?.decimalYears).toBe(0.5)
+        expect(exp06?.text).toBe('6 months')
+        expect(exp06?.isLegacyDecimal).toBe(false)
+        expect(exp06?.hasExplicitMonths).toBe(true)
+
+        expect(fn('4.5 years, 6 months')).toBeNull()
+
+        expect(hasExp({ years: 4.5 })).toBe(false)
+        expect(hasExp({ years: 4.5, yearsWhole: '', months: '', yearsText: '4.5 years' })).toBe(false)
+        expect(isLeg({ years: 4.5 })).toBe(true)
+        expect(isLeg({ years: 2.1, yearsWhole: '', months: '', yearsText: '2.1 years' })).toBe(true)
+        expect(hasExp({ years: 4.5, yearsWhole: 4, months: 6 })).toBe(true)
+        expect(isLeg({ years: 4.5, yearsWhole: 4, months: 6 })).toBe(false)
+
+        expect(fmtMeta(2.1, { years: 2.1 }, 'long')).toBe('2.1 years')
+        expect(fmtMeta(2.1, { years: 2.1 }, 'short')).toBe('2.1 yrs')
+        expect(fmtMeta(4.5, { years: 4.5 }, 'long')).toBe('4.5 years')
+        expect(fmtMeta(4.5, { years: 4.5 }, 'short')).toBe('4.5 yrs')
+        expect(fmtMeta(2, { years: 2 }, 'long')).toBe('2 years')
+        expect(fmtMeta(4.5, { years: 4.5, yearsWhole: 4, months: 6 }, 'long')).toBe('4 years, 6 months')
+        expect(fmtMeta(4.5, { years: 4.5, yearsWhole: 4, months: 6 }, 'short')).toBe('4 yrs 6 mos')
+        expect(fmtMeta(0.5, { years: 0.5, yearsWhole: 0, months: 6 }, 'long')).toBe('6 months')
+      }
+    })
+
+    it('preserves legacy decimals (2.1 and 4.5) end-to-end through checkPage, conflicts, autoConfirmAll, Call B inputs, and report HTML (CA & US)', () => {
+      for (const country of ['CA', 'US'] as const) {
+        for (const legacyNum of [2.1, 4.5] as const) {
+          const jCode = country === 'CA' ? 'CA-ON' : 'US-CA'
+          const j = buildJurisdiction(jCode)!
+          const answers: Record<string, any> =
+            country === 'CA'
+              ? { province: 'ON', age: 45, years: legacyNum, salary: 100000, offer: 20000 }
+              : { usState: 'California', state: 'California', age: 45, years: legacyNum, salary: 100000, offer: 20000 }
+
+          const callA: CallAOutput = {
+            facts: [
+              { key: 'contract_start', value: '2016-01-01', document: country === 'CA' ? 'contract' : 'agreement', where: 'p.1' },
+              { key: 'last_day', value: '2026-12-01', document: country === 'CA' ? 'letter' : 'agreement', where: 'p.1' },
+              { key: 'offer_amount', value: '$20,000', document: country === 'CA' ? 'letter' : 'agreement', where: 'p.1' },
+            ],
+            missing: [],
+          }
+
+          const ctx: CheckCtx = {
+            country,
+            answers,
+            callA,
+            contractStatus: 'added',
+            check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+          }
+
+          // Conflict card preserves legacy display ("2.1 years" or "4.5 years")
+          const conf = conflicts(ctx).find((c) => c.key === 'years')
+          expect(conf).toBeTruthy()
+          expect(conf?.answers.value).toBe(legacyNum)
+          expect(conf?.answers.display).toBe(`${legacyNum} years`)
+          expect(conf?.answers.display).not.toContain('month')
+
+          // Resolving conflict by keeping answers preserves legacy metadata cleanly
+          ctx.check.dismissed.push('years')
+          setRow(ctx, 'years', legacyNum, 'confirmed', { user: legacyNum, doc: conf!.document.value })
+          writeBackToAnswers(ctx, 'years', legacyNum)
+          autoConfirmAll(ctx)
+          ctx.check.attested = true
+          ctx.check.attested_at = '2026-12-01T12:05:00Z'
+
+          expect(ctx.answers.years).toBe(legacyNum)
+          expect(ctx.answers.yearsWhole).toBeUndefined()
+          expect(ctx.answers.months).toBeUndefined()
+          expect(ctx.answers.yearsText).toBe(`${legacyNum} years`)
+
+          const model = buildModel(ctx)
+          const yearsRow = model.groups.flatMap((g) => g.rows).find((r) => r.key === 'years')
+          expect(yearsRow?.display).toBe(`${legacyNum} years`)
+
+          const caseRow = makeBaseCase({
+            country,
+            jurisdiction_code: jCode,
+            jurisdiction: j,
+            answers: ctx.answers,
+            contract_status: 'added',
+            call_a: callA,
+            check_state: ctx.check,
+          })
+          const callBIn = buildCallBInput(caseRow, ctx)
+          const promptAns = answersForPrompt(caseRow, j, ctx)
+          const nums = reportNumbers(callBIn.input)!
+
+          const promptAnsIn = (callBIn.input.answers as any) || {}
+          expect(promptAnsIn.years).toBe(legacyNum)
+          expect(promptAnsIn.years_text).toBe(`${legacyNum} years`)
+          expect(promptAnsIn.raw?.yearsWhole).toBeUndefined()
+          expect(promptAnsIn.raw?.months).toBeUndefined()
+          expect(promptAns.years).toBe(legacyNum)
+          expect(promptAns.years_text).toBe(`${legacyNum} years`)
+          expect(nums.factorValues?.service).toBe(`${legacyNum} years`)
+
+          const html = renderReportHtml(
+            makeReportPayload({
+              cover: { role_line: `Manager · ${legacyNum} years`, place_line: j.name, name_line: 'Jordan Lee' },
+              checks: [{ topic: 'Their offer', letter_says: '$20,000', status: 'bad', source_id: 'DOC-LETTER' }],
+            }),
+            {
+              reportId: `FX-${country}-${legacyNum}`,
+              jurisdiction: j,
+              sources: sourcesFor(jCode),
+              rulesAsOf: '2026-12-01',
+              attestedAt: '2026-12-01',
+              generatedAt: '2026-12-01',
+              numbers: nums,
+              answers: ctx.answers,
+              input: callBIn.input,
+            },
+          )
+          expect(html).toContain(`${legacyNum} years`)
+          expect(html).not.toContain('4 years, 6 months')
+          expect(html).not.toContain('2 years, 1 month')
+        }
+      }
+    })
+
+    it('transitions a legacy 4.5 decimal to explicit "4 years, 6 months" only after explicit user edit and handles 2y 0m & 0y 6m cleanly', () => {
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers: { province: 'ON', age: 45, years: 4.5, salary: 100000, offer: 20000 },
+        callA: { facts: [{ key: 'offer_amount', value: '$20,000', document: 'letter' }], missing: [] },
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+
+      // Unchanged legacy coerce keeps legacy metadata
+      expect(coerce(ctx, 'years', 4.5)).toBe(4.5)
+      setRow(ctx, 'years', 4.5, 'confirmed', { user: 4.5 })
+      writeBackToAnswers(ctx, 'years', 4.5)
+      expect(ctx.answers.yearsWhole).toBeUndefined()
+      expect(ctx.answers.months).toBeUndefined()
+      expect(buildModel(ctx).groups.flatMap((g) => g.rows).find((r) => r.key === 'years')?.display).toBe('4.5 years')
+
+      // Explicit edit ("4 years, 6 months") transitions legacy decimal into Years + Months
+      const explicitVal = coerce(ctx, 'years', '4 years, 6 months')
+      expect(explicitVal).toBe(4.5)
+      setRow(ctx, 'years', explicitVal, 'confirmed', { user: explicitVal })
+      writeBackToAnswers(ctx, 'years', explicitVal)
+      expect(ctx.answers.yearsWhole).toBe(4)
+      expect(ctx.answers.months).toBe(6)
+      expect(ctx.answers.yearsText).toBe('4 years, 6 months')
+      expect(buildModel(ctx).groups.flatMap((g) => g.rows).find((r) => r.key === 'years')?.display).toBe('4 years, 6 months')
+
+      const jON = buildJurisdiction('CA-ON')!
+      const c = makeBaseCase({ jurisdiction_code: 'CA-ON', jurisdiction: jON, answers: ctx.answers, call_a: ctx.callA, check_state: ctx.check })
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.factorValues?.service).toBe('4 years, 6 months')
+      const html = renderReportHtml(makeReportPayload({}), {
+        reportId: 'FX-ON-46',
+        jurisdiction: jON,
+        sources: sourcesFor('CA-ON'),
+        rulesAsOf: '2026-12-01',
+        attestedAt: '2026-12-01',
+        generatedAt: '2026-12-01',
+        numbers: nums,
+        answers: ctx.answers,
+        input: callBIn.input,
+      })
+      expect(html).toContain('4 years, 6 months')
+
+      // 0 years, 6 months & 2 years, 0 months round-trip
+      const half = coerce(ctx, 'years', '0 years, 6 months')
+      expect(half).toBe(0.5)
+      setRow(ctx, 'years', half, 'confirmed', { user: half })
+      writeBackToAnswers(ctx, 'years', half)
+      expect(ctx.answers.yearsWhole).toBe(0)
+      expect(ctx.answers.months).toBe(6)
+      expect(buildModel(ctx).groups.flatMap((g) => g.rows).find((r) => r.key === 'years')?.display).toBe('6 months')
+
+      const two = coerce(ctx, 'years', '2 years, 0 months')
+      expect(two).toBe(2)
+      setRow(ctx, 'years', two, 'confirmed', { user: two })
+      writeBackToAnswers(ctx, 'years', two)
+      expect(ctx.answers.yearsWhole).toBe(2)
+      expect(ctx.answers.months).toBe(0)
+      expect(buildModel(ctx).groups.flatMap((g) => g.rows).find((r) => r.key === 'years')?.display).toBe('2 years')
+    })
+
+    it('verifies ReportFlow, CA/US review pages, and Ready/Sales/Upload pages wire Option A legacy duration preservation cleanly', () => {
+      const reportFlow = fs.readFileSync(path.resolve(__dirname, '../../../src/app/report/ReportFlow.tsx'), 'utf8')
+      const caReview = fs.readFileSync(path.resolve(__dirname, '../../../src/components/report/ca/CanadaReviewPage.tsx'), 'utf8')
+      const usReview = fs.readFileSync(path.resolve(__dirname, '../../../src/components/report/us/USReviewPage.tsx'), 'utf8')
+      const readyPage = fs.readFileSync(path.resolve(__dirname, '../../../src/components/report/PaidReportReadyPage.tsx'), 'utf8')
+      const salesPage = fs.readFileSync(path.resolve(__dirname, '../../../src/components/report/ReportSalesPage.tsx'), 'utf8')
+      const uploadPage = fs.readFileSync(path.resolve(__dirname, '../../../src/components/report/ReportUploadPage.tsx'), 'utf8')
+
+      for (const src of [reportFlow, caReview, usReview, readyPage, salesPage, uploadPage]) {
+        expect(src).toContain('formatDurationForMeta')
+      }
+      for (const editorSrc of [reportFlow, caReview, usReview]) {
+        expect(editorSrc).toContain('isLegacyDecimalInitial')
+        expect(editorSrc).toContain('${check.yearsInt} years, ${check.monthsInt} months')
+      }
+      for (const reviewSrc of [caReview, usReview]) {
+        expect(reviewSrc).toContain('else if (id === "years")')
+      }
     })
   })
 

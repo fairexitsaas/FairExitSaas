@@ -7,7 +7,15 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
 import { resolveDocumentOfferFromFacts } from "@/lib/payments";
-import { formatDurationValue, parseDurationInput, validateYearsMonthsStrings } from "@/lib/duration";
+import {
+  formatDurationForMeta,
+  formatDurationValue,
+  formatLegacyDecimalDuration,
+  hasExplicitYearsMonthsMeta,
+  isLegacyDecimalDurationMeta,
+  parseDurationInput,
+  validateYearsMonthsStrings,
+} from "@/lib/duration";
 import { YearsMonthsField } from "@/components/report/YearsMonthsField";
 export { isBonusInOtherPay };
 import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
@@ -47,6 +55,7 @@ interface ReviewItem {
   userChangeAck?: boolean;
   isEditingInline?: boolean;
   inlineInputValue?: string;
+  isLegacyDecimal?: boolean;
   showPlausibilityAlert?: boolean;
   isReReading?: boolean;
   showSecondLook?: boolean;
@@ -162,8 +171,9 @@ export const CA_FIELD_CONFIGS: Record<string, CAFieldConfig> = {
     label: "How long did you work there?",
     placeholder: "e.g. 14",
     formatSave: (v) => {
-      const parsed = parseDurationInput(v);
-      return parsed ? parsed.text : v;
+      const parsed = parseDurationInput(v, { preserveLegacyDecimal: true });
+      if (!parsed) return v;
+      return parsed.hasExplicitMonths ? parsed.text : formatLegacyDecimalDuration(parsed.decimalYears, "long");
     },
   },
   salary: {
@@ -411,8 +421,11 @@ export default function CanadaReviewPage({
       section: "you",
       label: "Years on the job",
       value: answers.years !== undefined && answers.years !== null
-        ? formatDurationValue(answers.years, answers.yearsWhole, answers.months, "long")
-        : (data.years ? formatDurationValue(data.years, data.yearsWhole, data.months, "long") : ""),
+        ? formatDurationForMeta(answers.years, answers, "long")
+        : (data.years ? formatDurationForMeta(data.years, data, "long") : ""),
+      isLegacyDecimal: answers.years !== undefined && answers.years !== null
+        ? isLegacyDecimalDurationMeta(answers)
+        : isLegacyDecimalDurationMeta(data),
       source: "From your answers",
       confirmed: false,
     },
@@ -721,7 +734,7 @@ export default function CanadaReviewPage({
         setDocYearsDisplay(confYears.document?.display || (Number.isFinite(dv) ? formatDurationValue(dv, undefined, undefined, "long") : ""));
         setDocYearsQuote(confYears.document?.quote || "");
         setDocYearsWhere(confYears.document?.where || "");
-        setIntakeYearsDisplay(confYears.answers?.display || (activeAnsYears?.years ? formatDurationValue(activeAnsYears.years, activeAnsYears.yearsWhole, activeAnsYears.months, "long") : ""));
+        setIntakeYearsDisplay(confYears.answers?.display || (activeAnsYears?.years != null ? formatDurationForMeta(activeAnsYears.years, activeAnsYears, "long") : ""));
       } else {
         setHasYearsConflict(false);
       }
@@ -836,6 +849,7 @@ export default function CanadaReviewPage({
             }
           }
 
+          let yearsLegacy = item.isLegacyDecimal;
           if (checkRow) {
             if (checkRow.status === 'confirmed') {
               confirmed = true;
@@ -843,7 +857,10 @@ export default function CanadaReviewPage({
                 if (item.id === 'age') val = String(checkRow.value);
                 else if (item.id === 'years') {
                   const isAns = activeAnswers?.years !== undefined && Math.abs(Number(checkRow.value) - Number(activeAnswers.years)) < 0.0005;
-                  val = formatDurationValue(checkRow.value, isAns ? activeAnswers?.yearsWhole : undefined, isAns ? activeAnswers?.months : undefined, "long") || String(checkRow.value);
+                  val = isAns
+                    ? (formatDurationForMeta(checkRow.value, activeAnswers, "long") || String(checkRow.value))
+                    : (formatDurationValue(checkRow.value, undefined, undefined, "long") || String(checkRow.value));
+                  yearsLegacy = isAns ? isLegacyDecimalDurationMeta(activeAnswers) : false;
                 } else if (item.id === 'salary') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
                   val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(checkRow.value);
@@ -857,7 +874,14 @@ export default function CanadaReviewPage({
               userChanged = true;
               const rawCorrected = checkRow.user_value ?? checkRow.value;
               if (item.id === 'years') {
-                val = parseDurationInput(rawCorrected)?.text || formatDurationValue(rawCorrected) || String(rawCorrected);
+                const parsedCorr = parseDurationInput(rawCorrected, { preserveLegacyDecimal: true });
+                const isAnsCorr = activeAnswers?.years !== undefined && Math.abs(Number(parsedCorr?.decimalYears ?? rawCorrected) - Number(activeAnswers.years)) < 0.0005;
+                val = isAnsCorr
+                  ? (formatDurationForMeta(parsedCorr?.decimalYears ?? rawCorrected, activeAnswers, "long") || String(rawCorrected))
+                  : (parsedCorr?.text || formatDurationValue(rawCorrected) || String(rawCorrected));
+                yearsLegacy = isAnsCorr
+                  ? isLegacyDecimalDurationMeta(activeAnswers)
+                  : Boolean(parsedCorr?.isLegacyDecimal && !parsedCorr?.hasExplicitMonths);
               } else if (item.id === 'salary' || item.id === 'offerMoney') {
                 const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
                 val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(rawCorrected);
@@ -868,9 +892,13 @@ export default function CanadaReviewPage({
             }
           } else if (correction) {
             userChanged = true;
-            val = item.id === 'years'
-              ? (parseDurationInput(correction.user_value)?.text || String(correction.user_value))
-              : String(correction.user_value);
+            if (item.id === 'years') {
+              const parsedCorrMeta = parseDurationInput(correction.user_value, { preserveLegacyDecimal: true });
+              val = formatDurationForMeta(correction.user_value, activeAnswers, "long") || parsedCorrMeta?.text || String(correction.user_value);
+              yearsLegacy = !hasExplicitYearsMonthsMeta(activeAnswers) && Boolean(parsedCorrMeta?.isLegacyDecimal && !parsedCorrMeta?.hasExplicitMonths);
+            } else {
+              val = String(correction.user_value);
+            }
             userChangeAck = !!correction.change_ack;
             if (correction.status === 'confirmed') confirmed = true;
           }
@@ -879,7 +907,8 @@ export default function CanadaReviewPage({
             if (item.id === 'age' && docAge) {
               origVal = String(docAge.value);
             } else if (item.id === 'years' && activeAnswers?.years !== undefined && activeAnswers?.years !== null) {
-              val = formatDurationValue(activeAnswers.years, activeAnswers.yearsWhole, activeAnswers.months, "long") || val;
+              val = formatDurationForMeta(activeAnswers.years, activeAnswers, "long") || val;
+              yearsLegacy = isLegacyDecimalDurationMeta(activeAnswers);
             } else if (item.id === 'salary' && docPay) {
               origVal = `$${Math.round(docPay.value).toLocaleString()}`;
             }
@@ -912,6 +941,7 @@ export default function CanadaReviewPage({
             section: item.section,
             value: val,
             originalDocumentValue: origVal,
+            ...(item.id === 'years' ? { isLegacyDecimal: yearsLegacy } : {}),
             source: src,
             citation: cit,
             confirmed,
@@ -1239,10 +1269,15 @@ export default function CanadaReviewPage({
 
   const handleChooseYearsConflict = async (choice: "contract" | "told") => {
     const rawChosen = choice === "contract" && docYearsValue !== null ? docYearsValue : (intakeYearsDisplay || docYearsDisplay);
-    const parsedChosen = parseDurationInput(rawChosen);
+    const parsedChosen = parseDurationInput(rawChosen, { preserveLegacyDecimal: true });
     const chosenVal = choice === "contract"
       ? (docYearsDisplay || parsedChosen?.text || (docYearsValue !== null ? formatDurationValue(docYearsValue) : ""))
-      : (parsedChosen?.text || intakeYearsDisplay || docYearsDisplay);
+      : (intakeYearsDisplay || parsedChosen?.text || docYearsDisplay);
+    const explicitFromAnswers =
+      choice === "told" &&
+      (Boolean(parsedChosen?.hasExplicitMonths) ||
+        ((hasExplicitYearsMonthsMeta(answers) || hasExplicitYearsMonthsMeta(getReportInputs())) &&
+          !String(rawChosen).includes(".")));
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
       setYearsConflictBusy(true);
@@ -1258,7 +1293,9 @@ export default function CanadaReviewPage({
             await fairexit.saveReviewData(activeCaseId, {
               key: 'years',
               action: choice === 'contract' ? 'confirm' : 'change',
-              value: Number.isFinite(numericYears) && numericYears >= 0 ? numericYears : chosenVal,
+              value: parsedChosen?.hasExplicitMonths
+                ? String(rawChosen).trim()
+                : (Number.isFinite(numericYears) && numericYears >= 0 ? numericYears : chosenVal),
             });
           } else {
             throw apiErr;
@@ -1278,15 +1315,20 @@ export default function CanadaReviewPage({
     setYearsConflictError("");
     setConflictBlockNotice("");
     setBuildError("");
-    if (parsedChosen) {
+    if (choice === "contract" && docYearsValue !== null) {
       saveReportInputs({
-        years: choice === "contract" && docYearsValue !== null ? docYearsValue : parsedChosen.decimalYears,
-        yearsWhole: parsedChosen.years,
-        months: parsedChosen.months,
+        years: docYearsValue,
+        yearsWhole: undefined,
+        months: undefined,
+        yearsText: chosenVal,
+      });
+    } else if (parsedChosen) {
+      saveReportInputs({
+        years: parsedChosen.decimalYears,
+        yearsWhole: explicitFromAnswers ? parsedChosen.years : undefined,
+        months: explicitFromAnswers ? parsedChosen.months : undefined,
         yearsText: parsedChosen.text,
       });
-    } else if (choice === "contract" && docYearsValue !== null) {
-      saveReportInputs({ years: docYearsValue });
     }
     setItems((prev) =>
       prev.map((i) =>
@@ -1294,6 +1336,7 @@ export default function CanadaReviewPage({
           ? {
               ...i,
               value: chosenVal,
+              isLegacyDecimal: choice === "contract" ? true : !explicitFromAnswers,
               source: choice === "contract" ? "Your contract" : "From your answers",
               confirmed: true,
               userChanged: false,
@@ -1398,6 +1441,8 @@ export default function CanadaReviewPage({
         let initialVal = item.value;
         if (cfg?.type === "dollar") {
           initialVal = item.value.replace(/[^0-9]/g, "");
+        } else if (id === "years") {
+          initialVal = item.value;
         } else if (cfg?.type === "number") {
           initialVal = item.value.replace(/[^0-9.]/g, "");
         } else if (cfg?.type === "date") {
@@ -1456,6 +1501,14 @@ export default function CanadaReviewPage({
 
     const isDocItem = !!item.originalDocumentValue;
     const isChangedFromDoc = isDocItem && formattedVal !== item.originalDocumentValue;
+    const rawYearsInput = id === "years" ? inputVal.trim() : formattedVal;
+    const parsedSavedYears = id === "years" ? parseDurationInput(rawYearsInput, { preserveLegacyDecimal: true }) : null;
+    const savedYearsIsLegacy = Boolean(
+      id === "years" &&
+        parsedSavedYears &&
+        !parsedSavedYears.hasExplicitMonths &&
+        (item.isLegacyDecimal || parsedSavedYears.isLegacyDecimal),
+    );
 
     if (isChangedFromDoc) {
       setItems((prev) =>
@@ -1464,7 +1517,8 @@ export default function CanadaReviewPage({
             ? {
                 ...i,
                 value: formattedVal,
-                inlineInputValue: formattedVal,
+                inlineInputValue: id === "years" ? rawYearsInput : formattedVal,
+                isLegacyDecimal: id === "years" ? savedYearsIsLegacy : i.isLegacyDecimal,
                 isEditingInline: false,
                 userChanged: true,
                 showSecondLook: true,
@@ -1481,6 +1535,7 @@ export default function CanadaReviewPage({
             ? {
                 ...i,
                 value: formattedVal,
+                isLegacyDecimal: id === "years" ? savedYearsIsLegacy : i.isLegacyDecimal,
                 isEditingInline: false,
                 confirmed: true,
                 userChanged: false,
@@ -1500,12 +1555,15 @@ export default function CanadaReviewPage({
           });
         } else {
           const keyMap = CA_KEY_MAP;
-          const backendVal = id === 'years' ? (parseDurationInput(formattedVal)?.decimalYears ?? formattedVal) : formattedVal;
+          const backendVal =
+            id === 'years' && parsedSavedYears
+              ? (parsedSavedYears.hasExplicitMonths ? rawYearsInput : parsedSavedYears.decimalYears)
+              : formattedVal;
           fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
-          syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", formattedVal);
+          syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
         }
       } else {
-        syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", formattedVal);
+        syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
       }
     }
   };
@@ -1590,12 +1648,16 @@ export default function CanadaReviewPage({
     if (id === "years") {
       yearsResolvedLocallyRef.current = true;
       setYearsConflictChoice(kind === "doc" ? "contract" : "told");
-      const parsedYears = valStr ? parseDurationInput(valStr) : null;
+      const parsedYears = valStr ? parseDurationInput(valStr, { preserveLegacyDecimal: true }) : null;
       if (parsedYears) {
+        const isExplicit =
+          parsedYears.hasExplicitMonths ||
+          ((hasExplicitYearsMonthsMeta(answers) || hasExplicitYearsMonthsMeta(getReportInputs())) &&
+            !String(valStr ?? "").includes("."));
         saveReportInputs({
           years: parsedYears.decimalYears,
-          yearsWhole: parsedYears.years,
-          months: parsedYears.months,
+          yearsWhole: isExplicit ? parsedYears.years : undefined,
+          months: isExplicit ? parsedYears.months : undefined,
           yearsText: parsedYears.text,
         });
       }
@@ -1642,18 +1704,27 @@ export default function CanadaReviewPage({
   const handleKeepUserValue = (id: string) => {
     const currentItem = items.find((i) => i.id === id);
     const cfg = CA_FIELD_CONFIGS[id];
-    let keptFormatted = currentItem?.inlineInputValue || currentItem?.value || "";
+    const rawKeep = currentItem?.inlineInputValue || currentItem?.value || "";
+    let keptFormatted = rawKeep;
     if (cfg?.type === "date" && keptFormatted.includes("-")) {
       keptFormatted = formatDateFromISO(keptFormatted);
     } else if (cfg?.formatSave) {
       keptFormatted = cfg.formatSave(keptFormatted);
     }
+    const parsedKeepYears = id === "years" ? parseDurationInput(rawKeep, { preserveLegacyDecimal: true }) : null;
+    const keepLegacy = Boolean(
+      id === "years" &&
+        parsedKeepYears &&
+        !parsedKeepYears.hasExplicitMonths &&
+        (currentItem?.isLegacyDecimal || parsedKeepYears.isLegacyDecimal),
+    );
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
         return {
           ...item,
           value: keptFormatted,
+          isLegacyDecimal: id === "years" ? keepLegacy : item.isLegacyDecimal,
           userChanged: false,
           userChangeAck: true,
           confirmed: true,
@@ -1662,12 +1733,16 @@ export default function CanadaReviewPage({
         };
       })
     );
-    syncResolvedInlineItem(id, "custom", keptFormatted);
+    syncResolvedInlineItem(id, "custom", id === "years" ? rawKeep : keptFormatted);
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
-      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: currentItem?.inlineInputValue || currentItem?.value }).catch(() => {});
+      const backendKeepVal =
+        id === "years" && parsedKeepYears
+          ? (parsedKeepYears.hasExplicitMonths ? rawKeep.trim() : parsedKeepYears.decimalYears)
+          : rawKeep;
+      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendKeepVal }).catch(() => {});
     }
   };
 
@@ -2949,13 +3024,21 @@ function ItemCardInlineEditor({
     }
     return item.value;
   });
+  const rawDurationInput = item.inlineInputValue ?? item.value;
+  const parsedDuration = isDurationItem ? parseDurationInput(rawDurationInput, { preserveLegacyDecimal: true }) : null;
+  const isLegacyDecimalInitial = Boolean(
+    isDurationItem &&
+      parsedDuration &&
+      !parsedDuration.hasExplicitMonths &&
+      (item.isLegacyDecimal ?? parsedDuration.isLegacyDecimal),
+  );
   const [yearsPart, setYearsPart] = useState(() => {
-    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
-    return parsed ? String(parsed.years) : "";
+    if (!isDurationItem || isLegacyDecimalInitial) return "";
+    return parsedDuration ? String(parsedDuration.years) : "";
   });
   const [monthsPart, setMonthsPart] = useState(() => {
-    const parsed = parseDurationInput(item.inlineInputValue ?? item.value);
-    return parsed ? String(parsed.months) : "";
+    if (!isDurationItem || isLegacyDecimalInitial) return "";
+    return parsedDuration ? String(parsedDuration.months) : "";
   });
   const [durationError, setDurationError] = useState<string | null>(null);
 
@@ -3028,17 +3111,24 @@ function ItemCardInlineEditor({
             />
           </div>
         ) : isDurationItem ? (
-          <YearsMonthsField
-            years={yearsPart}
-            months={monthsPart}
-            onChange={(nextY, nextM) => {
-              setYearsPart(nextY);
-              setMonthsPart(nextM);
-              setDurationError(null);
-            }}
-            error={durationError}
-            autoFocus
-          />
+          <div>
+            {isLegacyDecimalInitial && item.value && (
+              <p className="font-sans text-[12.5px] text-[#5A6B78] mb-2">
+                Current value: <strong className="text-[#062C55]">{item.value}</strong> (leave blank to keep, or enter years &amp; months)
+              </p>
+            )}
+            <YearsMonthsField
+              years={yearsPart}
+              months={monthsPart}
+              onChange={(nextY, nextM) => {
+                setYearsPart(nextY);
+                setMonthsPart(nextM);
+                setDurationError(null);
+              }}
+              error={durationError}
+              autoFocus
+            />
+          </div>
         ) : (
           <input
             type="text"
@@ -3056,13 +3146,18 @@ function ItemCardInlineEditor({
           type="button"
           onClick={() => {
             if (isDurationItem) {
+              if (isLegacyDecimalInitial && yearsPart.trim() === "" && monthsPart.trim() === "") {
+                setDurationError(null);
+                onSave(item.value, false);
+                return;
+              }
               const check = validateYearsMonthsStrings(yearsPart, monthsPart);
               if (!check.ok) {
                 setDurationError(check.error);
                 return;
               }
               setDurationError(null);
-              onSave(check.text, false);
+              onSave(`${check.yearsInt} years, ${check.monthsInt} months`, false);
               return;
             }
             onSave(localInput, false);

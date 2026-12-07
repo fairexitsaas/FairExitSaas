@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, detectIsUS, buildReportStepUrl } from "@/lib/report-storage";
-import { formatDurationValue } from "@/lib/duration";
+import { formatDurationForMeta } from "@/lib/duration";
 import { formatCourtDollarRangeK, normalizeDuplicateRangeText } from "@/lib/court-range";
 import { fairexit, FairExitApiError } from "@/lib/api/fairexit";
 import { useErrorModal } from "@/context/ErrorModalContext";
@@ -203,7 +203,11 @@ export default function ReportUploadPage({
     data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000,
     data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000,
   ) || `${minFormatted} – ${courtHighFormatted}`;
-  const uploadYearsShort = formatDurationValue(data.years, data.yearsWhole, data.months, "short") || `${data.years || (isUS ? 9 : 14)} yrs`;
+  const csAnswers = cs?.answers as Record<string, unknown> | undefined;
+  const hasCsYears = csAnswers?.years !== undefined && csAnswers?.years !== null;
+  const uploadYearsMeta = hasCsYears ? csAnswers : data;
+  const uploadYearsRaw = hasCsYears ? csAnswers?.years : data.years;
+  const uploadYearsShort = formatDurationForMeta(uploadYearsRaw, uploadYearsMeta, "short") || `${uploadYearsRaw || (isUS ? 9 : 14)} yrs`;
   const uploadCourtMonths = normalizeDuplicateRangeText(data.courtMonths || "15–21 mo");
 
   // Stepper labels based on country

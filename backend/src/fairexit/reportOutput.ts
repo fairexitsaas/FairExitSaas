@@ -12,7 +12,7 @@ import { reportQrSvg, reportLawyerUrl } from './reportQr'
 import type { SourceRow } from './regionData'
 import type { Jurisdiction } from './jurisdictions'
 import { resolveOfferAndPayments, summarizePayments, type ResolvedOfferTotals } from './payments'
-import { formatDurationValue } from './duration'
+import { formatDurationForMeta } from './duration'
 import { formatCourtDollarRangeExact, formatCourtMonthsRange, normalizeDuplicateRangeText } from './courtRange'
 
 export interface PaymentItemEntry {
@@ -416,7 +416,7 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
   const years = val('years') ?? confirmedDocYearsFromRows(rows) ?? a.years
   const age = val('age') ?? a.age
   const factorValues: Record<string, string> = {}
-  if (years != null) factorValues.service = formatDurationValue(years, a.yearsWhole, a.months, 'long') || `${years} years`
+  if (years != null) factorValues.service = formatDurationForMeta(years, a, 'long') || `${years} years`
   if (age != null) factorValues.age = String(age)
   if (val('role') || a.role) factorValues.job_level = String(val('role') || a.role)
   if (a.similar_jobs) factorValues.similar_jobs = String(a.similar_jobs).replace(/ similar jobs nearby$/, '')
@@ -674,17 +674,18 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     'Not stated'
 
   // 4. Service
+  const yearsMeta = a.years != null ? a : (m.input?.answers || a)
   const confirmedYearsRow = isRowConfirmed(cfRows.years) ? cfRows.years : null
   const confirmedYearsVal = confirmedYearsRow?.value ?? confirmedDocYearsFromRows(cfRows)
   let yearsStr = confirmedYearsVal != null
-    ? (formatDurationValue(confirmedYearsVal, confirmedYearsRow ? undefined : a.yearsWhole, confirmedYearsRow ? undefined : a.months, 'long') || `${confirmedYearsVal} years`)
+    ? (formatDurationForMeta(confirmedYearsVal, yearsMeta, 'long') || `${confirmedYearsVal} years`)
     : nb?.factorValues?.service
   if (!yearsStr && r.cover?.role_line) {
     const sm = r.cover.role_line.match(/\b(\d+(?:\.\d+)?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?service)?(?:\s*(?:,?\s*)\d+\s*(?:months?|mos?))?)/i)
     if (sm) yearsStr = sm[1]
   }
   if (!yearsStr && a.years != null) {
-    yearsStr = formatDurationValue(a.years, a.yearsWhole, a.months, 'long') || `${a.years} years`
+    yearsStr = formatDurationForMeta(a.years, yearsMeta, 'long') || `${a.years} years`
   }
   if (!yearsStr) yearsStr = 'Not stated'
 

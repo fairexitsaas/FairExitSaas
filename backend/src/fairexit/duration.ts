@@ -196,7 +196,8 @@ export function parseDurationQueryParams(
  */
 export function parseDurationInput(
   raw: unknown,
-): { years: number; months: number; decimalYears: number; text: string } | null {
+  opts?: { preserveLegacyDecimal?: boolean },
+): ParsedDurationInput | null {
   if (raw === null || raw === undefined || raw === '') return null
 
   if (typeof raw === 'object') {
@@ -210,7 +211,14 @@ export function parseDurationInput(
         ? 0
         : (parseValidWholeInt(rec.months) ?? 0)
     const dec = toDecimalYears(yInt, mInt)
-    return { years: yInt, months: mInt, decimalYears: dec, text: formatDuration(yInt, mInt) }
+    return {
+      years: yInt,
+      months: mInt,
+      decimalYears: dec,
+      text: formatDuration(yInt, mInt),
+      isLegacyDecimal: false,
+      hasExplicitMonths: true,
+    }
   }
 
   if (typeof raw === 'number') {
@@ -220,7 +228,11 @@ export function parseDurationInput(
       years: parts.years,
       months: parts.months,
       decimalYears: raw,
-      text: formatDurationValue(raw, undefined, undefined, 'long'),
+      text: opts?.preserveLegacyDecimal
+        ? formatLegacyDecimalDuration(raw, 'long')
+        : formatDurationValue(raw, undefined, undefined, 'long'),
+      isLegacyDecimal: true,
+      hasExplicitMonths: false,
     }
   }
 
@@ -232,38 +244,168 @@ export function parseDurationInput(
     if (!hasUnit) return null
     // Check explicit negative numbers
     if (/-\s*\d/.test(str)) return null
-    const ym = str.match(/(\d+)\s*(?:years?|yrs?)\b/i)
-    const mm = str.match(/(\d+)\s*(?:months?|mos?)\b/i)
-    if (!ym && !mm) {
-      // Allow decimal unit form like "14.6 years"
-      const decUnit = str.match(/^(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b/i)
+    const hasMonthWord = /\b(?:months?|mos?)\b/i.test(str)
+    if (!hasMonthWord) {
+      // Handle standalone year forms like "2.1 years", "4.5 years", or "2 years" BEFORE matching integer substrings
+      const decUnit = str.match(/^(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\.?$/i)
       if (!decUnit) return null
       const numVal = parseFloat(decUnit[1])
       if (!Number.isFinite(numVal) || numVal < 0 || numVal > 70) return null
       const parts = decimalToYearsAndMonths(numVal)
+      const hasDot = decUnit[1].includes('.')
       return {
         years: parts.years,
         months: parts.months,
         decimalYears: numVal,
-        text: formatDurationValue(numVal, undefined, undefined, 'long'),
+        text:
+          hasDot || opts?.preserveLegacyDecimal
+            ? formatLegacyDecimalDuration(numVal, 'long')
+            : formatDurationValue(numVal, undefined, undefined, 'long'),
+        isLegacyDecimal: true,
+        hasExplicitMonths: false,
       }
     }
+    if (/\d+\.\d+/.test(str)) return null
+    const ym = str.match(/(\d+)\s*(?:years?|yrs?)\b/i)
+    const mm = str.match(/(\d+)\s*(?:months?|mos?)\b/i)
+    if (!ym && !mm) return null
     const y = ym ? parseInt(ym[1], 10) : 0
     const m = mm ? parseInt(mm[1], 10) : 0
     if (!Number.isFinite(y) || y < 0 || y > 70 || !Number.isFinite(m) || m < 0 || m > 11) {
       return null
     }
     const dec = toDecimalYears(y, m)
-    return { years: y, months: m, decimalYears: dec, text: formatDuration(y, m) }
+    return {
+      years: y,
+      months: m,
+      decimalYears: dec,
+      text: formatDuration(y, m),
+      isLegacyDecimal: false,
+      hasExplicitMonths: true,
+    }
   }
 
-  const numeric = parseFloat(str.replace(/[,\s]/g, ''))
+  const cleaned = str.replace(/[,\s]/g, '')
+  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null
+  const numeric = parseFloat(cleaned)
   if (!Number.isFinite(numeric) || numeric < 0 || numeric > 70) return null
   const parts = decimalToYearsAndMonths(numeric)
   return {
     years: parts.years,
     months: parts.months,
     decimalYears: numeric,
-    text: formatDurationValue(numeric, undefined, undefined, 'long'),
+    text: opts?.preserveLegacyDecimal
+      ? formatLegacyDecimalDuration(numeric, 'long')
+      : formatDurationValue(numeric, undefined, undefined, 'long'),
+    isLegacyDecimal: true,
+    hasExplicitMonths: false,
   }
+}
+
+export interface DurationMetaLike {
+  years?: unknown
+  yearsWhole?: unknown
+  months?: unknown
+  yearsText?: unknown
+  years_text?: unknown
+  raw?: DurationMetaLike | null
+}
+
+export interface ParsedDurationInput {
+  years: number
+  months: number
+  decimalYears: number
+  text: string
+  isLegacyDecimal: boolean
+  hasExplicitMonths: boolean
+}
+
+function normalizeDurationMeta(meta?: DurationMetaLike | null): DurationMetaLike | null {
+  if (!meta) return null
+  const raw = meta.raw && typeof meta.raw === 'object' ? meta.raw : null
+  if (!raw) {
+    return {
+      ...meta,
+      yearsText: meta.yearsText ?? meta.years_text,
+    }
+  }
+  return {
+    years: meta.years ?? raw.years,
+    yearsWhole: meta.yearsWhole ?? raw.yearsWhole,
+    months: meta.months ?? raw.months,
+    yearsText: meta.yearsText ?? meta.years_text ?? raw.yearsText ?? raw.years_text,
+  }
+}
+
+export function hasExplicitYearsMonthsMeta(meta?: DurationMetaLike | null): boolean {
+  const m = normalizeDurationMeta(meta)
+  if (!m) return false
+  const yInt = parseValidWholeInt(m.yearsWhole)
+  const mRaw = m.months
+  const mEmpty = mRaw === '' || mRaw === null || mRaw === undefined
+  const mInt = mEmpty ? null : parseValidWholeInt(mRaw)
+  const mValid = mEmpty || (mInt !== null && mInt >= 0 && mInt <= 11)
+
+  if (yInt !== null && yInt <= 70 && mValid) return true
+  if (m.yearsWhole === '' || m.yearsWhole === null || m.yearsWhole === undefined) {
+    if (mInt !== null && mInt >= 0 && mInt <= 11) return true
+  }
+  if (typeof m.yearsText === 'string' && /\b(?:months?|mos?)\b/i.test(m.yearsText)) {
+    return true
+  }
+  return false
+}
+
+export function isLegacyDecimalDurationMeta(meta?: DurationMetaLike | null): boolean {
+  const m = normalizeDurationMeta(meta)
+  if (!m) return false
+  if (hasExplicitYearsMonthsMeta(m)) return false
+  if (m.years !== undefined && m.years !== null && m.years !== '') {
+    const n = typeof m.years === 'number' ? m.years : parseFloat(String(m.years))
+    if (Number.isFinite(n) && n >= 0) return true
+  }
+  if (typeof m.yearsText === 'string' && m.yearsText.trim() !== '') {
+    return true
+  }
+  return false
+}
+
+export function formatDurationForMeta(
+  decimalYears: unknown,
+  meta?: DurationMetaLike | null,
+  style: 'long' | 'short' = 'long',
+): string {
+  const num = typeof decimalYears === 'number' ? decimalYears : parseFloat(String(decimalYears ?? ''))
+  if (!Number.isFinite(num) || num < 0) return ''
+  const m = normalizeDurationMeta(meta)
+
+  if (m?.years !== undefined && m.years !== null && m.years !== '') {
+    const metaNum = typeof m.years === 'number' ? m.years : parseFloat(String(m.years))
+    if (Number.isFinite(metaNum) && Math.abs(metaNum - num) >= 0.0005) {
+      return formatDurationValue(num, undefined, undefined, style)
+    }
+  }
+
+  if (hasExplicitYearsMonthsMeta(m)) {
+    const yExplicit = parseValidWholeInt(m?.yearsWhole)
+    const mRaw = m?.months
+    const mExplicit =
+      mRaw === '' || mRaw === null || mRaw === undefined
+        ? (yExplicit !== null ? 0 : null)
+        : parseValidWholeInt(mRaw)
+    if (yExplicit !== null || (mExplicit !== null && mExplicit >= 0 && mExplicit <= 11)) {
+      const yFinal = yExplicit ?? 0
+      const mFinal = mExplicit ?? 0
+      if (Math.abs(toDecimalYears(yFinal, mFinal) - num) < 0.0005) {
+        return formatDuration(yFinal, mFinal, style)
+      }
+    }
+    return formatDurationValue(num, undefined, undefined, style)
+  }
+
+  if (m && isLegacyDecimalDurationMeta({ ...m, years: m.years ?? num })) {
+    return formatLegacyDecimalDuration(num, style)
+  }
+
+  return formatDurationValue(num, undefined, undefined, style)
 }
