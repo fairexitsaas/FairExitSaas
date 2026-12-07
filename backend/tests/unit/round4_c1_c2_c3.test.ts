@@ -1,6 +1,9 @@
 import fs from 'fs'
 import path from 'path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { InlineOfferConflictBanner } from '../../../src/components/report/InlineOfferConflictBanner'
 import { buildJurisdiction } from '../../src/fairexit/jurisdictions'
 import { sourcesFor } from '../../src/fairexit/regionData'
 import { computeFreeResult } from '../../src/fairexit/freeCheck'
@@ -149,16 +152,25 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
         check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
       }
 
-      // Confirmation screen ("Money offered") derives summed offer total $53,678, NOT $5,000
+      // Confirmation screen ("Money offered") derives all three figures without presenting $53,678 as guaranteed
       const confList = conflicts(ctx)
       const offerConf = confList.find((c) => c.key === 'offer_amount')
       expect(offerConf?.document.value).toBe(53678)
-      expect(offerConf?.document.display).toContain('$53,678')
+      expect(offerConf?.document.display).toContain('$48,678 paid either way')
+      expect(offerConf?.document.display).toContain('$5,000 conditional on signing')
+      expect(offerConf?.document.display).toContain('$53,678 total if signed')
+      expect(offerConf?.document.offerBreakdown?.paidEitherWay).toBe(48678)
+      expect(offerConf?.document.offerBreakdown?.conditionalAdded).toBe(5000)
+      expect(offerConf?.document.offerBreakdown?.ifSigned).toBe(53678)
 
       // Confirm all and build Call B input + report
       const model = buildModel(ctx)
       expect(model.paymentsSummary.paidEitherWay).toBe(48678)
       expect(model.paymentsSummary.ifSigned).toBe(53678)
+      const offerRow = model.groups.flatMap((g) => g.rows).find((r) => r.key === 'offer_amount') as any
+      expect(offerRow?.display).toContain('$48,678 paid either way')
+      expect(offerRow?.display).toContain('$5,000 conditional on signing')
+      expect(offerRow?.display).toContain('$53,678 total if signed')
 
       setRow(ctx, 'offer_amount', 53678, 'confirmed')
       autoConfirmAll(ctx)
@@ -170,7 +182,11 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       const callBIn = buildCallBInput(c, ctx)
       const nums = reportNumbers(callBIn.input)!
       expect(nums.offer).toBe(53678)
+      expect(nums.guaranteedOffer).toBe(48678)
+      expect(nums.gauge?.offer).toBe(48678)
+      expect(nums.gauge?.label).toBe('Your offer — below the legal minimum')
       expect(nums.payments?.paidEitherWay).toBe(48678)
+      expect(nums.payments?.conditionalAdded).toBe(5000)
       expect(nums.payments?.ifSigned).toBe(53678)
 
       const report = makeReportPayload({
@@ -201,10 +217,18 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
         input: callBIn.input,
       })
 
-      // Check all HTML locations consistently report $53,678 and $48,678 paid either way
-      expect(html).toContain('$53,678')
-      expect(html).toContain('$48,678 paid either way')
-      expect(html).toContain('Offer $53,678')
+      // Check all HTML locations use guaranteed $48,678 for gauge/minimum/shortfall while labelling $5,000 & $53,678 separately
+      const minShortfall = Math.round(nums.minimum.amount! - 48678)
+      const minShortfallStr = `$${minShortfall.toLocaleString()}`
+      expect(html).toContain('$48,678 paid either way · $53,678 if you sign')
+      expect(html).toContain('<span class="gl-lead">Your offer —</span> below the legal minimum')
+      expect(html).toContain(`Your guaranteed offer (<b>$48,678</b> paid either way) is <b>${minShortfallStr} below the minimum</b> ($53,678 total if you sign, including $5,000 conditional on signing).`)
+      expect(html).toContain('Offer $48,678')
+      expect(html).not.toContain('Offer $53,678')
+      expect(html).toContain('You get $53,678 if you sign ($48,678 paid either way + $5,000 conditional on signing).')
+      expect(html).toContain('$48,678 paid either way · $53,678 if signed')
+      expect(html).toContain('$48,678 guaranteed (paid either way) + $5,000 conditional on signing = $53,678 total if signed')
+      expect(html).toContain('Total paid either way</span><b>$48,678</b>')
       expect(html).toContain('Total if you sign</span><b>$53,678</b>')
       expect(html).not.toContain('Offer $5,000')
       expect(html).not.toContain('Your offer is <b>$5,000</b>')
@@ -213,6 +237,10 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       // Frontend mirror agreement
       const feOffer = feResolveDocOffer(callA.facts)
       expect(feOffer.amount).toBe(53678)
+      expect(feOffer.paidEitherWay).toBe(48678)
+      expect(feOffer.conditionalAdded).toBe(5000)
+      expect(feOffer.ifSigned).toBe(53678)
+      expect(feOffer.hasConditionalSplit).toBe(true)
       expect(feOffer.summary.paidEitherWay).toBe(48678)
       expect(feOffer.summary.ifSigned).toBe(53678)
     })
@@ -246,6 +274,8 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       const callBIn = buildCallBInput(c, ctx)
       const nums = reportNumbers(callBIn.input)!
       expect(nums.offer).toBe(6538)
+      expect(nums.guaranteedOffer).toBe(3269)
+      expect(nums.gauge?.offer).toBe(3269)
 
       const html = renderReportHtml(
         makeReportPayload({
@@ -264,7 +294,9 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
           input: callBIn.input,
         },
       )
-      expect(html).toContain('$6,538')
+      expect(html).toContain('$3,269 paid either way · $6,538 if you sign')
+      expect(html).toContain('Offer $3,269')
+      expect(html).toContain('You get $6,538 if you sign ($3,269 paid either way + $3,269 conditional on signing).')
       expect(html).not.toContain('Your offer is $3,269.')
     })
 
@@ -295,6 +327,8 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       const callBIn = buildCallBInput(c, ctx)
       const nums = reportNumbers(callBIn.input)!
       expect(nums.offer).toBe(20923)
+      expect(nums.guaranteedOffer).toBe(5231)
+      expect(nums.gauge?.offer).toBe(5231)
 
       const html = renderReportHtml(
         makeReportPayload({
@@ -318,8 +352,9 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
           input: callBIn.input,
         },
       )
-      expect(html).toContain('$20,923')
-      expect(html).toContain('$5,231 paid either way')
+      expect(html).toContain('$5,231 paid either way · $20,923 if you sign')
+      expect(html).toContain('Offer $5,231')
+      expect(html).toContain('You get $20,923 if you sign ($5,231 paid either way + $15,692 conditional on signing).')
       expect(html).not.toContain('Total if you sign</span><b>$15,692')
       expect(html).not.toContain('Your offer is $15,692.')
     })
@@ -367,6 +402,20 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
 
       const nums = reportNumbers(callBIn.input)!
       expect(nums.offer).toBe(23800)
+      expect(nums.guaranteedOffer).toBe(23800)
+      expect(nums.gauge?.offer).toBe(23800)
+      expect(nums.payments?.paidEitherWay).toBe(5231)
+      expect(nums.payments?.conditionalAdded).toBe(15692)
+      expect(nums.payments?.ifSigned).toBe(20923)
+      expect(nums.payments?.isUserOverride).toBe(true)
+
+      const overrideModel = buildModel(ctx)
+      const overrideRow = overrideModel.groups.flatMap((g) => g.rows).find((r) => r.key === 'offer_amount') as any
+      expect(overrideRow?.display).toBe('$23,800')
+      expect(overrideRow?.docDisplay).toContain('$5,231 paid either way')
+      expect(overrideRow?.docDisplay).toContain('$15,692 conditional on signing')
+      expect(overrideRow?.docDisplay).toContain('$20,923 total if signed')
+      expect(overrideRow?.offerBreakdown?.isUserOverride).toBe(true)
 
       const html = renderReportHtml(
         makeReportPayload({
@@ -467,9 +516,219 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
 
       expect(html).toContain('Owed to you anyway')
       expect(html).toContain('$9,023')
+      expect(html).toContain('Offer $11,538')
       expect(html).toContain('Total paid either way</span><b>$11,538')
       expect(html).toContain('Total if you sign</span><b>$20,000')
       expect(html).not.toContain('$29,023')
+    })
+
+    it('Test 2 (No conditional payment): both totals are equal and display without spurious conditional split', () => {
+      const callA: CallAOutput = {
+        facts: [
+          { key: 'payment_items', value: 'Termination pay | $17,308 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Severance pay | $31,370 | Paid either way', document: 'letter', where: 'p.1' },
+        ],
+        missing: [],
+      }
+      const answers = { province: 'ON', age: 52, years: 14, salary: 120000, payroll: 'yes', offer: 48678 }
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers,
+        callA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      expect(conflicts(ctx).find((x) => x.key === 'offer_amount')).toBeUndefined()
+      const model = buildModel(ctx)
+      const offerRow = model.groups.flatMap((g) => g.rows).find((r) => r.key === 'offer_amount') as any
+      expect(offerRow?.display).toBe('$48,678')
+      expect(offerRow?.offerBreakdown?.hasConditionalSplit).toBe(false)
+
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+      const jON = buildJurisdiction('CA-ON')!
+      const c = makeBaseCase({ jurisdiction_code: 'CA-ON', jurisdiction: jON, answers, call_a: callA, check_state: ctx.check })
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+      expect(nums.offer).toBe(48678)
+      expect(nums.guaranteedOffer).toBe(48678)
+      expect(nums.gauge?.offer).toBe(48678)
+      expect(nums.payments?.paidEitherWay).toBe(48678)
+      expect(nums.payments?.conditionalAdded).toBe(0)
+      expect(nums.payments?.ifSigned).toBe(48678)
+
+      const html = renderReportHtml(
+        makeReportPayload({
+          payments: {
+            unconditional: [
+              { label: 'Termination pay', amount: 17308 },
+              { label: 'Severance pay', amount: 31370 },
+            ],
+            conditional: [],
+            total_unconditional: 48678,
+            total_if_signed: 48678,
+          },
+          checks: [{ topic: 'Their offer', letter_says: '$48,678', status: 'ok', source_id: 'DOC-LETTER' }],
+        }),
+        {
+          reportId: 'FX-NO-COND',
+          jurisdiction: jON,
+          sources: sourcesFor('CA-ON'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: nums,
+          answers: callBIn.input.answers as Record<string, unknown>,
+          input: callBIn.input,
+        },
+      )
+      expect(html).toContain('<span class="glance-col-val bold">$48,678</span>')
+      expect(html).toContain('Offer $48,678')
+      expect(html).toContain('You get $48,678. It gives up the contract question.')
+      expect(html).not.toContain('conditional on signing')
+    })
+
+    it('Test 3 (Legal minimum boundary): never marks legal minimum met when only conditional payment pushes ifSigned above minimum', () => {
+      // Ontario profile where legal minimum ($48,894) sits ABOVE paidEitherWay ($48,678) and BELOW ifSigned ($53,678)
+      const callA: CallAOutput = {
+        facts: [
+          { key: 'payment_items', value: 'Termination pay | $17,308 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Severance pay | $31,370 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Goodwill payment | $5,000 | Only if you sign', document: 'letter', where: 'p.2' },
+        ],
+        missing: [],
+      }
+      const answers = { province: 'ON', age: 54, years: 14.5, salary: 113000, payroll: 'yes', offer: 48678 }
+      const ctx: CheckCtx = {
+        country: 'CA',
+        answers,
+        callA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      autoConfirmAll(ctx)
+      ctx.check.attested = true
+      const jON = buildJurisdiction('CA-ON')!
+      const c = makeBaseCase({ jurisdiction_code: 'CA-ON', jurisdiction: jON, answers, call_a: callA, check_state: ctx.check })
+      const callBIn = buildCallBInput(c, ctx)
+      const nums = reportNumbers(callBIn.input)!
+
+      expect(nums.minimum.amount!).toBeGreaterThan(48678)
+      expect(nums.minimum.amount!).toBeLessThan(53678)
+      expect(nums.gauge?.offer).toBe(48678)
+      expect(nums.gauge?.position).toBe(0)
+      expect(nums.gauge?.label).toBe('Your offer — below the legal minimum')
+
+      const html = renderReportHtml(
+        makeReportPayload({
+          payments: {
+            unconditional: [
+              { label: 'Termination pay', amount: 17308 },
+              { label: 'Severance pay', amount: 31370 },
+            ],
+            conditional: [{ label: 'Goodwill payment', amount: 5000 }],
+          },
+        }),
+        {
+          reportId: 'FX-ON-MIN-BOUNDARY',
+          jurisdiction: jON,
+          sources: sourcesFor('CA-ON'),
+          rulesAsOf: '2026-12-01',
+          attestedAt: '2026-12-01',
+          generatedAt: '2026-12-01',
+          numbers: nums,
+          answers: callBIn.input.answers as Record<string, unknown>,
+          input: callBIn.input,
+        },
+      )
+      const gap = Math.round(nums.minimum.amount! - 48678)
+      const gapStr = `$${gap.toLocaleString()}`
+      expect(html).toContain('<span class="gl-lead">Your offer —</span> below the legal minimum')
+      expect(html).not.toContain('on the low end')
+      expect(html).toContain(`Your guaranteed offer (<b>$48,678</b> paid either way) is <b>${gapStr} below the minimum</b> ($53,678 total if you sign, including $5,000 conditional on signing).`)
+      expect(html).toContain('Offer $48,678')
+      expect(html).not.toContain('Offer $53,678')
+    })
+
+    it('Test 4 (Confirmation screen & UI): renders paid either way, conditional on signing, and total if signed separately across CA and US', () => {
+      const caCallA: CallAOutput = {
+        facts: [
+          { key: 'offer_amount', value: '$5,000', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Termination pay | $17,308 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Severance pay | $31,370 | Paid either way', document: 'letter', where: 'p.1' },
+          { key: 'payment_items', value: 'Goodwill payment | $5,000 | Only if you sign', document: 'letter', where: 'p.2' },
+        ],
+        missing: [],
+      }
+
+      // Entering guaranteed amount ($48,678) or if-signed ($53,678) does not falsely conflict; other values do
+      const ctxGuaranteedMatch: CheckCtx = {
+        country: 'CA',
+        answers: { province: 'ON', age: 52, years: 14, salary: 120000, offer: 48678 },
+        callA: caCallA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      expect(conflicts(ctxGuaranteedMatch).find((x) => x.key === 'offer_amount')).toBeUndefined()
+
+      // Different user answer ($50,000) shows red conflict banner with all 3 figures distinguished
+      const ctxMismatch: CheckCtx = {
+        country: 'CA',
+        answers: { province: 'ON', age: 52, years: 14, salary: 120000, offer: 50000 },
+        callA: caCallA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      const mismatchModel = buildModel(ctxMismatch)
+      const offerConf = mismatchModel.conflicts.find((x) => x.key === 'offer_amount')
+      expect(offerConf?.document.offerBreakdown).toMatchObject({
+        paidEitherWay: 48678,
+        conditionalAdded: 5000,
+        ifSigned: 53678,
+        hasConditionalSplit: true,
+      })
+
+      const bannerMarkup = renderToStaticMarkup(
+        React.createElement(InlineOfferConflictBanner, {
+          docSourceText: 'Your letter says:',
+          docDisplay: '$53,678',
+          docBreakdown: offerConf!.document.offerBreakdown!,
+          docQuote: offerConf?.document.quote || undefined,
+          keepDisplay: '$50,000',
+          onUseDocument: () => {},
+          onKeepCurrent: () => {},
+          onAddClearerCopy: () => {},
+        }),
+      )
+      expect(bannerMarkup).toContain('Paid either way:')
+      expect(bannerMarkup).toContain('$48,678')
+      expect(bannerMarkup).toContain('Conditional on signing:')
+      expect(bannerMarkup).toContain('+$5,000')
+      expect(bannerMarkup).toContain('Total if signed:')
+      expect(bannerMarkup).toContain('$53,678')
+      expect(bannerMarkup).toContain('Use document ($48,678 either way · $53,678 if signed)')
+
+      // US agreement with $0 guaranteed + $20,192 conditional on signing
+      const usCallA: CallAOutput = {
+        facts: [
+          { key: 'offer_amount', value: '$20,192', document: 'agreement', where: 'Sec. 2' },
+          { key: 'payment_items', value: 'Severance lump sum | $20,192 | Only if you sign', document: 'agreement', where: 'Sec. 2' },
+        ],
+        missing: [],
+      }
+      const usCtx: CheckCtx = {
+        country: 'US',
+        answers: { usState: 'New York', age: 45, years: 6, salary: 175000, offer: 20192 },
+        callA: usCallA,
+        contractStatus: 'never',
+        check: { rows: {}, attested: false, attested_at: null, dismissed: [] },
+      }
+      expect(conflicts(usCtx).find((x) => x.key === 'offer_amount')).toBeUndefined()
+      const usModel = buildModel(usCtx)
+      const usRow = usModel.groups.flatMap((g) => g.rows).find((r) => r.key === 'offer_amount') as any
+      expect(usRow?.display).toContain('$0 paid either way')
+      expect(usRow?.display).toContain('$20,192 conditional on signing')
+      expect(usRow?.display).toContain('$20,192 total if signed')
     })
   })
 

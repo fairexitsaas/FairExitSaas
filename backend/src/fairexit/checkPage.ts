@@ -530,7 +530,20 @@ function rowRequired(ctx: CheckCtx, d: RowDef): boolean {
   return d.required ? d.required(ctx) : true
 }
 
-function offerFactFromPayments(ctx: CheckCtx): { docValue: number; quote: string | null; where: string | null; source: RowSource } | null {
+interface OfferPaymentFact {
+  docValue: number
+  paidEitherWay: number
+  conditionalAdded: number
+  ifSigned: number
+  owedAnywayTotal: number
+  hasOfferPayments: boolean
+  hasConditionalSplit: boolean
+  quote: string | null
+  where: string | null
+  source: RowSource
+}
+
+function offerFactFromPayments(ctx: CheckCtx): OfferPaymentFact | null {
   const payFacts = paymentItemFacts(ctx)
   if (!payFacts.length) return null
   const summary = summarizePayments(null, payFacts)
@@ -543,6 +556,12 @@ function offerFactFromPayments(ctx: CheckCtx): { docValue: number; quote: string
       .map((item) => `${item.label} ($${Math.round(item.amount!).toLocaleString()})`)
     return {
       docValue: summary.ifSigned,
+      paidEitherWay: summary.paidEitherWay,
+      conditionalAdded: summary.conditionalAdded,
+      ifSigned: summary.ifSigned,
+      owedAnywayTotal: summary.owedAnywayTotal,
+      hasOfferPayments: true,
+      hasConditionalSplit: summary.conditionalAdded > 0,
       quote: quoteParts.length > 0 ? quoteParts.join(' + ') : (offerFacts[0]?.quote ?? null),
       where: fallbackWhere,
       source: fallbackSource,
@@ -551,10 +570,26 @@ function offerFactFromPayments(ctx: CheckCtx): { docValue: number; quote: string
   if (summary.hasOwedAnyway) {
     const rawOffer = offerFacts[0] ? parseMoney(String(offerFacts[0].value)) : null
     if (rawOffer !== null && Math.abs(rawOffer - summary.owedAnywayTotal) <= 1) {
-      return { docValue: 0, quote: offerFacts[0]?.quote ?? null, where: fallbackWhere, source: fallbackSource }
+      return {
+        docValue: 0,
+        paidEitherWay: 0,
+        conditionalAdded: 0,
+        ifSigned: 0,
+        owedAnywayTotal: summary.owedAnywayTotal,
+        hasOfferPayments: false,
+        hasConditionalSplit: false,
+        quote: offerFacts[0]?.quote ?? null,
+        where: fallbackWhere,
+        source: fallbackSource,
+      }
     }
   }
   return null
+}
+
+function formatOfferBreakdownDisplay(b: OfferPaymentBreakdown, country: Country, suffix?: string): string {
+  const base = `${fmtMoney(b.paidEitherWay, country)} paid either way · ${fmtMoney(b.conditionalAdded, country)} conditional on signing · ${fmtMoney(b.ifSigned, country)} total if signed`
+  return suffix ? `${base} ${suffix}` : base
 }
 
 /** Lazily creates the stored record for a row (mirrors rec() in the prototype). */
@@ -766,11 +801,21 @@ export function extractedAnnualPayFact(ctx: CheckCtx): { value: number; document
 // ---------------------------------------------------------------------------
 // conflicts ("Check these first") and missing ("We need one more number")
 // ---------------------------------------------------------------------------
+export interface OfferPaymentBreakdown {
+  paidEitherWay: number
+  conditionalAdded: number
+  ifSigned: number
+  owedAnywayTotal: number
+  hasOfferPayments: boolean
+  hasConditionalSplit: boolean
+  isUserOverride?: boolean
+}
+
 export interface ConflictCard {
   key: string
   title: string
   lead: string
-  document: { value: unknown; display: string; quote: string | null; where: string | null; label: string }
+  document: { value: unknown; display: string; quote: string | null; where: string | null; label: string; offerBreakdown?: OfferPaymentBreakdown | null }
   answers: { value: unknown; display: string; label: string }
 }
 
@@ -783,15 +828,39 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
     if (o.status || dismissed.has(d.key) || o.doc_value === null || o.doc_value === undefined) continue
     const told = d.told(ctx.answers)
     if (!told) continue
-    const ok = d.match ? d.match(told.v, o.doc_value) : told.v === o.doc_value
-    if (ok) continue
+    const payOffer = d.key === 'offer_amount' ? offerFactFromPayments(ctx) : null
+    const baseOk = d.match ? d.match(told.v, o.doc_value) : told.v === o.doc_value
+    const matchesGuaranteed = Boolean(payOffer?.hasOfferPayments && payOffer.paidEitherWay > 0 && Math.abs(Number(told.v) - payOffer.paidEitherWay) < 1)
+    if (baseOk || matchesGuaranteed) continue
     const w = docWord(ctx, String(o.source))
     let lead = `Your ${w} and your answers don't match.`
     if (d.key === 'offer_amount') lead = `Your ${w} and your answers give different amounts.`
     if (d.key === 'min_only_clause') lead = told.v === 'no' ? "You told us your contract doesn't limit you. Your contract seems to." : "You weren't sure. Your contract seems to."
+    const offerBreakdown: OfferPaymentBreakdown | null = payOffer
+      ? {
+          paidEitherWay: payOffer.paidEitherWay,
+          conditionalAdded: payOffer.conditionalAdded,
+          ifSigned: payOffer.ifSigned,
+          owedAnywayTotal: payOffer.owedAnywayTotal,
+          hasOfferPayments: payOffer.hasOfferPayments,
+          hasConditionalSplit: payOffer.hasConditionalSplit,
+          isUserOverride: false,
+        }
+      : null
+    const docDisplayStr =
+      offerBreakdown?.hasConditionalSplit
+        ? formatOfferBreakdownDisplay(offerBreakdown, ctx.country)
+        : display(ctx, d, o.doc_value)
     out.push({
       key: d.key, title: d.label, lead,
-      document: { value: o.doc_value, display: display(ctx, d, o.doc_value), quote: o.quote, where: o.where, label: `Your ${w} says` },
+      document: {
+        value: o.doc_value,
+        display: docDisplayStr,
+        quote: o.quote,
+        where: o.where,
+        label: `Your ${w} says`,
+        ...(offerBreakdown ? { offerBreakdown } : {}),
+      },
       answers: { value: told.v, display: told.t, label: 'You told us' },
     })
   }
@@ -952,11 +1021,41 @@ export function changesCount(ctx: CheckCtx): number {
 
 export function buildModel(ctx: CheckCtx) {
   const defs = rowDefsFor(ctx).filter((d) => rowVisible(ctx, d))
+  const payOffer = offerFactFromPayments(ctx)
+  const usPaySalary = ctx.country === 'US' ? num(ctx.answers.salary) : null
   const rows = defs.map((d) => {
     const o = rec(ctx, d.key)
     const value = current(ctx, d)
     const f = d.source === 'answers' ? null : factFor(ctx, d)
     const notAdded = noContractRow(ctx, d)
+    const isCorrected = o.status === 'corrected'
+    const offerBreakdown: OfferPaymentBreakdown | null =
+      d.key === 'offer_amount' && payOffer
+        ? {
+            paidEitherWay: payOffer.paidEitherWay,
+            conditionalAdded: payOffer.conditionalAdded,
+            ifSigned: payOffer.ifSigned,
+            owedAnywayTotal: payOffer.owedAnywayTotal,
+            hasOfferPayments: payOffer.hasOfferPayments,
+            hasConditionalSplit: payOffer.hasConditionalSplit,
+            isUserOverride: isCorrected,
+          }
+        : null
+    const usWeeksSuffix =
+      ctx.country === 'US' && offerBreakdown?.hasConditionalSplit && usPaySalary && offerBreakdown.ifSigned > 0
+        ? `(about ${Math.round(offerBreakdown.ifSigned / (usPaySalary / 52))} weeks)`
+        : undefined
+    const rowDisplay = notAdded
+      ? 'Not added'
+      : offerBreakdown?.hasConditionalSplit && !isCorrected
+        ? formatOfferBreakdownDisplay(offerBreakdown, ctx.country, usWeeksSuffix)
+        : display(ctx, d, value)
+    const rowDocDisplay =
+      o.doc_value === null || o.doc_value === undefined
+        ? null
+        : offerBreakdown?.hasConditionalSplit
+          ? formatOfferBreakdownDisplay(offerBreakdown, ctx.country)
+          : display(ctx, d, o.doc_value)
     return {
       key: d.key,
       group: d.group,
@@ -967,9 +1066,10 @@ export function buildModel(ctx: CheckCtx) {
       sourceLine: d.source === 'answers' ? 'From your answers' : o.where,
       isDocumentRow: d.source !== 'answers',
       value: notAdded ? null : value,
-      display: notAdded ? 'Not added' : display(ctx, d, value),
+      display: rowDisplay,
       docValue: o.doc_value,
-      docDisplay: o.doc_value === null || o.doc_value === undefined ? null : display(ctx, d, o.doc_value),
+      docDisplay: rowDocDisplay,
+      ...(offerBreakdown ? { offerBreakdown } : {}),
       userValue: o.user_value,
       quote: o.quote,
       where: o.where,
@@ -983,7 +1083,7 @@ export function buildModel(ctx: CheckCtx) {
       needsChangeAck: needsAck(o),
       changeAckText: o.status === 'corrected' ? CHANGE_ACK_TEXT : null,
       changeLine: o.status === 'corrected' && o.doc_value !== null && o.doc_value !== undefined
-        ? `Your ${docWord(ctx, String(o.source))}: ${display(ctx, d, o.doc_value)} → Your value: ${display(ctx, d, o.value)}`
+        ? `Your ${docWord(ctx, String(o.source))}: ${rowDocDisplay || display(ctx, d, o.doc_value)} → Your value: ${display(ctx, d, o.value)}`
         : null,
       pendingSecondLook: o.pending
         ? {

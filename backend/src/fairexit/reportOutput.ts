@@ -361,6 +361,7 @@ export interface ReportNumbers {
   minimum: { amount: number | null; weeks: number | null; terminationWeeks?: number | null; severanceWeeks?: number | null; weeklyPay?: number | null; none: boolean; statute_short?: string; arithmetic?: string }
   range: { low: number; high: number; lowMonths: number; highMonths: number; basis: string } | null
   offer: number | null
+  guaranteedOffer?: number | null
   payments?: { paidEitherWay: number; ifSigned: number; conditionalAdded: number; owedAnywayTotal: number; isUserOverride: boolean } | null
   gauge: { low: number; high: number; offer: number; position: number; label: string } | null
   factorValues: Record<string, string>
@@ -399,18 +400,22 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
     fallbackAnswerOffer: input.answers?.offer,
   })
   const offer = resolvedOffer.offerAmount
+  const guaranteedOffer =
+    !resolvedOffer.isUserOverride && resolvedOffer.payments.hasOfferPayments
+      ? resolvedOffer.paidEitherWay
+      : offer
   const range = input.range && Number.isFinite(input.range.high) ? input.range : null
   let gauge: ReportNumbers['gauge'] = null
-  if (country === 'CA' && range && n(m.amount) !== null && offer !== null && range.high > m.amount) {
-    const position = Math.max(0, Math.min(1, (offer - m.amount) / (range.high - m.amount)))
-    const label = offer < m.amount
+  if (country === 'CA' && range && n(m.amount) !== null && guaranteedOffer !== null && range.high > m.amount) {
+    const position = Math.max(0, Math.min(1, (guaranteedOffer - m.amount) / (range.high - m.amount)))
+    const label = guaranteedOffer < m.amount
       ? 'Your offer — below the legal minimum'
       : position < 1 / 3
         ? 'Your offer — on the low end'
         : position < 2 / 3
           ? 'Your offer — in the middle'
           : 'Your offer — on the high end'
-    gauge = { low: m.amount, high: range.high, offer, position, label }
+    gauge = { low: m.amount, high: range.high, offer: guaranteedOffer, position, label }
   }
   const a = input.answers || {}
   const years = val('years') ?? confirmedDocYearsFromRows(rows) ?? a.years
@@ -425,6 +430,7 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
     minimum: { amount: n(m.amount), weeks: n(m.weeks), terminationWeeks: n(m.terminationWeeks), severanceWeeks: n(m.severanceWeeks), weeklyPay: n(m.weekly_pay), none: !!m.none, statute_short: m.statute_short, arithmetic: m.arithmetic },
     range: range ? { low: range.low, high: range.high, lowMonths: range.lowMonths, highMonths: range.highMonths, basis: range.basis } : null,
     offer,
+    guaranteedOffer,
     ...(resolvedOffer.payments.hasAnyPayments
       ? {
           payments: {
@@ -719,12 +725,16 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const conditionalAdded = resolvedOffer.conditionalAdded
   const owedAnywayTotal = resolvedOffer.owedAnywayTotal
   const isUserOverride = resolvedOffer.isUserOverride
+  const hasOfferPayments = resolvedOffer.payments.hasOfferPayments
+  const hasConditionalSplit = !isUserOverride && hasOfferPayments && conditionalAdded > 0
   const paidEitherWayStr = paidEitherWay > 0 ? money(paidEitherWay) : '$0'
   const ifSignedStr = ifSigned > 0 ? money(ifSigned) : '$0'
-  const offerGlanceStr =
-    !isUserOverride && resolvedOffer.payments.hasOfferPayments && paidEitherWay > 0 && conditionalAdded > 0 && offerNum === ifSigned
-      ? `${offerStr} (${paidEitherWayStr} paid either way)`
-      : offerStr
+  const conditionalAddedStr = conditionalAdded > 0 ? money(conditionalAdded) : '$0'
+  const comparativeOfferNum = hasOfferPayments && !isUserOverride ? paidEitherWay : offerNum
+  const comparativeOfferStr = comparativeOfferNum != null ? money(comparativeOfferNum) : offerStr
+  const offerGlanceStr = hasConditionalSplit
+    ? `${paidEitherWayStr} paid either way · ${ifSignedStr} if you sign`
+    : offerStr
 
   // Check if offer is additional to minimum
   const isOfferAdditional = /additional to|on top of/i.test(offerCheck?.letter_says || '') || /on top of/i.test(r.glance || '')
@@ -798,13 +808,18 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     offerNum,
     offerStr,
     offerGlanceStr,
+    comparativeOfferNum,
+    comparativeOfferStr,
     paidEitherWay,
     ifSigned,
     conditionalAdded,
     owedAnywayTotal,
     isUserOverride,
+    hasOfferPayments,
+    hasConditionalSplit,
     paidEitherWayStr,
     ifSignedStr,
+    conditionalAddedStr,
     resolvedOffer,
     isOfferAdditional,
     minAmount,
@@ -1275,10 +1290,10 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const minAmt = dyn.minAmtStr
     const highAmt = dyn.highAmt
     const lowAmt = dyn.lowAmt
-    const offerAmt = dyn.offerStr
+    const offerAmt = dyn.comparativeOfferStr || dyn.offerStr
     const courtRangeExactStr = dyn.rangeExactStr || (lowAmt ? `${lowAmt}–${highAmt}` : highAmt)
     const overallRangeStr = formatCourtDollarRangeExact(dyn.minAmount, dyn.rangeHigh, money) || `${minAmt} – ${highAmt}`
-    const offerNumForGauge = dyn.offerNum
+    const offerNumForGauge = dyn.comparativeOfferNum
     const rangeDenom = dyn.rangeHigh > dyn.minAmount ? (dyn.rangeHigh - dyn.minAmount) : 0
     const gaugePos = rangeDenom > 0 && offerNumForGauge !== null
       ? Math.max(0, Math.min(1, (offerNumForGauge - dyn.minAmount) / rangeDenom))
@@ -1305,13 +1320,17 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const needleLead = dashAt > 0 ? needleText.slice(0, dashAt + 1) : ''
     const needleRest = dashAt > 0 ? needleText.slice(dashAt + 1) : needleText
 
-    const userOffer = dyn.offerNum
+    const userOffer = dyn.comparativeOfferNum
     const offerStatusDesc = dyn.isOfferAdditional
-      ? `Your letter offers <b>${offerAmt} on top of the legal minimum</b>.`
+      ? (dyn.hasConditionalSplit
+          ? `Your letter offers <b>${dyn.paidEitherWayStr} paid either way</b> on top of the legal minimum (${dyn.ifSignedStr} total if you sign, including ${dyn.conditionalAddedStr} conditional on signing).`
+          : `Your letter offers <b>${offerAmt} on top of the legal minimum</b>.`)
       : (dyn.minAmount !== null && userOffer !== null && userOffer < dyn.minAmount
-        ? `Your offer is <b>${money(dyn.minAmount - userOffer)} below the minimum</b>${!dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0 ? ` (${offerAmt} total if signed; ${dyn.paidEitherWayStr} paid either way)` : ''}.`
-        : (!dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0
-          ? `Your offer is <b>${offerAmt}</b> if you sign (${dyn.paidEitherWayStr} paid either way).`
+        ? (dyn.hasConditionalSplit
+            ? `Your guaranteed offer (<b>${dyn.paidEitherWayStr}</b> paid either way) is <b>${money(dyn.minAmount - userOffer)} below the minimum</b> (${dyn.ifSignedStr} total if you sign, including ${dyn.conditionalAddedStr} conditional on signing).`
+            : `Your offer is <b>${money(dyn.minAmount - userOffer)} below the minimum</b>.`)
+        : (dyn.hasConditionalSplit
+          ? `Your guaranteed offer is <b>${dyn.paidEitherWayStr}</b> paid either way, plus <b>${dyn.conditionalAddedStr}</b> conditional on signing (<b>${dyn.ifSignedStr}</b> total if you sign).`
           : `Your offer is <b>${offerAmt}</b>.`))
 
 
@@ -1976,7 +1995,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
       ` : `
         <div class="detail-card">
           <div class="card-num-title">1 · A written policy or agreement</div>
-          <p class="detail-text">If your employer has a written severance policy, plan or agreement, it decides what applies to you${dyn.offerNum != null ? `. Your offer: <b>${money(dyn.offerNum)}</b>` : ''}. Section 3 shows what your documents say.</p>
+          <p class="detail-text">If your employer has a written severance policy, plan or agreement, it decides what applies to you${dyn.hasConditionalSplit ? `. Your offer: <b>${esc(dyn.paidEitherWayStr)} paid either way</b> (${esc(dyn.ifSignedStr)} total if you sign, including ${esc(dyn.conditionalAddedStr)} conditional on signing)` : dyn.comparativeOfferNum != null ? `. Your offer: <b>${money(dyn.comparativeOfferNum)}</b>` : ''}. Section 3 shows what your documents say.</p>
         </div>
         <div class="detail-card">
           <div class="card-num-title">2 · A law for certain layoffs</div>
@@ -2283,7 +2302,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             <div class="path-opt-kicker">OPTION 1</div>
             <h3 class="path-title">Sign as-is</h3>
             <p class="path-desc">Accept the offer and move on.</p>
-            <p class="path-bold-note">You get ${esc(dyn.offerStr)}. It gives up the contract question.</p>
+            <p class="path-bold-note">${dyn.hasConditionalSplit ? `You get ${esc(dyn.ifSignedStr)} if you sign (${esc(dyn.paidEitherWayStr)} paid either way + ${esc(dyn.conditionalAddedStr)} conditional on signing).` : dyn.isUserOverride && dyn.offerStr && dyn.offerStr !== 'Not stated' ? `You get ${esc(dyn.offerStr)} if you sign.` : `You get ${esc(dyn.comparativeOfferStr || dyn.offerStr)}.`} It gives up the contract question.</p>
           </div>
           <div class="path-card">
             <div class="path-opt-kicker">OPTION 2</div>
@@ -2317,16 +2336,19 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   const srcRows: SrcRow[] = []
   const byId = (id?: string | null) => (id ? m.sources.find((x) => x.id === id) : undefined)
   const statuteSrc = m.sources.find((x) => /statute|laws|act\b/i.test(`${x.url} ${x.section}`)) || m.sources[0]
-  if (dyn.offerNum != null) {
+  if (dyn.comparativeOfferNum != null || dyn.offerNum != null) {
     srcRows.push({
       item: 'Their offer',
-      value: money(dyn.offerNum),
-      how:
-        !dyn.isUserOverride && dyn.paidEitherWay > 0 && dyn.conditionalAdded > 0
-          ? `${dyn.paidEitherWayStr} paid either way + ${money(dyn.conditionalAdded)} if signed`
-          : dyn.isUserOverride
-            ? 'What you told us'
-            : 'What your letter says',
+      value: dyn.hasConditionalSplit
+        ? `${dyn.paidEitherWayStr} paid either way · ${dyn.ifSignedStr} if signed`
+        : money((dyn.comparativeOfferNum ?? dyn.offerNum)!),
+      how: dyn.hasConditionalSplit
+        ? `${dyn.paidEitherWayStr} guaranteed (paid either way) + ${dyn.conditionalAddedStr} conditional on signing = ${dyn.ifSignedStr} total if signed`
+        : dyn.isUserOverride
+          ? (dyn.hasOfferPayments && dyn.conditionalAdded > 0
+              ? `What you told us (documents show ${dyn.paidEitherWayStr} paid either way + ${dyn.conditionalAddedStr} conditional on signing = ${dyn.ifSignedStr} total if signed)`
+              : 'What you told us')
+          : 'What your letter says',
       srcText: dyn.isUserOverride ? 'Your confirmed answer' : `Your ${w.letter}`,
     })
   }

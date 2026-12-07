@@ -2,9 +2,17 @@
 
 import React from "react";
 
+export interface OfferPaymentBreakdownInfo {
+  paidEitherWay: number;
+  conditionalAdded: number;
+  ifSigned: number;
+  owedAnywayTotal?: number;
+}
+
 export interface InlineOfferConflictBannerProps {
   docSourceText: string;
   docDisplay: string;
+  docBreakdown?: OfferPaymentBreakdownInfo | null;
   docQuote?: string;
   keepDisplay: string;
   busy?: boolean;
@@ -21,6 +29,7 @@ export interface InlineOfferConflictBannerProps {
 export function InlineOfferConflictBanner({
   docSourceText,
   docDisplay,
+  docBreakdown,
   docQuote,
   keepDisplay,
   busy = false,
@@ -29,6 +38,14 @@ export function InlineOfferConflictBanner({
   onKeepCurrent,
   onAddClearerCopy,
 }: InlineOfferConflictBannerProps) {
+  const hasSplit = Boolean(docBreakdown && docBreakdown.conditionalAdded > 0);
+  const splitSentence = hasSplit && docBreakdown
+    ? `$${docBreakdown.paidEitherWay.toLocaleString()} paid either way · $${docBreakdown.conditionalAdded.toLocaleString()} conditional on signing · $${docBreakdown.ifSigned.toLocaleString()} total if signed`
+    : docDisplay || "—";
+  const useDocLabel = hasSplit && docBreakdown
+    ? `Use document ($${docBreakdown.paidEitherWay.toLocaleString()} either way · $${docBreakdown.ifSigned.toLocaleString()} if signed)`
+    : `Use ${docDisplay || "document value"}`;
+
   return (
     <div
       data-testid="offer-inline-confirmation"
@@ -52,7 +69,7 @@ export function InlineOfferConflictBanner({
       ) : null}
       <p className="font-sans text-[13.5px] text-[#062C55] mb-2 break-words">
         We looked again. {docSourceText}{" "}
-        <span className="font-semibold">{docDisplay || "—"}</span>
+        <span className="font-semibold">{splitSentence}</span>
         {docQuote ? (
           <span className="block font-serif italic font-medium mt-1 text-[#17242F]">
             &ldquo;{docQuote.replace(/^"|"$/g, "")}&rdquo;
@@ -66,7 +83,24 @@ export function InlineOfferConflictBanner({
         </div>
         <div className="rounded-[6px] bg-white border border-[#E7E4DD] px-2.5 py-1.5">
           <span className="text-[#5A6B78] block text-[11px] font-[600]">Document says</span>
-          <span className="font-[700] text-[#062C55]">{docDisplay || "—"}</span>
+          {hasSplit && docBreakdown ? (
+            <div className="space-y-0.5 mt-0.5 text-[12px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#5A6B78]">Paid either way:</span>
+                <span className="font-[700] text-[#062C55]">${docBreakdown.paidEitherWay.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#5A6B78]">Conditional on signing:</span>
+                <span className="font-[700] text-[#062C55]">+${docBreakdown.conditionalAdded.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between gap-2 border-t border-[#E7E4DD] pt-0.5">
+                <span className="text-[#5A6B78]">Total if signed:</span>
+                <span className="font-[700] text-[#062C55]">${docBreakdown.ifSigned.toLocaleString()}</span>
+              </div>
+            </div>
+          ) : (
+            <span className="font-[700] text-[#062C55]">{docDisplay || "—"}</span>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -74,9 +108,9 @@ export function InlineOfferConflictBanner({
           type="button"
           disabled={busy}
           onClick={onUseDocument}
-          className="h-[36px] px-4 rounded-[7px] bg-[#062C55] hover:bg-[#041D38] disabled:opacity-50 disabled:cursor-not-allowed text-white font-[700] text-[13px] transition cursor-pointer"
+          className="min-h-[36px] py-1.5 px-4 rounded-[7px] bg-[#062C55] hover:bg-[#041D38] disabled:opacity-50 disabled:cursor-not-allowed text-white font-[700] text-[13px] transition cursor-pointer text-left"
         >
-          Use {docDisplay || "document value"}
+          {useDocLabel}
         </button>
         <button
           type="button"

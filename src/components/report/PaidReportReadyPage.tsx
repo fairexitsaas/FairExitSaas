@@ -511,12 +511,28 @@ export default function PaidReportReadyPage({
   const rawOffer = hasOffer
     ? Number(answers.offer ?? (docOfferFromCs.amount && docOfferFromCs.amount > 0 ? docOfferFromCs.amount : null) ?? data.offer)
     : null;
-  const offerVal =
-    rawOffer !== null && Number.isFinite(rawOffer)
-      ? `$${rawOffer >= 1000 ? `${Math.round(rawOffer / 1000)}k` : rawOffer}`
+  const hasConditionalSplit = Boolean(
+    docOfferFromCs.hasConditionalSplit &&
+      docOfferFromCs.paidEitherWay !== null &&
+      docOfferFromCs.ifSigned !== null &&
+      (answers.offer == null ||
+        Math.abs(Number(answers.offer) - docOfferFromCs.ifSigned) < 1 ||
+        (docOfferFromCs.paidEitherWay > 0 && Math.abs(Number(answers.offer) - docOfferFromCs.paidEitherWay) < 1))
+  );
+  const fmtOfferK = (n: number) => `$${n >= 1000 ? `${Math.round(n / 1000)}k` : n}`;
+  const guaranteedOfferVal = hasConditionalSplit && docOfferFromCs.paidEitherWay !== null
+    ? fmtOfferK(docOfferFromCs.paidEitherWay)
+    : rawOffer !== null && Number.isFinite(rawOffer)
+      ? fmtOfferK(rawOffer)
       : data.documentsExtracted
         ? "Not in documents"
         : "From your documents";
+  const ifSignedOfferVal = hasConditionalSplit && docOfferFromCs.ifSigned !== null
+    ? fmtOfferK(docOfferFromCs.ifSigned)
+    : guaranteedOfferVal;
+  const offerVal = hasConditionalSplit
+    ? `${guaranteedOfferVal} either way · ${ifSignedOfferVal} if signed`
+    : guaranteedOfferVal;
   const readyRangeFormatted = formatCourtDollarRangeK(
     data.statutoryMin !== undefined && data.statutoryMin !== null ? Number(data.statutoryMin) : 17000,
     data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000,
@@ -1054,8 +1070,8 @@ export default function PaidReportReadyPage({
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mt-0.5">
                   {hasOffer ? (
                     <>
-                      <span className="font-[700]">Your offer {offerVal}</span>
-                      <span className="font-[400]"> — near the floor</span>
+                      <span className="font-[700]">Your offer {guaranteedOfferVal}{hasConditionalSplit ? " either way" : ""}</span>
+                      <span className="font-[400]">{hasConditionalSplit ? ` (${ifSignedOfferVal} if signed)` : ""} — near the floor</span>
                     </>
                   ) : (
                     <>

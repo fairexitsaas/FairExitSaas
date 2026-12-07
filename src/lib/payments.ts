@@ -292,6 +292,11 @@ export function resolveDocumentOfferFromFacts(
 ): {
   amount: number | null;
   display: string | null;
+  paidEitherWay: number | null;
+  conditionalAdded: number;
+  ifSigned: number | null;
+  hasConditionalSplit: boolean;
+  breakdownDisplay: string | null;
   quote: string | null;
   where: string | null;
   summary: ComputedPaymentsSummary;
@@ -306,9 +311,18 @@ export function resolveDocumentOfferFromFacts(
       .filter((item) => item.amount !== null)
       .map((item) => `${item.label} ($${Math.round(item.amount!).toLocaleString()})`);
     const whereFact = paymentFacts.find((f) => f.where) || fOffer;
+    const hasSplit = summary.conditionalAdded > 0;
+    const breakdownDisplay = hasSplit
+      ? `$${summary.paidEitherWay.toLocaleString()} paid either way · $${summary.conditionalAdded.toLocaleString()} conditional on signing · $${summary.ifSigned.toLocaleString()} total if signed`
+      : null;
     return {
       amount: summary.ifSigned,
       display: `$${summary.ifSigned.toLocaleString()}`,
+      paidEitherWay: summary.paidEitherWay,
+      conditionalAdded: summary.conditionalAdded,
+      ifSigned: summary.ifSigned,
+      hasConditionalSplit: hasSplit,
+      breakdownDisplay,
       quote: quoteParts.length > 0 ? quoteParts.join(" + ") : fOffer?.quote || null,
       where: whereFact?.where || null,
       summary,
@@ -322,6 +336,11 @@ export function resolveDocumentOfferFromFacts(
       return {
         amount: 0,
         display: "$0",
+        paidEitherWay: 0,
+        conditionalAdded: 0,
+        ifSigned: 0,
+        hasConditionalSplit: false,
+        breakdownDisplay: null,
         quote: fOffer?.quote || null,
         where: fOffer?.where || null,
         summary,
@@ -330,6 +349,11 @@ export function resolveDocumentOfferFromFacts(
     return {
       amount: rounded,
       display: `$${rounded.toLocaleString()}`,
+      paidEitherWay: rounded,
+      conditionalAdded: 0,
+      ifSigned: rounded,
+      hasConditionalSplit: false,
+      breakdownDisplay: null,
       quote: fOffer?.quote || null,
       where: fOffer?.where || null,
       summary,
@@ -339,6 +363,11 @@ export function resolveDocumentOfferFromFacts(
   return {
     amount: null,
     display: fOffer?.value != null ? String(fOffer.value) : null,
+    paidEitherWay: null,
+    conditionalAdded: 0,
+    ifSigned: null,
+    hasConditionalSplit: false,
+    breakdownDisplay: null,
     quote: fOffer?.quote || null,
     where: fOffer?.where || null,
     summary,

@@ -46,6 +46,12 @@ interface ReviewItem {
   label: string;
   value: string;
   originalDocumentValue?: string;
+  offerBreakdown?: {
+    paidEitherWay: number;
+    conditionalAdded: number;
+    ifSigned: number;
+    isUserOverride?: boolean;
+  } | null;
   source: string;
   isOptional?: boolean;
   citation?: string;
@@ -323,6 +329,12 @@ export default function CanadaReviewPage({
   // ══════════════════════════════════════════════════════════
   const [hasOfferConflict, setHasOfferConflict] = useState<boolean>(false);
   const [docOfferDisplay, setDocOfferDisplay] = useState<string>("");
+  const [docOfferNumeric, setDocOfferNumeric] = useState<number | null>(null);
+  const [docOfferBreakdown, setDocOfferBreakdown] = useState<{
+    paidEitherWay: number;
+    conditionalAdded: number;
+    ifSigned: number;
+  } | null>(null);
   const [docOfferQuote, setDocOfferQuote] = useState<string>("");
   const [docOfferWhere, setDocOfferWhere] = useState<string>("");
   const [intakeOfferDisplay, setIntakeOfferDisplay] = useState<string>(intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "");
@@ -613,10 +625,33 @@ export default function CanadaReviewPage({
       const confOffer = conflicts.find((c: any) => c.key === 'offer_amount');
       const fOffer = pickExtractedFact(facts, 'offer_amount');
       const docOfferResolved = resolveDocumentOfferFromFacts(facts);
+      const modelOfferRowInit = (res.reviewModel?.groups || [])
+        .flatMap((g: any) => g.rows || [])
+        .find((r: any) => r.key === 'offer_amount');
+      const rawOfferBreakdown =
+        confOffer?.document?.offerBreakdown ??
+        modelOfferRowInit?.offerBreakdown ??
+        (docOfferResolved.hasConditionalSplit
+          ? {
+              paidEitherWay: docOfferResolved.paidEitherWay!,
+              conditionalAdded: docOfferResolved.conditionalAdded,
+              ifSigned: docOfferResolved.ifSigned!,
+            }
+          : null);
+      const validOfferBreakdown =
+        rawOfferBreakdown && Number(rawOfferBreakdown.conditionalAdded) > 0
+          ? {
+              paidEitherWay: Number(rawOfferBreakdown.paidEitherWay) || 0,
+              conditionalAdded: Number(rawOfferBreakdown.conditionalAdded) || 0,
+              ifSigned: Number(rawOfferBreakdown.ifSigned) || 0,
+            }
+          : null;
       const dOfferNum =
         typeof confOffer?.document?.value === 'number'
           ? confOffer.document.value
           : docOfferResolved.amount ?? (fOffer?.value ? Number(String(fOffer.value).replace(/[^0-9.]/g, '')) : null);
+      setDocOfferNumeric(typeof dOfferNum === 'number' && Number.isFinite(dOfferNum) ? dOfferNum : null);
+      setDocOfferBreakdown(validOfferBreakdown);
       const iOfferNum = parseOfferNumber(res?.answers?.offer) ?? intakeOfferNum;
       const offerRowStatus = checkRows.offer_amount?.status;
       const offerAlreadyResolved =
@@ -661,13 +696,23 @@ export default function CanadaReviewPage({
 
       let docOffVal = "";
       let intakeOffVal = "";
+      const matchesDocGuaranteed = Boolean(
+        validOfferBreakdown &&
+          validOfferBreakdown.paidEitherWay > 0 &&
+          iOfferNum !== null &&
+          Math.abs(validOfferBreakdown.paidEitherWay - iOfferNum) < 1
+      );
       const offerConflictDetected =
         !offerAlreadyResolved &&
-        (Boolean(confOffer) || (dOfferNum !== null && iOfferNum !== null && Math.abs(dOfferNum - iOfferNum) >= 1));
+        (Boolean(confOffer) ||
+          (dOfferNum !== null &&
+            iOfferNum !== null &&
+            Math.abs(dOfferNum - iOfferNum) >= 1 &&
+            !matchesDocGuaranteed));
 
       if (!offerAlreadyResolved && confOffer) {
         setHasOfferConflict(true);
-        docOffVal = confOffer.document.display || (dOfferNum ? `$${dOfferNum.toLocaleString()}` : String(fOffer?.value || ""));
+        docOffVal = dOfferNum !== null ? `$${dOfferNum.toLocaleString()}` : (confOffer.document.display || String(fOffer?.value || ""));
         intakeOffVal = confOffer.answers.display || (iOfferNum ? `$${iOfferNum.toLocaleString()}` : "");
         setDocOfferDisplay(docOffVal);
         setDocOfferQuote(confOffer.document.quote || docOfferResolved.quote || fOffer?.quote || "");
@@ -796,11 +841,22 @@ export default function CanadaReviewPage({
           let userChangeAck = item.userChangeAck;
 
           if (modelRow) {
-            if (modelRow.display || modelRow.value != null) {
-              val = modelRow.display || String(modelRow.value);
-            }
-            if (modelRow.docDisplay || modelRow.docValue != null) {
-              origVal = modelRow.docDisplay || String(modelRow.docValue);
+            if (factKey === 'offer_amount' && validOfferBreakdown) {
+              if (modelRow.value != null) {
+                const mv = Number(modelRow.value);
+                val = Number.isFinite(mv) ? `$${mv.toLocaleString()}` : String(modelRow.value);
+              }
+              if (modelRow.docValue != null) {
+                const mdv = Number(modelRow.docValue);
+                origVal = Number.isFinite(mdv) ? `$${mdv.toLocaleString()}` : String(modelRow.docValue);
+              }
+            } else {
+              if (modelRow.display || modelRow.value != null) {
+                val = modelRow.display || String(modelRow.value);
+              }
+              if (modelRow.docDisplay || modelRow.docValue != null) {
+                origVal = modelRow.docDisplay || String(modelRow.docValue);
+              }
             }
             if (modelRow.quote) {
               cit = modelRow.where ? `"${modelRow.quote}" · ${modelRow.where}` : `"${modelRow.quote}"`;
@@ -866,7 +922,7 @@ export default function CanadaReviewPage({
                   val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(checkRow.value);
                 } else if (item.id === 'offerMoney') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
-                  val = Number.isFinite(n) && n > 0 ? `$${n.toLocaleString()}` : String(checkRow.value);
+                  val = Number.isFinite(n) && n >= 0 ? `$${n.toLocaleString()}` : String(checkRow.value);
                 }
               }
             }
@@ -941,6 +997,14 @@ export default function CanadaReviewPage({
             section: item.section,
             value: val,
             originalDocumentValue: origVal,
+            ...(item.id === 'offerMoney' && validOfferBreakdown
+              ? {
+                  offerBreakdown: {
+                    ...validOfferBreakdown,
+                    isUserOverride: Boolean(userChanged || checkRow?.status === 'corrected'),
+                  },
+                }
+              : {}),
             ...(item.id === 'years' ? { isLegacyDecimal: yearsLegacy } : {}),
             source: src,
             citation: cit,
@@ -1128,14 +1192,17 @@ export default function CanadaReviewPage({
 
   // ── Handlers for Items ──
   const handleChooseOfferConflict = async (choice: "letter" | "intake" | "custom", customVal?: string) => {
-    let chosenVal = docOfferDisplay;
+    let chosenVal = docOfferNumeric !== null ? `$${docOfferNumeric.toLocaleString()}` : docOfferDisplay;
     if (choice === "intake") {
       chosenVal = intakeOfferDisplay || (intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "");
     } else if (choice === "custom" && customVal) {
       const clean = Number(customVal.replace(/[^0-9.]/g, ""));
       chosenVal = Number.isFinite(clean) && clean > 0 ? `$${clean.toLocaleString()}` : customVal;
     }
-    const chosenNum = Number(String(chosenVal || "").replace(/[^0-9.]/g, ""));
+    const chosenNum =
+      choice === "letter" && docOfferNumeric !== null
+        ? docOfferNumeric
+        : (parseOfferNumber(chosenVal) ?? Number(String(chosenVal || "").replace(/[^0-9.]/g, "")));
     const activeCaseId = caseId || cs?.id;
     const backendChoice = choice === "letter" ? "document" : choice === "intake" ? "answers" : "other";
     const payloadVal = Number.isFinite(chosenNum) && chosenNum > 0 ? chosenNum : chosenVal;
@@ -1184,6 +1251,9 @@ export default function CanadaReviewPage({
           ? {
               ...i,
               value: chosenVal,
+              offerBreakdown: i.offerBreakdown
+                ? { ...i.offerBreakdown, isUserOverride: choice !== "letter" }
+                : i.offerBreakdown,
               source: choice === "letter" ? "Your letter" : "From your answers",
               confirmed: true,
               userChanged: false,
@@ -1624,6 +1694,13 @@ export default function CanadaReviewPage({
     if (id === "offerMoney") {
       offerResolvedLocallyRef.current = true;
       setOfferConflictChoice(kind === "doc" ? "letter" : "custom");
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === "offerMoney" && it.offerBreakdown
+            ? { ...it, offerBreakdown: { ...it.offerBreakdown, isUserOverride: kind !== "doc" } }
+            : it
+        )
+      );
       if (cleanNum !== null) {
         saveReportInputs({
           offer: cleanNum,
@@ -1684,6 +1761,7 @@ export default function CanadaReviewPage({
         return {
           ...item,
           value: item.originalDocumentValue || item.value,
+          ...(item.offerBreakdown ? { offerBreakdown: { ...item.offerBreakdown, isUserOverride: false } } : {}),
           userChanged: false,
           userChangeAck: false,
           confirmed: true,
@@ -1724,6 +1802,7 @@ export default function CanadaReviewPage({
         return {
           ...item,
           value: keptFormatted,
+          ...(item.offerBreakdown ? { offerBreakdown: { ...item.offerBreakdown, isUserOverride: true } } : {}),
           isLegacyDecimal: id === "years" ? keepLegacy : item.isLegacyDecimal,
           userChanged: false,
           userChangeAck: true,
@@ -2455,6 +2534,7 @@ export default function CanadaReviewPage({
                             : "Your letter says:"
                         }
                         docDisplay={docOfferDisplay}
+                        docBreakdown={docOfferBreakdown}
                         docQuote={docOfferQuote}
                         keepDisplay={
                           item.value ||
@@ -2791,10 +2871,21 @@ function ItemCard({
 
   // 1. CONFIRMED ROW STATE (Matches Image 1)
   if (item.confirmed && !item.isEditingInline && !item.userChanged && !item.showSecondLook && !showRedMismatchCard) {
+    const hasSplitPill = Boolean(
+      item.id === "offerMoney" &&
+        item.offerBreakdown &&
+        item.offerBreakdown.conditionalAdded > 0 &&
+        !item.offerBreakdown.isUserOverride
+    );
     const rawVal = item.value || "Yes";
     const isLongVal = rawVal.length > 25;
     const isNoDate = rawVal.toLowerCase().includes("no date");
-    const displayPillVal = isNoDate && isLongVal ? "No date given" : rawVal;
+    const displayPillVal =
+      hasSplitPill && item.offerBreakdown
+        ? `$${item.offerBreakdown.paidEitherWay.toLocaleString()} either way · $${item.offerBreakdown.ifSigned.toLocaleString()} if signed`
+        : isNoDate && isLongVal
+          ? "No date given"
+          : rawVal;
 
     return (
       <div className="rounded-[10px] border border-[#E7E4DD] bg-white hover:border-[#D0CBC0] transition p-3.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 min-w-0">
@@ -2809,6 +2900,13 @@ function ItemCard({
               </span>
             )}
           </div>
+          {hasSplitPill && item.offerBreakdown && (
+            <div className="font-sans text-[12px] leading-[17px] text-[#062C55] mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
+              <span>Paid either way: <b>${item.offerBreakdown.paidEitherWay.toLocaleString()}</b></span>
+              <span>Conditional on signing: <b>+${item.offerBreakdown.conditionalAdded.toLocaleString()}</b></span>
+              <span>Total if signed: <b>${item.offerBreakdown.ifSigned.toLocaleString()}</b></span>
+            </div>
+          )}
           <div className="font-sans text-[12.5px] leading-[18px] text-[#5A6B78] mt-0.5">
             {item.source}
             {item.citation && (
@@ -2845,7 +2943,7 @@ function ItemCard({
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="truncate max-w-[200px] sm:max-w-[340px]" title={rawVal}>{displayPillVal}</span>
+            <span className={hasSplitPill ? "whitespace-nowrap" : "truncate max-w-[200px] sm:max-w-[340px]"} title={rawVal}>{displayPillVal}</span>
           </div>
 
           <button
@@ -2882,11 +2980,28 @@ function ItemCard({
               </span>
             )}
           </div>
-          <div className="font-sans font-bold text-[16px] text-[#062C55] mt-0.5">
-            {item.value && item.value.toLowerCase().includes('no date') && item.value.length > 25
-              ? 'No date given'
-              : item.value || "—"}
-          </div>
+          {item.id === "offerMoney" && item.offerBreakdown && item.offerBreakdown.conditionalAdded > 0 && !item.offerBreakdown.isUserOverride ? (
+            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[12.5px]">
+              <div className="rounded-[7px] bg-[#EEF8F3] border border-[#C7E6D6] px-2.5 py-1.5">
+                <span className="block text-[11px] font-[600] text-[#5A6B78]">Paid either way (guaranteed)</span>
+                <span className="font-[700] text-[#062C55]">${item.offerBreakdown.paidEitherWay.toLocaleString()}</span>
+              </div>
+              <div className="rounded-[7px] bg-[#FBF3DF] border border-[#ECDCA6] px-2.5 py-1.5">
+                <span className="block text-[11px] font-[600] text-[#5A6B78]">Conditional on signing</span>
+                <span className="font-[700] text-[#062C55]">+${item.offerBreakdown.conditionalAdded.toLocaleString()}</span>
+              </div>
+              <div className="rounded-[7px] bg-[#FAF9F5] border border-[#E7E4DD] px-2.5 py-1.5">
+                <span className="block text-[11px] font-[600] text-[#5A6B78]">Total if signed</span>
+                <span className="font-[700] text-[#062C55]">${item.offerBreakdown.ifSigned.toLocaleString()}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="font-sans font-bold text-[16px] text-[#062C55] mt-0.5">
+              {item.value && item.value.toLowerCase().includes('no date') && item.value.length > 25
+                ? 'No date given'
+                : item.value || "—"}
+            </div>
+          )}
           <div className="font-sans text-[12.5px] text-[#5A6B78] mt-1 flex flex-wrap items-center gap-1.5">
             <span>{item.source}</span>
             {item.citation && (
@@ -2941,7 +3056,11 @@ function ItemCard({
         <div className="bg-[#FAF9F5] border border-[#E7E4DD] border-l-4 border-l-[#B07A00] rounded-[8px] p-3.5 sm:p-4 mt-3.5 animate-in fade-in duration-200">
           <p className="font-sans text-[13.5px] text-[#062C55] mb-3">
             We looked again. {item.source ? `${item.source} says:` : "Your letter says:"}{" "}
-            <span className="font-semibold">{item.originalDocumentValue || "original"}</span>
+            <span className="font-semibold">
+              {item.id === "offerMoney" && item.offerBreakdown && item.offerBreakdown.conditionalAdded > 0
+                ? `$${item.offerBreakdown.paidEitherWay.toLocaleString()} paid either way · $${item.offerBreakdown.conditionalAdded.toLocaleString()} conditional on signing · $${item.offerBreakdown.ifSigned.toLocaleString()} total if signed`
+                : item.originalDocumentValue || "original"}
+            </span>
             {item.citation && (
               <span className="block font-serif italic font-medium mt-1 text-[#17242F]">
                 &ldquo;{item.citation.replace(/^"|"$/g, "")}&rdquo;

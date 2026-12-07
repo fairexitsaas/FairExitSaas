@@ -1035,6 +1035,22 @@ function Row({
         <div className="min-w-0">
           <div className="text-[13px] text-[#5a6b78]">{r.label}{!r.required && " (optional)"}</div>
           <div className="font-bold text-[#062c55] text-[15.5px]">{r.counted && <span className="text-[#0c8f72]">✓ </span>}{r.display}</div>
+          {r.key === "offer_amount" && r.offerBreakdown?.hasConditionalSplit && !corrected && (
+            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[12px]">
+              <div className="rounded-lg bg-[#eef8f3] border border-[#c7e6d6] px-2.5 py-1">
+                <span className="block text-[10.5px] text-[#5a6b78] font-semibold">Paid either way (guaranteed)</span>
+                <b className="text-[#062c55]">${Number(r.offerBreakdown.paidEitherWay).toLocaleString()}</b>
+              </div>
+              <div className="rounded-lg bg-[#fbf3df] border border-[#ecdca6] px-2.5 py-1">
+                <span className="block text-[10.5px] text-[#5a6b78] font-semibold">Conditional on signing</span>
+                <b className="text-[#062c55]">+${Number(r.offerBreakdown.conditionalAdded).toLocaleString()}</b>
+              </div>
+              <div className="rounded-lg bg-[#f6f4ef] border border-[#e7e4dd] px-2.5 py-1">
+                <span className="block text-[10.5px] text-[#5a6b78] font-semibold">Total if signed</span>
+                <b className="text-[#062c55]">${Number(r.offerBreakdown.ifSigned).toLocaleString()}</b>
+              </div>
+            </div>
+          )}
           <div className="text-[12px] text-[#5a6b78]">
             {r.sourceLine}
             {r.quote && <> · <button className="underline text-[#0c8f72]" onClick={() => setShowQuote((s) => !s)}>See the words</button></>}
@@ -1107,7 +1123,24 @@ function ConflictCard({ c, busy, onResolve }: { c: any; busy: boolean; onResolve
       <div className="grid sm:grid-cols-2 gap-2">
         <button disabled={busy} onClick={() => onResolve(c.key, "document")} className="text-left rounded-xl border-2 border-[#e7e4dd] bg-white hover:border-[#0eb28d] p-3 min-h-[44px]">
           <div className="text-[12px] text-[#5a6b78]">Document says ({c.document.label})</div>
-          <div className="font-bold text-[#062c55] text-[18px]">{c.document.display}</div>
+          {c.key === "offer_amount" && c.document?.offerBreakdown?.hasConditionalSplit ? (
+            <div className="mt-1 space-y-0.5 text-[13px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#5a6b78]">Paid either way (guaranteed)</span>
+                <b className="text-[#062c55]">${Number(c.document.offerBreakdown.paidEitherWay).toLocaleString()}</b>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#5a6b78]">Conditional on signing</span>
+                <b className="text-[#062c55]">+${Number(c.document.offerBreakdown.conditionalAdded).toLocaleString()}</b>
+              </div>
+              <div className="flex justify-between gap-2 border-t border-[#f0ede6] pt-0.5">
+                <span className="text-[#5a6b78]">Total if signed</span>
+                <b className="text-[#062c55]">${Number(c.document.offerBreakdown.ifSigned).toLocaleString()}</b>
+              </div>
+            </div>
+          ) : (
+            <div className="font-bold text-[#062c55] text-[18px]">{c.document.display}</div>
+          )}
           {c.document.quote && <div className="text-[12px] italic text-[#5a6b78] mt-1">&ldquo;{c.document.quote}&rdquo;</div>}
         </button>
         <button disabled={busy} onClick={() => onResolve(c.key, "answers")} className="text-left rounded-xl border-2 border-[#e7e4dd] bg-white hover:border-[#0eb28d] p-3 min-h-[44px]">
@@ -1182,10 +1215,10 @@ function ReadyStep({ cs, caseId, words, onLawyer }: { cs: any; caseId: string; w
                     {item.amount != null && <b>{money(Number(item.amount), country)}</b>}
                   </div>
                 ))}
-                {r.payments.total_unconditional != null && (
+                {(nb?.payments?.paidEitherWay != null || r.payments.total_unconditional != null) && (
                   <div className="flex justify-between gap-2 pt-1 font-bold text-[#062c55]">
                     <span>Total paid either way</span>
-                    <span>{money(Number(r.payments.total_unconditional), country)}</span>
+                    <span>{money(Number(nb?.payments ? nb.payments.paidEitherWay : r.payments.total_unconditional), country)}</span>
                   </div>
                 )}
               </div>
@@ -1199,10 +1232,10 @@ function ReadyStep({ cs, caseId, words, onLawyer }: { cs: any; caseId: string; w
                     {item.amount != null && <b>{money(Number(item.amount), country)}</b>}
                   </div>
                 ))}
-                {r.payments.total_if_signed != null && (
+                {(nb?.payments?.ifSigned != null || r.payments.total_if_signed != null) && (
                   <div className="flex justify-between gap-2 pt-1 font-bold text-[#062c55]">
                     <span>Total if you sign</span>
-                    <span>{money(Number(r.payments.total_if_signed), country)}</span>
+                    <span>{money(Number(nb?.payments ? nb.payments.ifSigned : r.payments.total_if_signed), country)}</span>
                   </div>
                 )}
               </div>
@@ -1220,6 +1253,11 @@ function ReadyStep({ cs, caseId, words, onLawyer }: { cs: any; caseId: string; w
               <Gauge frac={nb.gauge.position} />
               <div className="flex justify-between w-[220px] mx-auto text-[10px] font-bold uppercase tracking-wide text-[#5a6b78]"><span>Floor</span><span>Common-law</span></div>
               <div className="text-[15px] text-[#062c55] font-semibold mt-1">{nb.gauge.label} ({money(nb.gauge.offer, country)})</div>
+              {nb.payments && !nb.payments.isUserOverride && nb.payments.conditionalAdded > 0 && (
+                <div className="text-[12.5px] text-[#5a6b78] mt-0.5">
+                  {money(nb.payments.paidEitherWay, country)} paid either way · +{money(nb.payments.conditionalAdded, country)} conditional on signing · {money(nb.payments.ifSigned, country)} total if signed
+                </div>
+              )}
             </>}
             <div className="text-left text-[13.5px] mt-3 space-y-1">
               <div><b>Legal minimum ({nb.minimum.statute_short}):</b> {money(nb.minimum.amount, country)}{nb.minimum.weeks != null && ` · ${nb.minimum.weeks} weeks of pay`}</div>

@@ -171,6 +171,7 @@ export default function ReportSalesPage({
   const [isPaying, setIsPaying] = useState(false);
   const [payError, setPayError] = useState("");
   const [isCanceled, setIsCanceled] = useState(false);
+  const [offerSplit, setOfferSplit] = useState<{ paidEitherWay: number; conditionalAdded: number; ifSigned: number } | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -208,6 +209,13 @@ export default function ReportSalesPage({
 
       const fOffer = facts.find((f: any) => f.key === "offer_amount");
       const docOfferResolved = resolveDocumentOfferFromFacts(facts);
+      if (docOfferResolved.hasConditionalSplit && docOfferResolved.paidEitherWay !== null && docOfferResolved.ifSigned !== null) {
+        setOfferSplit({
+          paidEitherWay: docOfferResolved.paidEitherWay,
+          conditionalAdded: docOfferResolved.conditionalAdded,
+          ifSigned: docOfferResolved.ifSigned,
+        });
+      }
       const fSignBy = facts.find((f: any) => f.key === "sign_by");
       const fDays = facts.find((f: any) => f.key === "days_to_decide");
       const fRelease = facts.find((f: any) => f.key === "release_required");
@@ -289,6 +297,13 @@ export default function ReportSalesPage({
         if (res?.facts && res.facts.length > 0) {
           const fOffer = res.facts.find((f: any) => f.key === "offer_amount");
           const docOfferResolved = resolveDocumentOfferFromFacts(res.facts);
+          if (docOfferResolved.hasConditionalSplit && docOfferResolved.paidEitherWay !== null && docOfferResolved.ifSigned !== null) {
+            setOfferSplit({
+              paidEitherWay: docOfferResolved.paidEitherWay,
+              conditionalAdded: docOfferResolved.conditionalAdded,
+              ifSigned: docOfferResolved.ifSigned,
+            });
+          }
           const fSignBy = res.facts.find((f: any) => f.key === "sign_by");
           const fDays = res.facts.find((f: any) => f.key === "days_to_decide");
           const fRelease = res.facts.find((f: any) => f.key === "release_required");
@@ -339,7 +354,22 @@ export default function ReportSalesPage({
 
   const hasExtractedDocs = Boolean(data.documentsExtracted);
   const hasOffer = typeof data.offer === "number" ? data.offer > 0 : Boolean(data.offer && data.offer !== "—");
-  const offerFormatted = hasOffer ? formatK(data.offer) : "—";
+  const isUserOverriddenSalesOffer = Boolean(
+    hasOffer &&
+      offerSplit &&
+      data.offerSource !== "document" &&
+      cs?.answers?.offer != null &&
+      Math.abs(Number(cs.answers.offer) - offerSplit.ifSigned) >= 1 &&
+      !(offerSplit.paidEitherWay > 0 && Math.abs(Number(cs.answers.offer) - offerSplit.paidEitherWay) < 1)
+  );
+  const showConditionalOfferSplit = Boolean(hasOffer && offerSplit && offerSplit.conditionalAdded > 0 && !isUserOverriddenSalesOffer);
+  const offerFormatted = hasOffer
+    ? (showConditionalOfferSplit && offerSplit ? formatK(offerSplit.paidEitherWay) : formatK(data.offer))
+    : "—";
+  const ifSignedFormatted = showConditionalOfferSplit && offerSplit ? formatK(offerSplit.ifSigned) : offerFormatted;
+  const offerDisplayCombined = showConditionalOfferSplit
+    ? `${offerFormatted} either way · ${ifSignedFormatted} if signed`
+    : offerFormatted;
   const minFormatted = isUS ? "None" : formatK(data.statutoryMin, 17000);
   const courtLowVal = data.courtAwardLow !== undefined && data.courtAwardLow !== null ? Number(data.courtAwardLow) : 138000;
   const courtHighVal = data.courtAwardHigh !== undefined && data.courtAwardHigh !== null ? Number(data.courtAwardHigh) : 193000;
@@ -696,7 +726,9 @@ export default function ReportSalesPage({
               {isUS
                 ? "Your offer, organized — before you sign."
                 : hasOffer
-                  ? `Your offer is ${offerFormatted}. Courts often award people with a profile like yours ${courtRangeFormatted}.`
+                  ? showConditionalOfferSplit
+                    ? `Your offer is ${offerFormatted} either way (${ifSignedFormatted} if signed). Courts often award people with a profile like yours ${courtRangeFormatted}.`
+                    : `Your offer is ${offerFormatted}. Courts often award people with a profile like yours ${courtRangeFormatted}.`
                   : `Courts often award people with a profile like yours ${courtRangeFormatted}.`}
             </h1>
 
@@ -1335,7 +1367,7 @@ export default function ReportSalesPage({
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[#5A6B78]">Offer</span>
                 <span className="font-bold text-[#062C55]">
-                  {hasOffer ? offerFormatted : (hasExtractedDocs ? "Not in documents" : "From your documents")}
+                  {hasOffer ? offerDisplayCombined : (hasExtractedDocs ? "Not in documents" : "From your documents")}
                 </span>
               </div>
             </div>
@@ -1355,7 +1387,7 @@ export default function ReportSalesPage({
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-3">
                   {hasOffer ? (
                     <>
-                      <span className="font-bold">Your offer {offerFormatted}</span> — near the floor
+                      <span className="font-bold">Your offer {offerFormatted}{showConditionalOfferSplit ? " either way" : ""}</span>{showConditionalOfferSplit ? ` (${ifSignedFormatted} if signed)` : ""} — near the floor
                     </>
                   ) : (
                     <>
@@ -1375,7 +1407,7 @@ export default function ReportSalesPage({
                   SEVERANCE REVIEW READY
                 </div>
                 <div className="font-serif font-[600] text-[20px] leading-[23px] text-[#0C8F72] mb-1">
-                  {hasOffer ? offerFormatted : (hasExtractedDocs ? "Not in documents" : "From your documents")}
+                  {hasOffer ? offerDisplayCombined : (hasExtractedDocs ? "Not in documents" : "From your documents")}
                 </div>
                 <div className="font-sans text-[11.5px] leading-[16px] text-[#5A6B78] mb-3">
                   Federal &amp; state rules · Release terms &amp; deadlines
