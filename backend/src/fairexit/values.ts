@@ -53,7 +53,7 @@ export function parseDate(v: unknown): string | null {
   const s = String(v ?? '').trim()
   if (!s) return null
   let m = s.match(/(\d{4})-(\d{2})-(\d{2})/)
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`
+  if (m) return iso(+m[1], +m[2], +m[3])
   m = s.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/)
   if (m) {
     const mi = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase())
@@ -70,7 +70,9 @@ export function parseDate(v: unknown): string | null {
 }
 
 function iso(y: number, mo: number, d: number): string | null {
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2200) return null
+  const dt = new Date(Date.UTC(y, mo - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
@@ -83,6 +85,17 @@ export function addDays(isoDate: string, days: number): string {
 export function yearsBetween(fromIso: string, toIso?: string | null): number {
   const a = new Date(fromIso + 'T12:00:00Z').getTime()
   const b = toIso ? new Date(toIso + 'T12:00:00Z').getTime() : Date.now()
+  return (b - a) / (365.25 * 864e5)
+}
+
+/** Strict duration between two valid calendar dates (never falls back to Date.now()). */
+export function yearsBetweenStrict(fromRaw: unknown, toRaw: unknown): number | null {
+  const fromIso = parseDate(fromRaw)
+  const toIso = parseDate(toRaw)
+  if (!fromIso || !toIso) return null
+  const a = new Date(fromIso + 'T12:00:00Z').getTime()
+  const b = new Date(toIso + 'T12:00:00Z').getTime()
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null
   return (b - a) / (365.25 * 864e5)
 }
 

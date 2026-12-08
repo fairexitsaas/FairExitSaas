@@ -187,7 +187,7 @@ export const reviewService = {
       // For answer-sourced rows (age, pay), confirming with an explicit value should persist that value and sync answers
       const action =
         requestedAction === 'confirm' &&
-        (targetKey === 'age' || targetKey === 'pay') &&
+        (targetKey === 'age' || targetKey === 'pay' || targetKey === 'years') &&
         input.value !== undefined &&
         !isPlaceholderValue(input.value)
           ? 'change'

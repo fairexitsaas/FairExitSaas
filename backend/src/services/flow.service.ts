@@ -17,6 +17,7 @@ import * as CP from '../fairexit/checkPage'
 import { computeFreeResult } from '../fairexit/freeCheck'
 import { buildJurisdiction, normalizeCode, type Country } from '../fairexit/jurisdictions'
 import { buildCallBInput } from '../fairexit/reportInputs'
+import { summarizePayments } from '../fairexit/payments'
 import {
   validateShape,
   ruleWarnings,
@@ -217,7 +218,12 @@ async function executeReportBuildJob(
     if (!ok) throw new Error('Call B output failed the shape check: ' + problems.join('; '))
     savedReport = report
 
-    const warnings = ruleWarnings(report, (input.sources as Array<{ id: string }>).map((s) => s.id), allowedAmounts(input as Record<string, any>))
+    const warnings = ruleWarnings(
+      report,
+      (input.sources as Array<{ id: string }>).map((s) => s.id),
+      allowedAmounts(input as Record<string, any>),
+      (input as any)?.call_a?.facts || null,
+    )
     if (warnings.length) logger.warn('[REPORT][RULE_WARNINGS]', { requestId, caseId: c.id, reportId, generationId, warnings })
 
     const now = new Date()
@@ -254,7 +260,7 @@ async function executeReportBuildJob(
           resolveValidTimeZone((claimed.consent as any)?.timezone) ||
           null,
         customerName: candidateAnswers?.customer_name || candidateAnswers?.name || (claimed.consent as any)?.name || null,
-        numbers: reportNumbers(input),
+        numbers: reportNumbers(input, report.payments as any),
         answers: candidateAnswers,
         input,
       }
@@ -1010,7 +1016,7 @@ export const flowService = {
       generatedAt: (rec?.report_ready_at ?? c.report_ready_at) || new Date().toISOString(),
       timezone: resolvedTz,
       customerName: activeAnswers?.customer_name || activeAnswers?.name || (c.consent as any)?.name || null,
-      numbers: reportNumbers(activeInput),
+      numbers: reportNumbers(activeInput, activeReport?.payments || null),
       answers: activeAnswers,
       input: activeInput,
     }
@@ -1022,8 +1028,28 @@ export const flowService = {
     const { _meta, ...rawReport } = rec.report
     const meta = this.renderMeta(c)
     const tz = resolveReportTimeZone(meta)
+    const callAPaymentFacts = Array.isArray(meta.input?.call_a?.facts)
+      ? meta.input.call_a.facts.filter((f: any) => f && (f.key === 'payment_items' || /^payment_items_\d+$/.test(String(f.key || ''))))
+      : []
+    const shouldHydratePayments = Boolean((rawReport.payments && typeof rawReport.payments === 'object') || callAPaymentFacts.length > 0)
+    const reconciledPayments = shouldHydratePayments
+      ? summarizePayments(rawReport.payments || null, callAPaymentFacts)
+      : null
     const report: Record<string, any> = {
       ...rawReport,
+      ...(reconciledPayments
+        ? {
+            payments: {
+              ...(rawReport.payments && typeof rawReport.payments === 'object' ? rawReport.payments : {}),
+              unconditional: reconciledPayments.eitherWay,
+              conditional: reconciledPayments.ifSignedItems,
+              owed_anyway: reconciledPayments.owedAnyway,
+              held_or_forfeited: reconciledPayments.heldOrForfeited,
+              total_unconditional: reconciledPayments.paidEitherWay,
+              total_if_signed: reconciledPayments.ifSigned,
+            },
+          }
+        : {}),
       ...(typeof rawReport.confirmed_line === 'string'
         ? { confirmed_line: formatConfirmedLineForTimezone(rawReport.confirmed_line, meta.attestedAt || meta.generatedAt, tz) }
         : {}),

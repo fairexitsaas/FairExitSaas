@@ -10,7 +10,7 @@
 import type { Country } from './jurisdictions'
 import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from './jurisdictions'
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
-import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, calculateAgeOnDate, fmtMoney, fmtDate, isPlaceholderValue } from './values'
+import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, yearsBetweenStrict, calculateAgeOnDate, fmtMoney, fmtDate, isPlaceholderValue } from './values'
 import { summarizePayments } from './payments'
 import {
   formatDuration,
@@ -210,10 +210,114 @@ function normAgeList(s: string) {
   if (/given|attached|included|provided|yes|list/.test(t)) return 'given'
   return s
 }
+const NON_COMPETE_KEYWORD_RE = /\b(?:non-?compet(?:e|ing|ition)?|covenant\s+not\s+to\s+compete)\b/i
+const NON_COMPETE_WAIVED_RE =
+  /(?:\b(?:waiv|releas|terminat|supersed|extinguish|void|cancel|eliminat|nullif)(?:e|es|ed|ing)?\b[^.]{0,60}\b(?:non-?compet\w*|covenant\s+not\s+to\s+compete)\b|\b(?:non-?compet\w*|covenant\s+not\s+to\s+compete)\b[^.]{0,60}\b(?:waived|released|void|terminated|extinguished|superseded|cancelled|no\s+longer\s+(?:in\s+effect|apply|applies))\b)/i
+const NON_COMPETE_AMBIGUOUS_RE = /\b(unclear|ambiguous|unknown|not\s+sure|unsure|cannot\s+tell|insufficient|maybe|uncertain|incomplete)\b/i
+const NON_COMPETE_NEGATIVE_VAL_RE = /^(?:no|none|not|absent|missing)\b|not\s+mentioned|no\s+non-?compet|does\s+not\s+(?:contain|include|have)\b/i
+const NON_COMPETE_POSITIVE_RE =
+  /(?:^yes\b|\b\d+\s*(?:month|mo|year|yr|week)s?\b|\b(?:reaffirm\w*|surviv\w*|remain(?:s|ing)?\s+in\s+(?:full\s+force|effect)|continues?\s+to\s+apply|bound\s+by|shall\s+not\s+compete|prohibit\w*|restrictive\s+covenant)\b)/i
+
 function normNonCompete(s: string) {
   const t = low(s)
-  if (/^(no|none|not)\b|not mentioned|no non-?compete/.test(t)) return 'no'
-  return 'yes'
+  if (!t || NON_COMPETE_AMBIGUOUS_RE.test(t) || isPlaceholderValue(s)) return ''
+  if (NON_COMPETE_WAIVED_RE.test(s) || NON_COMPETE_NEGATIVE_VAL_RE.test(t)) return 'no'
+  if (/^yes\b/i.test(t) || NON_COMPETE_POSITIVE_RE.test(s) || (NON_COMPETE_KEYWORD_RE.test(s) && !/\b(?:no|not|none|without)\b/i.test(t))) {
+    return 'yes'
+  }
+  return ''
+}
+
+function classifyNonCompeteFact(
+  f: CallAFact,
+  requireKeyword: boolean,
+): 'yes' | 'no' | 'waived' | 'uncertain' | null {
+  if (!f || f.value === null || f.value === undefined) return null
+  const valStr = String(f.value).trim()
+  if (!valStr) return null
+  const quoteStr = String(f.quote || '').trim()
+  const combined = quoteStr ? `${valStr} ${quoteStr}` : valStr
+
+  if (requireKeyword && !NON_COMPETE_KEYWORD_RE.test(combined)) return null
+  if (NON_COMPETE_WAIVED_RE.test(combined)) return 'waived'
+  if (NON_COMPETE_AMBIGUOUS_RE.test(valStr.toLowerCase())) return 'uncertain'
+
+  const lowerVal = low(valStr)
+  if (NON_COMPETE_NEGATIVE_VAL_RE.test(lowerVal)) {
+    // Only treat a "not mentioned / No" reading as positive if its own quote affirms a non-compete (not an unrelated agreement)
+    if (quoteStr && NON_COMPETE_KEYWORD_RE.test(quoteStr) && NON_COMPETE_POSITIVE_RE.test(quoteStr) && !NON_COMPETE_NEGATIVE_VAL_RE.test(low(quoteStr)) && !NON_COMPETE_WAIVED_RE.test(quoteStr)) {
+      return 'yes'
+    }
+    return 'no'
+  }
+
+  if (
+    /^yes\b/i.test(lowerVal) ||
+    /\b\d+\s*(?:month|mo|year|yr|week)s?\b/i.test(valStr) ||
+    (!requireKeyword && /\b(reaffirm|remain\w*\s+in\s+(?:full\s+force|effect)|surviv|continues?\s+to\s+apply|prohibit)\b/i.test(valStr)) ||
+    (NON_COMPETE_KEYWORD_RE.test(combined) && NON_COMPETE_POSITIVE_RE.test(combined))
+  ) {
+    return 'yes'
+  }
+
+  return 'uncertain'
+}
+
+export function extractedNonCompeteFact(ctx: CheckCtx): CallAFact | null {
+  const facts = Array.isArray(ctx.callA?.facts) ? ctx.callA!.facts : []
+  if (!facts.length) return null
+
+  const primary = facts.filter((f) => f && f.key === 'non_compete' && f.value != null && String(f.value).trim() !== '')
+  const secondary = facts.filter(
+    (f) => f && (f.key === 'other' || f.key === 'contract_mentioned' || f.key === 'promotion_terms') && f.value != null && String(f.value).trim() !== '',
+  )
+
+  const docOrder = (doc?: string) => (doc === 'contract' ? 0 : doc === 'agreement' ? 1 : doc === 'letter' ? 2 : 3)
+  const sortFacts = (list: CallAFact[]) =>
+    [...list].sort((a, b) => docOrder(a.document) - docOrder(b.document) || (a.confidence === 'low' ? 1 : 0) - (b.confidence === 'low' ? 1 : 0))
+
+  // Check if separation agreement explicitly waives / extinguishes any prior non-compete
+  for (const f of sortFacts(primary)) {
+    if (f.document === 'agreement' || f.document === 'letter') {
+      if (classifyNonCompeteFact(f, false) === 'waived') {
+        return { ...f, value: 'no' }
+      }
+    }
+  }
+
+  const positives: CallAFact[] = []
+  const negatives: CallAFact[] = []
+
+  for (const f of sortFacts(primary)) {
+    const cls = classifyNonCompeteFact(f, false)
+    if (cls === 'yes') positives.push(f)
+    else if (cls === 'no') negatives.push(f)
+  }
+  for (const f of sortFacts(secondary)) {
+    const cls = classifyNonCompeteFact(f, true)
+    if (cls === 'yes') positives.push(f)
+  }
+
+  if (positives.length > 0) {
+    const leadFact = positives[0]
+    const bestQuoteFact = positives.find((p) => p.quote && String(p.quote).trim()) || leadFact
+    const wheres = Array.from(new Set(positives.map((p) => (p.where || '').trim()).filter(Boolean)))
+    return {
+      key: 'non_compete',
+      value: 'yes',
+      document: leadFact.document,
+      quote: bestQuoteFact.quote ?? null,
+      where: wheres.join(' · ') || leadFact.where || null,
+      confidence: leadFact.confidence || 'high',
+    }
+  }
+
+  if (negatives.length > 0 && primary.every((f) => classifyNonCompeteFact(f, false) === 'no')) {
+    const neg = negatives[0]
+    return { ...neg, value: 'no' }
+  }
+
+  return null
 }
 
 function writeYearsToAnswers(v: unknown, a: Record<string, unknown>) {
@@ -553,6 +657,9 @@ export function normalizeCallA(out: CallAOutput | null): CallAOutput | null {
 }
 
 function factFor(ctx: CheckCtx, d: RowDef): CallAFact | null {
+  if (d.key === 'non_compete') {
+    return extractedNonCompeteFact(ctx)
+  }
   const payIdx = d.key.match(/^payment_items_(\d+)$/)
   if (payIdx) {
     return paymentItemFacts(ctx)[Number(payIdx[1]) - 1] || null
@@ -727,6 +834,18 @@ export function rec(ctx: CheckCtx, key: string): CheckRowState {
     if (payOffer && ctx.check.rows[key].doc_value !== payOffer.docValue) {
       ctx.check.rows[key].doc_value = payOffer.docValue
       ctx.check.rows[key].quote = payOffer.quote
+    }
+  } else if (key === 'non_compete' && !ctx.check.rows[key].status) {
+    const ncFact = extractedNonCompeteFact(ctx)
+    const nextDocVal = ncFact ? normNonCompete(String(ncFact.value)) : null
+    if (nextDocVal) {
+      ctx.check.rows[key].doc_value = nextDocVal
+      ctx.check.rows[key].source = (ncFact?.document as RowSource) || ctx.check.rows[key].source
+      ctx.check.rows[key].quote = ncFact?.quote || null
+      ctx.check.rows[key].where = sourceLine(ctx, ncFact?.document || ctx.check.rows[key].source, ncFact?.where)
+    } else {
+      ctx.check.rows[key].doc_value = null
+      ctx.check.rows[key].quote = null
     }
   }
   return ctx.check.rows[key]
@@ -1001,7 +1120,7 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
   }
     // Inter-document conflict detection (when letter and contract differ on the same fact)
   for (const d of rowDefs(ctx.country)) {
-    if (d.source === 'answers' || !rowVisible(ctx, d) || noContractRow(ctx, d) || dismissed.has(d.key) || out.some((x) => x.key === d.key)) continue
+    if (d.key === 'non_compete' || d.source === 'answers' || !rowVisible(ctx, d) || noContractRow(ctx, d) || dismissed.has(d.key) || out.some((x) => x.key === d.key)) continue
     const docFacts = (ctx.callA?.facts || []).filter(
       (f) => f.key === d.key && f.value !== null && f.value !== undefined && String(f.value).trim() !== ''
     )
@@ -1098,32 +1217,66 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
     }
   }
 
-  // Contract start date vs years on the job (Canada and US)
-  if ((contractIn(ctx) || !!ctx.callA?.facts?.some((f) => f.key === 'hire_date' && f.value)) && !dismissed.has('years')) {
+  // Hire / contract start date vs years on the job (Canada and US)
+  if (!dismissed.has('years')) {
     const start = rec(ctx, 'contract_start')
     const yrs = rec(ctx, 'years')
-    const y = num(ctx.answers.years)
-    const hireFact = !start.doc_value ? ctx.callA?.facts?.find((f) => f.key === 'hire_date' && f.value) : null
-    const startIso = typeof start.doc_value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(start.doc_value)
-      ? start.doc_value
-      : (hireFact?.value ? parseDate(String(hireFact.value)) : null)
-    if (y && startIso && !start.status && !yrs.status) {
-      const lastDay = confirmedValue(ctx, 'last_day') ?? docValue(ctx, 'last_day')
-      const dy = yearsBetween(startIso, typeof lastDay === 'string' && /^\d{4}/.test(lastDay) ? lastDay : null)
-      if (Math.abs(y - dy) >= 0.5) {
-        const docYears = Math.round(dy * 10) / 10
-        const docParts = decimalToYearsAndMonths(dy)
-        const docDisplay = `About ${formatDuration(docParts.years, docParts.months)}`
-        const isAns = ctx.answers.years !== undefined && Math.abs(y - Number(ctx.answers.years)) < 0.0005
-        const ansDisplay = isAns
-          ? (formatDurationForMeta(y, ctx.answers, 'long') || `About ${y} years`)
-          : (formatDurationValue(y, undefined, undefined, 'long') || `About ${y} years`)
-        out.push({
-          key: 'years', title: 'Years on the job', lead: "Your contract's start date doesn't match the years you gave us.",
-          document: { value: docYears, display: docDisplay, quote: start.quote || hireFact?.quote || null, where: start.where || hireFact?.where || null, label: 'Your contract says' },
-          answers: { value: y, display: ansDisplay, label: 'You told us' },
-        })
+    const a = ctx.answers || {}
+    let userYears: number | null = null
+    if (hasExplicitYearsMonthsMeta(a)) {
+      const yInt = parseValidWholeInt(a.yearsWhole)
+      const mEmpty = a.months === '' || a.months === null || a.months === undefined
+      const mInt = mEmpty ? (yInt !== null ? 0 : null) : parseValidWholeInt(a.months)
+      if (yInt !== null || (mInt !== null && mInt >= 0 && mInt <= 11)) {
+        userYears = toDecimalYears(yInt ?? 0, mInt ?? 0)
       }
+    }
+    if (userYears === null && a.years !== undefined && a.years !== null && a.years !== '') {
+      userYears = parseDurationInput(a.years, { preserveLegacyDecimal: true })?.decimalYears ?? num(a.years)
+    }
+
+    const startDocVal = confirmedValue(ctx, 'contract_start') ?? (start.status ? start.value : start.doc_value)
+    const hireConfirmed = confirmedValue(ctx, 'hire_date')
+    const dateFacts = (ctx.callA?.facts || [])
+      .filter((f) => (f.key === 'contract_start' || f.key === 'hire_date') && f.value != null && String(f.value).trim() !== '')
+      .sort((f1, f2) => docFactPriority(f1.document) - docFactPriority(f2.document))
+    const bestStartFact = dateFacts.find((f) => Boolean(parseDate(String(f.value)))) || null
+    const startIso =
+      (startDocVal != null ? parseDate(String(startDocVal)) : null) ||
+      (hireConfirmed != null ? parseDate(String(hireConfirmed)) : null) ||
+      (bestStartFact ? parseDate(String(bestStartFact.value)) : null)
+
+    const lastRow = rec(ctx, 'last_day')
+    const lastDayRaw =
+      confirmedValue(ctx, 'last_day') ??
+      (lastRow.status ? lastRow.value : lastRow.doc_value) ??
+      docValue(ctx, 'last_day')
+    const lastIso = lastDayRaw != null ? parseDate(String(lastDayRaw)) : null
+
+    const dy = startIso && lastIso ? yearsBetweenStrict(startIso, lastIso) : null
+    if (userYears !== null && dy !== null && !yrs.status && Math.abs(userYears - dy) >= 0.5) {
+      const docYears = Math.round(dy * 10) / 10
+      const docParts = decimalToYearsAndMonths(dy)
+      const docDisplay = `About ${formatDuration(docParts.years, docParts.months)}`
+      const isAns = a.years !== undefined && Math.abs(userYears - Number(a.years)) < 0.0005
+      const ansDisplay = isAns
+        ? (formatDurationForMeta(userYears, a, 'long') || `About ${userYears} years`)
+        : (formatDurationValue(userYears, undefined, undefined, 'long') || `About ${userYears} years`)
+      const startSourceDoc = bestStartFact?.document || start.source || 'contract'
+      const srcWord = docWord(ctx, String(startSourceDoc))
+      out.push({
+        key: 'years',
+        title: 'Years on the job',
+        lead: `Your ${srcWord}'s start date doesn't match the years you gave us.`,
+        document: {
+          value: docYears,
+          display: docDisplay,
+          quote: start.quote || bestStartFact?.quote || null,
+          where: start.where || bestStartFact?.where || null,
+          label: `Your ${srcWord} says`,
+        },
+        answers: { value: userYears, display: ansDisplay, label: 'You told us' },
+      })
     }
   }
   return out

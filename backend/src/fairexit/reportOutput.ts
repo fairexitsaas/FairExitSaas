@@ -135,7 +135,8 @@ export type AllowedAmountsList = number[] & {
 export function ruleWarnings(
   report: ReportJson,
   allowedSourceIds: string[],
-  allowedAmounts: number[] | AllowedAmountsList
+  allowedAmounts: number[] | AllowedAmountsList,
+  callAFacts?: Array<{ key?: string; value?: unknown; quote?: string | null }> | null,
 ): string[] {
   const warn: string[] = []
   const ids = new Set(allowedSourceIds)
@@ -170,7 +171,7 @@ export function ruleWarnings(
         }
       }
     }
-    const pmtSummary = summarizePayments(p)
+    const pmtSummary = summarizePayments(p, callAFacts)
     paymentTotals.push(pmtSummary.paidEitherWay, pmtSummary.conditionalAdded, pmtSummary.ifSigned, pmtSummary.owedAnywayTotal)
   }
 
@@ -405,7 +406,10 @@ function confirmedDocYearsFromRows(rows: Record<string, any> | undefined): numbe
   return Math.round(dy * 10) / 10
 }
 
-export function reportNumbers(input: Record<string, any> | null | undefined): ReportNumbers | null {
+export function reportNumbers(
+  input: Record<string, any> | null | undefined,
+  reportPayments?: ReportPayments | null,
+): ReportNumbers | null {
   if (!input?.jurisdiction) return null
   const country = input.jurisdiction.country as 'CA' | 'US'
   const rows = input.confirmed_facts?.rows || {}
@@ -418,7 +422,7 @@ export function reportNumbers(input: Record<string, any> | null | undefined): Re
   const m = input.minimum || {}
   const resolvedOffer = resolveOfferAndPayments({
     confirmedOfferRow: rows.offer_amount,
-    payments: input.payments || null,
+    payments: reportPayments ?? input.payments ?? null,
     callAFacts: Array.isArray(input.call_a?.facts) ? input.call_a.facts : null,
     fallbackAnswerOffer: input.answers?.offer,
   })
@@ -1231,11 +1235,16 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   // -------------------------------------------------------------------------
   const a = m.answers || {}
   const pmt = r.payments && typeof r.payments === 'object' ? r.payments : null
-  const pmtSummary = pmt ? summarizePayments(pmt) : null
+  const hasCallAPayFacts = Boolean(
+    Array.isArray(m.input?.call_a?.facts) &&
+    m.input.call_a.facts.some((f: any) => f && (f.key === 'payment_items' || /^payment_items_\d+$/.test(String(f.key || ''))))
+  )
+  const pmtSummary = pmt || hasCallAPayFacts ? dyn.resolvedOffer.payments : null
   const pmtUncond = pmtSummary ? pmtSummary.eitherWay : []
   const pmtCond = pmtSummary ? pmtSummary.ifSignedItems : []
   const pmtOwed = pmtSummary ? pmtSummary.owedAnyway : []
   const pmtHeld = pmtSummary ? pmtSummary.heldOrForfeited : []
+  const hasExpiredOnly = Boolean(pmtSummary?.hasExpiredConditional && pmtCond.length > 0 && pmtCond.every((item) => item.expired))
   const hasPaymentsBlock = Boolean(
     pmtSummary &&
     (pmtUncond.length > 0 || pmtCond.length > 0 || pmtOwed.length > 0 || pmtHeld.length > 0 || pmt?.total_unconditional != null || pmt?.total_if_signed != null)
@@ -1259,8 +1268,9 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             const amtStr = fmtPayAmt(item.amount)
             return `<div class="payment-row"><span>${esc(item.label)}${item.expired ? ' (deadline passed)' : ''}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
           }).join('') : '<div class="payment-row muted"><span>None listed</span></div>'}
-          ${pmtSummary.hasOfferPayments || (pmt?.total_if_signed != null && Number.isFinite(Number(pmt.total_if_signed))) ? `
-          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(pmtSummary.ifSigned))}</b></div>` : ''}
+          ${hasExpiredOnly && pmtSummary.paidEitherWay === 0 ? `
+          <div class="payment-total-row"><span>Total if you sign</span><b>Offer expired (deadline passed)</b></div>` : (pmtSummary.hasOfferPayments || (pmt?.total_if_signed != null && Number.isFinite(Number(pmt.total_if_signed))) ? `
+          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(pmtSummary.ifSigned))}</b></div>` : '')}
         </div>
       </div>
       ${pmtOwed.length ? `
@@ -2489,7 +2499,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             <div class="path-opt-kicker">OPTION 1</div>
             <h3 class="path-title">Sign as-is</h3>
             <p class="path-desc">Accept the offer and move on.</p>
-            <p class="path-bold-note">${dyn.hasConditionalSplit ? `You get ${esc(dyn.ifSignedStr)} if you sign (${esc(dyn.paidEitherWayStr)} paid either way + ${esc(dyn.conditionalAddedStr)} conditional on signing).` : dyn.isUserOverride && dyn.offerStr && dyn.offerStr !== 'Not stated' ? `You get ${esc(dyn.offerStr)} if you sign.` : `You get ${esc(dyn.comparativeOfferStr || dyn.offerStr)}.`} It gives up the contract question.</p>
+            <p class="path-bold-note">${dyn.resolvedOffer.payments.hasExpiredConditional && dyn.ifSigned === 0 ? 'The signing deadline has passed, so the conditional offer may no longer be open.' : `${dyn.hasConditionalSplit ? `You get ${esc(dyn.ifSignedStr)} if you sign (${esc(dyn.paidEitherWayStr)} paid either way + ${esc(dyn.conditionalAddedStr)} conditional on signing).` : dyn.isUserOverride && dyn.offerStr && dyn.offerStr !== 'Not stated' ? `You get ${esc(dyn.offerStr)} if you sign.` : `You get ${esc(dyn.comparativeOfferStr || dyn.offerStr)}.`} It gives up the contract question.`}</p>
           </div>
           <div class="path-card">
             <div class="path-opt-kicker">OPTION 2</div>

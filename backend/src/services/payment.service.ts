@@ -160,6 +160,7 @@ export const paymentService = {
     const session = await stripe.checkout.sessions.create(
       {
         mode: 'payment',
+        allowed_payment_method_types: ['card', 'link'],
         client_reference_id: c.id,
         customer_email: c.email || undefined,
         success_url: successUrl,
@@ -221,6 +222,7 @@ export const paymentService = {
         amount: priceConfig.amountCents,
         currency: priceConfig.currency,
         automatic_payment_methods: { enabled: true },
+        allowed_payment_method_types: ['card', 'link'],
         receipt_email: c.email || undefined,
         metadata: { case_id: c.id, public_id: c.public_id, country: c.country },
         description: `FairExit Severance Report (${c.country === 'US' ? 'US' : 'Canada'})`,
