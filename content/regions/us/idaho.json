@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "idaho",
+ "path": "/us/idaho",
+ "kind": "snapshot",
+ "title": "Idaho severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Idaho snapshot: final pay next payday or 10 business days, whichever earlier, vacation payout: employer policy or contract decides, severance affects unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/idaho",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Idaho snapshot",
+ "h1": "Severance and layoff rules in Idaho",
+ "answerHtml": "<b>Short answer.</b> Idaho's rule for your last paycheck: next payday or 10 business days, whichever earlier. Whether Idaho vacation is cashed out is up to your employer's written policy. On unemployment, Idaho can count severance against you: reported as income; reduces or removes the weekly benefit. There is no Idaho mini-WARN act; advance notice of a layoff comes from federal law, if at all.",
+ "infoline": "A short snapshot of four Idaho rules, not legal advice. Each footnote leads to the official Idaho page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Idaho at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Idaho</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Next payday or 10 business days, whichever earlier<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Employer policy or contract decides<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>Yes, reported as income; reduces or removes the weekly benefit<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Idaho",
+   "html": "<p>Wherever Idaho is silent, federal law still sets a baseline.</p><ul>\n<li>Federal WARN is the only notice law in Idaho: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Idaho release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Idaho employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Idaho workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Idaho?",
+   "html": "<p>Not in Idaho? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#idaho\">Idaho's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Idaho layoff</h3><p>Takes about 3 minutes and costs nothing. Idaho is pre-selected, and the $59 Severance Report is yours only if you want it.</p></div><a class=\"fxbtn\" href=\"/questions?st=Idaho\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#idaho\">Idaho in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>Idaho Legislature</b>, Idaho Code 45-606: the earlier of the next regular payday or 10 days after separation, weekends and holidays excluded. <a href=\"https://legislature.idaho.gov/statutesrules/idstat/title45/t45ch6/sect45-606/\" target=\"_blank\" rel=\"noopener external\">https://legislature.idaho.gov/statutesrules/idstat/title45/t45ch6/sect45-606/</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Idaho Department of Labor</b>, Guide to Idaho labor laws (2026): Idaho law does not require vacation pay; it is a matter of agreement with the employer. <a href=\"https://www.labor.idaho.gov/wp-content/uploads/2026/08/Guide_Idaho-labor-laws.pdf\" target=\"_blank\" rel=\"noopener external\">https://www.labor.idaho.gov/wp-content/uploads/2026/08/Guide_Idaho-labor-laws.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Idaho Department of Labor</b>, Weekly certification: severance is reported as income and reduces the benefit. <a href=\"https://www.labor.idaho.gov/Unemployment-Benefits/Weekly-Reports/\" target=\"_blank\" rel=\"noopener external\">https://www.labor.idaho.gov/Unemployment-Benefits/Weekly-Reports/</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Idaho Department of Labor</b>, Layoff assistance: federal WARN, 60 days of written notice. <a href=\"https://www.labor.idaho.gov/businesses/layoff-assistance/\" target=\"_blank\" rel=\"noopener external\">https://www.labor.idaho.gov/businesses/layoff-assistance/</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

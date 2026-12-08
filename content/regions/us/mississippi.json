@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "mississippi",
+ "path": "/us/mississippi",
+ "kind": "snapshot",
+ "title": "Mississippi severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Mississippi snapshot: no final-pay deadline, vacation payout: employer policy or contract decides, severance usually doesn't affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/mississippi",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Mississippi snapshot",
+ "h1": "Severance and layoff rules in Mississippi",
+ "answerHtml": "<b>Short answer.</b> Mississippi has no layoff-notice law of its own, so only federal WARN can require advance notice. Mississippi sets no deadline for your last paycheck, so federal law and your contract decide. Severance generally leaves Mississippi unemployment benefits alone (excluded from reportable earnings).",
+ "infoline": "A short snapshot of four Mississippi rules, not legal advice. Each footnote leads to the official Mississippi page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Mississippi at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Mississippi</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>No state law sets a final-pay deadline<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Employer policy or contract decides<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>No, excluded from reportable earnings<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Mississippi",
+   "html": "<p>Federal rules apply in Mississippi on top of the four above.</p><ul>\n<li>Federal WARN is the only notice law in Mississippi: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Mississippi release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Mississippi employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Mississippi workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Mississippi?",
+   "html": "<p>Not in Mississippi? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#mississippi\">Mississippi's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Mississippi layoff</h3><p>Free, about 3 minutes, with Mississippi already chosen; the $59 Severance Report is an optional extra.</p></div><a class=\"fxbtn\" href=\"/questions?st=Mississippi\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#mississippi\">Mississippi in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>US Department of Labor</b>, State payday table: Mississippi's only pay-timing rule covers certain large manufacturers and utilities; no general final-pay law (MDES says wage issues go to federal agencies). <a href=\"https://www.dol.gov/agencies/whd/state/payday\" target=\"_blank\" rel=\"noopener external\">https://www.dol.gov/agencies/whd/state/payday</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Mississippi Department of Employment Security</b>, Mississippi Code has no vacation payout statute; MDES says employment issues are handled by federal agencies, so the employer's policy decides. <a href=\"https://mdes.ms.gov/employers/unemployment-tax/employer-resources/employment-issues\" target=\"_blank\" rel=\"noopener external\">https://mdes.ms.gov/employers/unemployment-tax/employer-resources/employment-issues</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Mississippi MDES</b>, Properly report earnings: severance is excluded and does not reduce the weekly amount. <a href=\"https://mdes.ms.gov/unemployment-claims/benefit-information/properly-report-earnings/\" target=\"_blank\" rel=\"noopener external\">https://mdes.ms.gov/unemployment-claims/benefit-information/properly-report-earnings/</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Mississippi Department of Employment Security</b>, Quarterly WARN notice report, Apr to Jun 2026 (federal WARN filings). <a href=\"https://mdes.ms.gov/media/518448/warn-py2025-qtr-4-apr-jun-2026.pdf\" target=\"_blank\" rel=\"noopener external\">https://mdes.ms.gov/media/518448/warn-py2025-qtr-4-apr-jun-2026.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

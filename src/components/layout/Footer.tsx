@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
 import { CountryCode } from "@/context/CountryContext";
 import { triggerGetApp } from "@/context/GetAppContext";
+import { trackNextStepsClick } from "@/lib/next-steps";
 
 interface FooterProps {
   country: CountryCode;
@@ -162,6 +163,13 @@ export default function Footer({
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
                 Blog
+              </Link>
+              <Link
+                href="/next-steps?src=footer"
+                onClick={() => trackNextStepsClick("footer")}
+                className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+              >
+                Next steps
               </Link>
               <Link
                 href="/about"
@@ -430,6 +438,19 @@ export default function Footer({
                       Blog
                     </Link>
                     <Link
+                      href="/canada/provinces"
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      All province guides
+                    </Link>
+                    <Link
+                      href="/next-steps?src=footer"
+                      onClick={() => trackNextStepsClick("footer")}
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      Next steps
+                    </Link>
+                    <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
@@ -456,6 +477,19 @@ export default function Footer({
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Blog
+                    </Link>
+                    <Link
+                      href="/us/states"
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      All state guides
+                    </Link>
+                    <Link
+                      href="/next-steps?src=footer"
+                      onClick={() => trackNextStepsClick("footer")}
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      Next steps
                     </Link>
                     <Link
                       href="/legal"

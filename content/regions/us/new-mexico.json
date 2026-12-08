@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "new-mexico",
+ "path": "/us/new-mexico",
+ "kind": "snapshot",
+ "title": "New Mexico severance and layoff rules: final pay, vacation, unemployment",
+ "description": "New Mexico snapshot: final pay within 5 days, vacation payout: required, severance may affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/new-mexico",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · New Mexico snapshot",
+ "h1": "Severance and layoff rules in New Mexico",
+ "answerHtml": "<b>Short answer.</b> Whether severance touches your New Mexico unemployment depends on the details: severance or buyout is not wages; pay for an unworked notice period is. For layoff notice, New Mexico adds nothing to the federal WARN Act. Last paycheck in New Mexico: within 5 days (10 for commission pay). Earned vacation must be paid out in New Mexico (when the amount is fixed or definite).",
+ "infoline": "A short snapshot of four New Mexico rules, not legal advice. Each footnote leads to the official New Mexico page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "New Mexico at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>New Mexico</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Within 5 days (10 for commission pay)<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Required (when the amount is fixed or definite)<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>Depends: severance or buyout is not wages; pay for an unworked notice period is<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in New Mexico",
+   "html": "<p>A few federal protections reach every worker in New Mexico.</p><ul>\n<li>Federal WARN is the only notice law in New Mexico: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a New Mexico release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a New Mexico employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for New Mexico workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in New Mexico?",
+   "html": "<p>Not in New Mexico? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#new-mexico\">New Mexico's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own New Mexico layoff</h3><p>New Mexico comes pre-filled in the free 3-minute check. Add the $59 Severance Report only if it helps with your New Mexico offer.</p></div><a class=\"fxbtn\" href=\"/questions?st=New%20Mexico\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#new-mexico\">New Mexico in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>New Mexico Legislature</b>, NMSA 50-4-4 (as printed in 2017 SB 109): fixed and definite wages within 5 days of discharge; task, piece or commission within 10 days. <a href=\"https://www.nmlegis.gov/Sessions/17%20Regular/bills/senate/SB0109.PDF\" target=\"_blank\" rel=\"noopener external\">https://www.nmlegis.gov/Sessions/17%20Regular/bills/senate/SB0109.PDF</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>New Mexico DWS</b>, Labor Relations FAQ / Investigations Manual 2025: vacation earned under the employer's policy is a fixed amount due within 5 days of discharge. <a href=\"https://www.dws.nm.gov/Portals/0/DM/LaborRelations/LRD_Investigations_Manual_2025.pdf\" target=\"_blank\" rel=\"noopener external\">https://www.dws.nm.gov/Portals/0/DM/LaborRelations/LRD_Investigations_Manual_2025.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>New Mexico State Records Center</b>, New Mexico Administrative Code 11.3.300.317: severance is not wages and is not deducted; wages in lieu of notice are deducted for the weeks they cover. <a href=\"https://www.srca.nm.gov/parts/title11/11.003.0300.pdf\" target=\"_blank\" rel=\"noopener external\">https://www.srca.nm.gov/parts/title11/11.003.0300.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>New Mexico Department of Workforce Solutions</b>, Rapid Response: WARN notices under the federal Act. <a href=\"https://www.dws.nm.gov/Rapid-Response\" target=\"_blank\" rel=\"noopener external\">https://www.dws.nm.gov/Rapid-Response</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

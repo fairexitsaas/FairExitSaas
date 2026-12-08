@@ -52,6 +52,13 @@ export default function AdminSidebar({
       isActive: pathname === '/admin/reports',
     },
     {
+      href: '/admin/next-steps',
+      label: 'Next steps',
+      icon: '➜',
+      badge: null,
+      isActive: pathname === '/admin/next-steps',
+    },
+    {
       href: '/admin/lawyers',
       label: 'Lawyers',
       icon: '⚖',

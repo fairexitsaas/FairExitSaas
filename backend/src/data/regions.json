@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-10-31T14:41:25.327Z",
-  "pack": "FairExit-Phase1-Code-2026-10-25",
-  "today": "2026-10-25",
+  "generated_at": "2026-12-08T04:53:35.402Z",
+  "pack": "FairExit Round 4 (Dec 1, 2026) jurisdiction-sources.csv",
+  "today": "2026-12-01",
   "regions": {
     "CA-AB": {
       "code": "CA-AB",
@@ -143,7 +143,7 @@
           "section": "Termination and termination pay (notice table, 90-day rule, 13-week average, employee notice)",
           "url": "https://www.alberta.ca/termination-pay",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-AB-S2",
@@ -151,7 +151,7 @@
           "section": "Group terminations (50+ at one location in 4 weeks, 4 weeks' notice to the Minister)",
           "url": "https://www.alberta.ca/group-terminations",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-AB-S3",
@@ -159,7 +159,7 @@
           "section": "Temporary layoffs (90 days in 120, written notice, deemed termination)",
           "url": "https://www.alberta.ca/temporary-layoffs",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-AB-S4",
@@ -167,7 +167,7 @@
           "section": "File an employment standards complaint (6 months after last day)",
           "url": "https://www.alberta.ca/file-employment-standards-complaint",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -297,7 +297,7 @@
           "section": "Interpretation Guidelines Manual, ESA Part 8, section 63 (compensation for length of service)",
           "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-8-section-63",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-BC-S2",
@@ -305,7 +305,7 @@
           "section": "Interpretation Guidelines Manual, ESA Part 8, section 64 (group terminations)",
           "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-8-section-64",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-BC-S3",
@@ -313,7 +313,7 @@
           "section": "Temporary layoffs, employer guidance (13 weeks in 20, under 50% of wages)",
           "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/termination/temporary-layoffs/employers",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-BC-S4",
@@ -321,15 +321,15 @@
           "section": "Interpretation Guidelines Manual, ESA Part 10, section 74 (6-month complaint limit)",
           "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/forms-resources/igm/esa-part-10-section-74",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-BC-S5",
           "rule": "Government of Canada",
-          "section": "Temporary EI measures: separation earnings not deducted and waiting period waived",
+          "section": "Temporary EI measures: separation earnings not deducted and waiting period waived for claims March 30, 2025 to October 9, 2027",
           "url": "https://www.canada.ca/en/services/benefits/ei/temporary-measures-for-major-economic-conditions.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -473,7 +473,7 @@
           "section": "Termination of employment, federal labour standards (coverage, graduated notice from Feb 1 2024, statement of benefits, group termination)",
           "url": "https://www.canada.ca/en/employment-social-development/programs/employment-standards/termination.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-FED-S2",
@@ -481,7 +481,7 @@
           "section": "Section 235, severance pay (greater of 2 days per completed year and 5 days, after 12 consecutive months)",
           "url": "https://laws-lois.justice.gc.ca/eng/acts/L-2/section-235.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-FED-S3",
@@ -489,7 +489,7 @@
           "section": "Section 30, layoffs not deemed terminations (3 months; fixed recall within 6 months)",
           "url": "https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.,_c._986/section-30.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-FED-S4",
@@ -497,7 +497,7 @@
           "section": "Sections 240 and 241, unjust dismissal (12 months, non-manager, 90 days, written reasons within 15 days, remedies); Wilson v. Atomic Energy of Canada Ltd., 2016 SCC 29",
           "url": "https://laws-lois.justice.gc.ca/eng/acts/L-2/section-240.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-FED-S5",
@@ -505,7 +505,31 @@
           "section": "Eligibility and timelines for federal labour standards complaints (90 days unjust dismissal, 6 months monetary)",
           "url": "https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/eligibility-timelines.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-FED-S6",
+          "rule": "Government of Canada",
+          "section": "Federally regulated industries and workplaces (including First Nations band councils for certain activities)",
+          "url": "https://www.canada.ca/en/services/jobs/workplace/federally-regulated-industries.html",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-FED-S7",
+          "rule": "Canada Labour Code, R.S.C. 1985 c. L-2",
+          "section": "Section 167(3), managers excluded from unjust dismissal (Division XIV); section 242, the Board may order reinstatement",
+          "url": "https://laws-lois.justice.gc.ca/eng/acts/L-2/section-167.html",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-FED-S8",
+          "rule": "Canada Gazette, Part II, June 21, 2023",
+          "section": "Order fixing February 1, 2024 as the in-force date for graduated notice",
+          "url": "https://gazette.gc.ca/rp-pr/p2/2023/2023-06-21/html/si-tr17-eng.html",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -646,18 +670,18 @@
         {
           "id": "CA-MB-S1",
           "rule": "Manitoba Employment Standards",
-          "section": "Fact sheet: Termination of employment (notice table, 30-day rule, group termination, temporary layoff, 6-month wage average)",
+          "section": "Fact sheet: Termination of employment (notice table, 30-day rule, group termination, temporary layoff, 6-month wage average, construction exemption)",
           "url": "https://www.gov.mb.ca/labour/standards/doc,terminate-employment-after-apr-30-07,factsheet.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-MB-S2",
           "rule": "Manitoba Employment Standards",
-          "section": "Fact sheet: Filing a claim (6-month limit, 6-month recovery cap)",
+          "section": "Fact sheet: Filing a claim (6-month limit; recovery up to 6 months of regular and overtime wages, 22 months for vacation and holiday pay)",
           "url": "https://gov.mb.ca/labour/standards/doc,filing-claim,factsheet.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-MB-S3",
@@ -665,7 +689,7 @@
           "section": "Fact sheet: Just cause (employer onus, progressive discipline)",
           "url": "https://gov.mb.ca/labour/standards/doc,just_cause,factsheet.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -806,26 +830,26 @@
         {
           "id": "CA-NB-S1",
           "rule": "Government of New Brunswick, laws.gnb.ca",
-          "section": "Employment Standards Act, S.N.B. 1982 c.E-7.2, ss.30, 31, 32, 34 (notice table, 6-month rule, layoff, pay in lieu, notice void after a month of further work)",
+          "section": "Employment Standards Act, S.N.B. 1982 c.E-7.2, ss.29, 30, 31, 32, 34 (union scope, notice table, 6-month rule, layoff, pay in lieu, notice void after a month of further work)",
           "url": "https://laws.gnb.ca/en/showfulldoc/cs/E-7.2/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-NB-S2",
           "rule": "Government of New Brunswick",
-          "section": "Employment standards: your rights if your employment is terminated (written reasons for cause, group termination of 10+ and 25%)",
+          "section": "Employment standards: your rights if your employment is terminated (written reasons for cause, group termination of 11+ and 25%)",
           "url": "https://www.gnb.ca/en/topic/jobs-workplaces/labour-market-workforce/employment-standards/rights-terminated.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-NB-S3",
           "rule": "Government of New Brunswick, laws.gnb.ca",
-          "section": "Employment Standards Act, consolidated PDF, s.61(1) (complaint within 12 months)",
-          "url": "https://laws.gnb.ca/en/ShowPdf/cs/E-7.2.pdf",
+          "section": "Employment Standards Act, s.61(1) (complaint within 12 months)",
+          "url": "https://laws.gnb.ca/en/showfulldoc/cs/E-7.2/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -969,23 +993,23 @@
           "section": "Labour Standards Act, R.S.N.L. 1990 c.L-2, ss.49 to 57, 62 (notice table, 3-month rule, seasonal service, group termination, temporary layoff, pay in lieu, reciprocal contract notice, complaint limits)",
           "url": "https://www.assembly.nl.ca/legislation/sr/statutes/l02.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-NL-S2",
           "rule": "Government of Newfoundland and Labrador",
-          "section": "Labour Standards for non-union employees (complaint time limits: 2 years, 6 months after termination)",
-          "url": "https://www.gov.nl.ca/ecc/labour/nonunion/",
+          "section": "Issues addressed by the Labour Standards Act (non-union employees)",
+          "url": "https://www.gov.nl.ca/gs/labour/nonunion/lsaissues/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-NL-S3",
           "rule": "House of Assembly of Newfoundland and Labrador",
-          "section": "Labour Standards Regulations, N.L.R. 781/96 (exclusions: construction, logging and fishing, strike layoffs)",
+          "section": "Labour Standards Regulations, N.L.R. 781/96, ss.12 and 13 (construction excluded from individual notice; construction, logging, fishing and strike or lock-out layoffs excluded from group notice)",
           "url": "https://www.assembly.nl.ca/Legislation/sr/regulations/rc960781.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1135,18 +1159,18 @@
         {
           "id": "CA-NS-S1",
           "rule": "Nova Scotia Legislature",
-          "section": "Labour Standards Code, R.S.N.S. 1989 c.246, ss.21, 23, 71, 72, 73, 75, 76 (notice table, group termination, 10-year just-cause rule, 6-day layoff, 6-month complaint limit)",
+          "section": "Labour Standards Code, R.S.N.S. 1989 c.246, ss.2(i), 2(o), 21, 23, 71, 72, 73, 75, 76 (notice table, group termination, 10-year just-cause rule, layoff needs notice unless 6 days or less, 12-month layoff breaks service, 6-month complaint limit)",
           "url": "https://nslegislature.ca/sites/default/files/legc/statutes/labour%20standards%20code.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-NS-S2",
           "rule": "Government of Nova Scotia",
-          "section": "Employment rights: termination of employment and layoffs (plain-language summary)",
+          "section": "Employment rights: termination of employment and layoffs (plain-language summary; reinstatement with back pay; good-faith layoff of 10-year employees with 8 weeks' notice)",
           "url": "https://novascotia.ca/lae/employmentrights/employernowork.asp",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1290,7 +1314,7 @@
           "section": "Your guide to the ESA, Termination of employment (notice table, 3-month rule, mass termination, temporary layoff)",
           "url": "https://www.ontario.ca/document/your-guide-employment-standards-act-0/termination-employment",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-ON-S2",
@@ -1298,15 +1322,15 @@
           "section": "Your guide to the ESA, Severance pay (5 years, $2.5M payroll, 26-week cap, 7-day payment rule)",
           "url": "https://www.ontario.ca/document/your-guide-employment-standards-act-0/severance-pay",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-ON-S3",
           "rule": "Ontario Ministry of Labour",
-          "section": "Your guide to the ESA, Severance pay: the $2.5 million payroll test counts the employer's global payroll, not just Ontario (as confirmed in Hawkes v. Max Aicher (North America) Ltd., 2021 ONSC 4290)",
+          "section": "Your guide to the ESA, Severance pay: the $2.5 million payroll test counts the employer's global payroll, not just Ontario. See also Hawkes v. Max Aicher (North America) Ltd., 2021 ONSC 4290 (Div. Ct.), a court decision the guide does not name",
           "url": "https://www.ontario.ca/document/your-guide-employment-standards-act-0/severance-pay",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-ON-S4",
@@ -1314,7 +1338,7 @@
           "section": "Your guide to the ESA, Filing a claim (2-year limit)",
           "url": "https://www.ontario.ca/document/your-guide-employment-standards-act-0/filing-claim",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-ON-S5",
@@ -1322,15 +1346,15 @@
           "section": "Docket 39326, Swegon North America Inc. v. Waksdale, leave to appeal dismissed 2021-01-14 (ONCA 391 stands)",
           "url": "https://www.scc-csc.ca/case-dossier/info/dock-regi-eng.aspx?cas=39326",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-ON-S6",
           "rule": "Government of Canada",
-          "section": "Temporary EI measures: separation earnings not deducted and waiting period waived",
+          "section": "Temporary EI measures: separation earnings not deducted and waiting period waived for claims March 30, 2025 to October 9, 2027",
           "url": "https://www.canada.ca/en/services/benefits/ei/temporary-measures-for-major-economic-conditions.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1483,7 +1507,7 @@
           "section": "Employment Standards Act, S.P.E.I. 2024 c.66, Cap. E-6.3, in force June 30 2026, ss.59, 60, 61, 64 (notice table, 90-day rule, group termination, layoff, pay in lieu, 2-year complaint limit)",
           "url": "https://www.princeedwardisland.ca/sites/default/files/b281/E-6.3-Employment%20Standards%20Act.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-PE-S2",
@@ -1491,7 +1515,15 @@
           "section": "Changes to the Employment Standards Act (plain-language explainer; page not reachable on the check date)",
           "url": "https://www.princeedwardisland.ca/en/information/workforce-and-advanced-learning/changes-to-the-employment-standards-act",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-PE-S3",
+          "rule": "Government of Prince Edward Island",
+          "section": "Former Employment Standards Act, R.S.P.E.I. c.E-6.2, s.29 and s.30 (consolidation to Oct 1, 2024): no notice before 6 months, then 2, 4, 6 and 8 weeks; inspector acts on breaches within the previous 12 months (archived copy, Dec 8 2025)",
+          "url": "https://www.princeedwardisland.ca/sites/default/files/legislation/e-06-2-employment_standards_act.pdf",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1635,15 +1667,15 @@
           "section": "Individual layoff or termination (notice table, 13-week rule, 6-day layoff rule, 13-week wage average, employee notice)",
           "url": "https://saskatchewan.ca/business/employment-standards/layoffs-and-termination/individual-layoff-or-termination",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-SK-S2",
           "rule": "Government of Saskatchewan",
-          "section": "Group layoff or termination (25+ threshold from Jan 1 2026, 4/8/12 weeks) and news release of Sept 3 2025 on the amendments",
+          "section": "Group layoff or termination (25+ threshold from Jan 1 2026, 4/8/12 weeks; no recall date or 26+ weeks counts as termination)",
           "url": "https://saskatchewan.ca/business/employment-standards/layoffs-and-termination/group-layoff-or-termination",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "CA-SK-S3",
@@ -1651,7 +1683,23 @@
           "section": "File an employment standards complaint (12 months after wages payable)",
           "url": "https://saskatchewan.ca/business/employment-standards/complaints-investigations-enforcement-and-fines/file-an-employment-standards-complaint",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-SK-S4",
+          "rule": "Government of Saskatchewan",
+          "section": "News release, Sept 3 2025: amendments to employment standards (group threshold 10 to 25; reinstatement and lost wages for discriminatory action), in force January 1, 2026",
+          "url": "https://www.saskatchewan.ca/government/news-and-media/2025/september/03/supporting-businesses-and-workers-through-amendments-to-employment-standards",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "CA-SK-S5",
+          "rule": "Government of Saskatchewan (Publications Centre)",
+          "section": "The Saskatchewan Employment Act S-15.1 (consolidation incl. 2025 c 17): s.2-1 layoff means more than 6 consecutive work days; s.2-60 individual notice after 13 weeks of service; s.2-62(1) group notice is in addition to s.2-60 and s.2-62(3) may be given concurrently",
+          "url": "https://publications.saskatchewan.ca/api/v1/products/70351/formats/78194/download",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1806,23 +1854,23 @@
           "section": "A.R.S. 23-353, payment of wages on discharge: 7 working days or end of next regular pay period",
           "url": "https://www.azleg.gov/ars/23/00353.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-AZ-S2",
           "rule": "Arizona State Legislature",
-          "section": "A.R.S. 23-350, definitions: wages means nondiscretionary compensation due (PTO payout per policy not confirmed on an agency page)",
+          "section": "A.R.S. 23-350, definitions: wages means nondiscretionary compensation the employee reasonably expects to be paid; no statute requires vacation payout, so the employer's policy decides",
           "url": "https://www.azleg.gov/ars/23/00350.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-AZ-S3",
-          "rule": "Arizona State Legislature; Cornell LII",
-          "section": "A.R.S. 23-621, not unemployed while receiving wages in lieu of notice or severance; A.A.C. R6-3-55460, severance includes pay for a release, allocation rule",
+          "rule": "Arizona State Legislature",
+          "section": "A.R.S. 23-621(C)-(D): not unemployed while receiving wages in lieu of notice or severance; severance includes pay for a release of claims; allocated by written contract, otherwise from the day after the last day worked; employer-paid health benefits do not count. Arizona rule R6-3-55460 says the same",
           "url": "https://www.azleg.gov/ars/23/00621.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-AZ-S4",
@@ -1830,7 +1878,7 @@
           "section": "A.R.S. 41-1461(7), employer means 15 or more employees",
           "url": "https://www.azleg.gov/ars/41/01461.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-AZ-S5",
@@ -1838,15 +1886,7 @@
           "section": "A.R.S. 23-355, action to recover treble the unpaid wages",
           "url": "https://www.azleg.gov/ars/23/00355.htm",
           "status": "verified",
-          "checked": "2026-10-25"
-        },
-        {
-          "id": "US-AZ-S6",
-          "rule": "Arizona Secretary of State (Administrative Code)",
-          "section": "Ariz. Admin. Code R6-3-55460, severance pay allocation (official code; the site blocks automated checks)",
-          "url": "https://apps.azsos.gov/public_services/Title_06/6-03.pdf",
-          "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -1990,7 +2030,7 @@
           "section": "Layoff Services, WARN (75 employees, 50 in 30 days, 60 days, Labor Code 1403 remedies)",
           "url": "https://edd.ca.gov/en/jobs_and_training/Layoff_Services_WARN/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-CA-S2",
@@ -1998,7 +2038,7 @@
           "section": "Paydays, pay periods and final wages FAQ (Labor Code 201, 202, 203)",
           "url": "https://www.dir.ca.gov/dlse/faq_paydays.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-CA-S3",
@@ -2006,7 +2046,7 @@
           "section": "Vacation FAQ (Labor Code 227.3, use-it-or-lose-it illegal)",
           "url": "https://www.dir.ca.gov/dlse/faq_vacation.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-CA-S4",
@@ -2014,15 +2054,15 @@
           "section": "UI Benefit Determination Guide, TPU 460.35, severance pay is not wages",
           "url": "https://edd.ca.gov/en/uibdg/Total_and_Partial_Unemployment_TPU_46035",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-CA-S5",
-          "rule": "California Legislature",
-          "section": "Gov. Code 12926(d): an employer is anyone regularly employing five or more persons",
-          "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=GOV&sectionNum=12926",
+          "rule": "California Civil Rights Department",
+          "section": "Employment: FEHA covers employers of 5 or more employees (Gov. Code 12926(d))",
+          "url": "https://calcivilrights.ca.gov/employment/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-CA-S6",
@@ -2030,8 +2070,7 @@
           "section": "Business and Professions Code 16600 and 16600.1 (non-competes void; notice duty)",
           "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=BPC&sectionNum=16600.1",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(section text not re-fetched today; confirm)"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -2172,10 +2211,10 @@
         {
           "id": "US-DE-S1",
           "rule": "Delaware Code Online",
-          "section": "19 Del. C. s.1103(a), payment of wages on termination: later of next payday or 3 business days; liquidated damages",
+          "section": "19 Del. C. s.1103(a), payment of wages on termination: later of next payday or 3 business days; liquidated damages if late without a good-faith dispute",
           "url": "https://delcode.delaware.gov/title19/c011/index.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-DE-S2",
@@ -2183,7 +2222,7 @@
           "section": "19 Del. C. s.1109, agreed benefits including vacation pay to be paid within 30 days of when due",
           "url": "https://delcode.delaware.gov/title19/c011/index.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-DE-S3",
@@ -2191,7 +2230,7 @@
           "section": "19 Del. C. s.3302(27), wages include dismissal payments; Division of Unemployment Insurance claimant FAQ, file immediately, case by case",
           "url": "https://labor.delaware.gov/divisions/unemployment-insurance/claimant-services/claimant-faqs/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-DE-S4",
@@ -2199,7 +2238,7 @@
           "section": "19 Del. C. chapter 19, Delaware WARN: 100+ employees, 50 at 33% or 500+, 60 days' notice",
           "url": "https://delcode.delaware.gov/title19/c019/index.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-DE-S5",
@@ -2207,7 +2246,7 @@
           "section": "19 Del. C. s.710, Discrimination in Employment Act definitions: 4 or more employees; age 40+",
           "url": "https://delcode.delaware.gov/title19/c007/sc02/index.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -2365,9 +2404,9 @@
           "id": "US-FL-S1",
           "rule": "Florida Senate (statute text)",
           "section": "Florida Statutes chapter 448 (labor regulations): no section sets a final-pay deadline or requires vacation payout",
-          "url": "https://www.flsenate.gov/Laws/Statutes/2021/Chapter448/All",
+          "url": "https://www.flsenate.gov/Laws/Statutes/2025/Chapter448/All",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-FL-S2",
@@ -2375,7 +2414,7 @@
           "section": "F.S. 443.101(3)(a)-(b), disqualification for wages in lieu of notice and severance pay",
           "url": "https://www.flsenate.gov/Laws/Statutes/2025/443.101",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-FL-S3",
@@ -2383,7 +2422,7 @@
           "section": "F.S. 760.02(7), employer means 15 or more employees",
           "url": "http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0700-0799/0760/Sections/0760.02.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-FL-S4",
@@ -2391,7 +2430,7 @@
           "section": "F.S. 542.335, valid restraints of trade; presumptions and no-hardship rule",
           "url": "http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0500-0599/0542/Sections/0542.335.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-FL-S5",
@@ -2399,7 +2438,23 @@
           "section": "F.S. 542.43 and 542.45, CHOICE Act (covered employees, 4-year limit, injunction, 7-day review)",
           "url": "https://www.flsenate.gov/Laws/Statutes/2025/542.43",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-FL-S6",
+          "rule": "Florida Legislature",
+          "section": "House staff analysis, HB 655 (2013): federal or Florida laws do not require vacation leave",
+          "url": "https://www.flsenate.gov/Session/Bill/2013/655/Analyses/h0655c.SAC.PDF",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-FL-S7",
+          "rule": "US Department of Labor",
+          "section": "State payday requirements: Florida, no regulations; and last paycheck: federal law does not require immediate final pay",
+          "url": "https://www.dol.gov/agencies/whd/state/payday",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -2550,7 +2605,7 @@
           "section": "Wage Payment and Collection FAQ (final pay timing; 820 ILCS 115/5)",
           "url": "https://labor.illinois.gov/faqs/wage-payment-faq.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S2",
@@ -2558,8 +2613,7 @@
           "section": "820 ILCS 115/5, final compensation including earned vacation at the final rate; no forfeiture",
           "url": "https://ilga.gov/Documents/legislation/ilcs/documents/082001150K5.htm",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(page returned 403; snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S3",
@@ -2567,24 +2621,23 @@
           "section": "56 Ill. Adm. Code 2920.45: severance pay is not wages after separation and does not make you ineligible",
           "url": "https://ilga.gov/commission/jcar/admincode/056/056029200A00450R.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S4",
           "rule": "Illinois DCEO",
-          "section": "Illinois WARN: 75 full-time employees, 60 days, 25/one-third or 250, plant closing 25",
+          "section": "Illinois WARN: 75 full-time employees, 60 days, 25/one-third or 250, plant closing 50",
           "url": "https://dceo.illinois.gov/workforcedevelopment/warn.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S5",
-          "rule": "Illinois Department of Human Rights",
-          "section": "Filing an employment charge (employer defined as 1 or more employees; age 40+)",
-          "url": "https://dhr.illinois.gov/filing-a-charge/employment.html",
+          "rule": "Illinois General Assembly (statute text)",
+          "section": "775 ILCS 5/2-101, Human Rights Act: employer means 1 or more employees (for 20+ weeks); age 40+",
+          "url": "https://ilga.gov/Documents/legislation/ilcs/documents/077500050K2-101.htm",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S6",
@@ -2592,17 +2645,15 @@
           "section": "820 ILCS 90, Freedom to Work Act, sections 10 and 20 (income thresholds, 14-day review)",
           "url": "https://www.ilga.gov/Legislation/ILCS/Articles?ActID=3737&ChapterID=68",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IL-S7",
           "rule": "Illinois General Assembly (statute text)",
-          "section": "820 ILCS 65/99, Illinois WARN remedies: back pay and benefits up to 60 days, civil penalty",
-          "url": "https://dceo.illinois.gov/workforcedevelopment/warn.html",
+          "section": "820 ILCS 65/35 and 65/40, Illinois WARN remedies: back pay and benefits up to 60 days; civil penalty up to $500 a day",
+          "url": "https://ilga.gov/Documents/legislation/ilcs/documents/082000650K35.htm",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(statute text not fetched; DCEO page cited for the Act)"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -2753,7 +2804,7 @@
           "section": "Iowa Code 91A.4, employment suspension or termination: wages by the next regular payday; pro rata vacation if due under agreement or policy",
           "url": "https://www.legis.iowa.gov/docs/code/91A.4.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IA-S2",
@@ -2761,7 +2812,7 @@
           "section": "Iowa Code 96.5(5)(a)(1) and 96.5(7), disqualification for severance and dismissal pay; vacation pay deducted up to one week",
           "url": "https://www.legis.iowa.gov/docs/code/96.5.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IA-S3",
@@ -2769,7 +2820,7 @@
           "section": "Iowa Code chapter 84C, Worker Adjustment and Retraining Notification: 25+ employees, 25+ job losses in 30 days, 30 days' notice, severance credit (84C.4(7)), $100-a-day penalty",
           "url": "https://www.legis.iowa.gov/docs/code/84C.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-IA-S4",
@@ -2777,7 +2828,7 @@
           "section": "Iowa Code 216.6(6)(a), Civil Rights Act does not apply to employers with fewer than 4 individuals",
           "url": "https://www.legis.iowa.gov/docs/code/216.6.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -2914,7 +2965,7 @@
           "section": "26 MRSA s.626, cessation of employment: final pay by the next established payday; unused vacation accrued on or after Jan 1, 2023 paid",
           "url": "https://legislature.maine.gov/statutes/26/title26sec626.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-ME-S2",
@@ -2922,15 +2973,15 @@
           "section": "26 MRSA s.1193(5), disqualification for weeks receiving dismissal wages, wages in lieu of notice or terminal pay",
           "url": "https://legislature.maine.gov/statutes/26/title26sec1193.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-ME-S3",
           "rule": "Maine Legislature",
-          "section": "26 MRSA s.625-B, severance pay due to relocation or closing: 100+ persons, 90 days' notice, one week per year for 3+ years' service",
+          "section": "26 MRSA s.625-B, severance pay due to relocation or closing: 100+ persons, closing, relocation or mass layoff, 90 days' notice for closings, one week per year for 3+ years' service",
           "url": "https://legislature.maine.gov/statutes/26/title26sec625-B.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-ME-S4",
@@ -2938,7 +2989,7 @@
           "section": "5 MRSA s.4553, Maine Human Rights Act definitions: employer of any number of employees",
           "url": "https://legislature.maine.gov/statutes/5/title5sec4553.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-ME-S5",
@@ -2946,7 +2997,7 @@
           "section": "26 MRSA s.599-A, noncompete agreements: income ban, 3-business-day copy, delayed effect",
           "url": "https://legislature.maine.gov/statutes/26/title26sec599-A.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -3087,10 +3138,10 @@
         {
           "id": "US-MD-S1",
           "rule": "Maryland General Assembly",
-          "section": "Labor and Employment 3-505, payment on termination: by the regular payday; accrued leave unless written policy given at hire",
+          "section": "Labor and Employment 3-505, payment on termination: by the regular payday; accrued leave unless a written policy limits payout and the employee was told of it",
           "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gle&section=3-505&enactments=false",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MD-S2",
@@ -3098,15 +3149,15 @@
           "section": "Labor and Employment 8-1009: dismissal payment or wages in lieu of notice disqualifies a week if it equals the weekly benefit, reduces it if less, and is allocated to the weeks after separation equal to the weeks of wages received",
           "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gle&section=8-1009&enactments=false",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MD-S3",
           "rule": "Maryland General Assembly",
-          "section": "Labor and Employment 11-301 to 11-305, Economic Stabilization Act: 50+ employees, 25% or 15 employees over 3 months, 60 days' notice",
+          "section": "Labor and Employment 11-301 to 11-305, Economic Stabilization Act: 50+ employees, 25% or 15 employees (whichever is greater) over 3 months, 60 days' notice",
           "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gle&section=11-301&enactments=false",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MD-S4",
@@ -3114,7 +3165,7 @@
           "section": "State Government 20-601(d), employer means 15 or more employees",
           "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gsg&section=20-601&enactments=false",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MD-S5",
@@ -3122,7 +3173,7 @@
           "section": "Labor and Employment 3-716, noncompete clauses void at or below 150% of minimum wage",
           "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gle&section=3-716&enactments=false",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MD-S6",
@@ -3130,7 +3181,7 @@
           "section": "Unemployment appeals decisions digest, severance allocation (8-1009 page)",
           "url": "https://labor.maryland.gov/uiappeals/decisions/8-1009.shtml",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -3283,15 +3334,15 @@
           "section": "G.L. c.149 s.148, payment of wages; discharged employee paid in full on the day of discharge; vacation payments are wages",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter149/Section148",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MA-S2",
           "rule": "Massachusetts Legislature",
-          "section": "G.L. c.151A s.1(r)(3), remuneration includes severance except plant-closing lump sums (Board of Review release-pay line not text-verified)",
+          "section": "G.L. c.151A s.1(r)(3), remuneration includes severance except plant-closing lump sums",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter151A/Section1",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MA-S3",
@@ -3299,7 +3350,7 @@
           "section": "G.L. c.151A s.71A, voluntary advance notification of plant closings",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter151A/Section71A",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MA-S4",
@@ -3307,15 +3358,15 @@
           "section": "G.L. c.151B s.1, definitions: employer excludes those with fewer than 6 persons",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter151B/Section1",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MA-S5",
           "rule": "Massachusetts Legislature",
-          "section": "G.L. c.149 s.24L, noncompetition agreements: garden leave, 12-month cap, not enforceable after layoff or termination without cause",
+          "section": "G.L. c.149 s.24L, noncompetition agreements: garden leave, 12-month cap, not enforceable after layoff or termination without cause; separation-agreement non-competes with a 7-business-day rescission right are excluded",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter149/Section24L",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MA-S6",
@@ -3323,7 +3374,15 @@
           "section": "G.L. c.149 s.150, mandatory treble damages and attorneys' fees",
           "url": "https://malegislature.gov/Laws/GeneralLaws/PartI/TitleXXI/Chapter149/Section150",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-MA-S7",
+          "rule": "Massachusetts Board of Review",
+          "section": "Decision 0033 6588 20: severance paid in exchange for signing a release of claims is not remuneration under G.L. c.151A s.1(r)(3), following White v. Commissioner, 40 Mass. App. Ct. 249 (archived copy, Jan 9 2026)",
+          "url": "https://www.mass.gov/doc/board-of-review-decision-0033-6588-20/download",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -3467,7 +3526,7 @@
           "section": "MCL 408.475, payment to discharged employees as soon as the amount can be determined",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-408-475",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S2",
@@ -3475,15 +3534,15 @@
           "section": "MCL 408.473, payment of fringe benefits per written contract or policy",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-408-473",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S3",
-          "rule": "Michigan Legislature and UIA Fact Sheet 125",
-          "section": "MCL 421.48(2), remuneration for allocated severance; UIA severance pay fact sheet",
+          "rule": "Michigan Legislature (statute text)",
+          "section": "MCL 421.48(2), severance or salary continuation is remuneration for the period designated by the contract or agreement",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-421-48",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S4",
@@ -3491,8 +3550,7 @@
           "section": "WARN program page (federal WARN; notices posted)",
           "url": "https://www.michigan.gov/leo/bureaus-agencies/wd/programs-services/worker-adjustment-and-retraining-notification-act-warn",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S5",
@@ -3500,7 +3558,7 @@
           "section": "MCL 37.2201(a) and 37.2202, Elliott-Larsen Civil Rights Act (employer of 1 or more; age)",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-37-2201",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S6",
@@ -3508,16 +3566,23 @@
           "section": "MCL 445.774a, enforceability of non-competes; court may limit",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-445-774a",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MI-S7",
           "rule": "Michigan Legislature (statute text)",
-          "section": "MCL 408.471(e), fringe benefits defined by written contract or written policy",
+          "section": "MCL 408.471(e), fringe benefits (holiday, vacation, bonuses and similar) defined by written contract or written policy",
           "url": "https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-408-471",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-MI-S8",
+          "rule": "Michigan UIA",
+          "section": "Fact sheet: how severance pay affects unemployment benefits (an unallocated one-time payment reduces benefits only in the week received)",
+          "url": "https://www.michigan.gov/leo/bureaus-agencies/uia/tools/fact-sheets/how-severance-pay-affects-unemployment-benefits",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -3661,7 +3726,7 @@
           "section": "Minn. Stat. 181.13, wages due on demand after discharge; 24 hours; penalty up to 15 days",
           "url": "https://www.revisor.mn.gov/statutes/cite/181.13",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MN-S2",
@@ -3669,7 +3734,7 @@
           "section": "Minn. Stat. 181.74, failure to pay agreed vacation or separation pay within 30 days is a gross misdemeanor",
           "url": "https://www.revisor.mn.gov/statutes/cite/181.74",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MN-S3",
@@ -3677,7 +3742,7 @@
           "section": "Minn. Stat. 268.085 subd. 3b, severance and separation pay: ineligibility applied to the period after separation",
           "url": "https://www.revisor.mn.gov/statutes/cite/268.085",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MN-S4",
@@ -3685,7 +3750,7 @@
           "section": "Minn. Stat. 363A.03 subd. 16, employer means one or more employees",
           "url": "https://www.revisor.mn.gov/statutes/cite/363A.03",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MN-S5",
@@ -3693,7 +3758,7 @@
           "section": "Minn. Stat. 181.988, covenants not to compete void on or after July 1, 2023",
           "url": "https://www.revisor.mn.gov/statutes/cite/181.988",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-MN-S6",
@@ -3701,7 +3766,7 @@
           "section": "Minn. Stat. 181.933, notice of termination: written reason on demand within 15 working days",
           "url": "https://www.revisor.mn.gov/statutes/cite/181.933",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -3838,7 +3903,7 @@
           "section": "RSA 275:44, employees separated from payroll: discharged paid within 72 hours; laid off by next regular payday",
           "url": "https://gc.nh.gov/rsa/html/XXIII/275/275-44.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NH-S2",
@@ -3846,7 +3911,7 @@
           "section": "RSA 275:43(V), vacation, severance and similar pay are wages when due if a matter of policy",
           "url": "https://gc.nh.gov/rsa/html/XXIII/275/275-43.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NH-S3",
@@ -3854,7 +3919,7 @@
           "section": "RSA 282-A:14, wages include payments in lieu of notice and separation allowances; 30% disregard",
           "url": "https://gc.nh.gov/rsa/html/XXIII/282-A/282-A-14.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NH-S4",
@@ -3862,7 +3927,7 @@
           "section": "RSA 275-F, Worker Adjustment and Retraining Notification: 100+ employees, 250 or 25 at 33%, 60 days",
           "url": "https://gc.nh.gov/rsa/html/XXIII/275-F/275-F-mrg.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NH-S5",
@@ -3870,15 +3935,23 @@
           "section": "RSA 354-A:2(VII), employer excludes those with fewer than 6 persons",
           "url": "https://gc.nh.gov/rsa/html/XXXI/354-A/354-A-2.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NH-S6",
           "rule": "New Hampshire General Court",
-          "section": "RSA 275:70 and 275:70-a, non-compete copy before acceptance; void for low-wage employees",
+          "section": "RSA 275:70, non-compete copy before acceptance",
           "url": "https://gc.nh.gov/rsa/html/XXIII/275/275-70.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-NH-S7",
+          "rule": "New Hampshire General Court",
+          "section": "RSA 275:70-a, non-competes void for low-wage employees (200% of federal minimum wage or less)",
+          "url": "https://gc.nh.gov/rsa/html/XXIII/275/275-70-a.htm",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -4022,15 +4095,15 @@
           "section": "N.J.S.A. 34:21-1 et seq. (NJ WARN, as amended 2023): 100+ employees, 50 or more terminated, 90 days' notice, 1 week of pay per full year, 4 extra weeks if notice is short, no waiver without the Commissioner or a court",
           "url": "https://www.nj.gov/labor/assets/PDFs/WARN/NJ_WARN_ACT_2023law.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NJ-S2",
-          "rule": "New Jersey State Library (statute text)",
-          "section": "N.J.S.A. 34:11-4.3, payment of wages on discharge or quitting by the regular payday",
-          "url": "https://repo.njstatelib.org//bitstreams/6aa0d53f-796e-4074-bb7f-8b02352318a8/download",
+          "rule": "New Jersey Wage and Hour Compliance",
+          "section": "Worker FAQ: final wages may wait until the next regular payday for the pay period (N.J.S.A. 34:11-4.3)",
+          "url": "https://www.nj.gov/labor/wageandhour/support/faqs/wageandhourworkerfaqs.shtml",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NJ-S3",
@@ -4038,15 +4111,15 @@
           "section": "Worker FAQ: vacation, severance and holiday pay are not required by state law; if the employer provides them, its policy or contract governs",
           "url": "https://www.nj.gov/labor/wageandhour/support/faqs/wageandhourworkerfaqs.shtml",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NJ-S4",
           "rule": "New Jersey Division of Unemployment Insurance",
           "section": "General FAQ: file right away even if you get severance; severance based on years of service does not extend employment; salary continuation and pay in lieu of notice do",
-          "url": "https://myunemployment.nj.gov/help/faqs/general.shtml",
+          "url": "https://www.nj.gov/labor/myunemployment/help/faqs/general.shtml",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NJ-S5",
@@ -4054,7 +4127,7 @@
           "section": "LAD fact sheet: the LAD applies to all employers in New Jersey, regardless of size",
           "url": "https://www.njoag.gov/wp-content/uploads/2021/03/fact_SH_Employment.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NJ-S6",
@@ -4062,7 +4135,7 @@
           "section": "NJES-997 notice form (Millville Dallas Airmotive Plant Job Loss Notification Act)",
           "url": "https://www.nj.gov/labor/assets/PDFs/WARN/NJES-997%20(4-23).pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -4248,7 +4321,7 @@
           "section": "Labor Law 191(3), final wages by the regular payday, mailed on request",
           "url": "https://www.nysenate.gov/legislation/laws/LAB/191",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S2",
@@ -4256,15 +4329,15 @@
           "section": "Labor Law 198-c, benefits or wage supplements including vacation and separation pay; misdemeanor if unpaid 30 days after due",
           "url": "https://www.nysenate.gov/legislation/laws/LAB/198-C",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S3",
-          "rule": "New York DOL and Labor Law 591(6)",
-          "section": "Dismissal/severance pay and pensions FAQ: 30-day rule, maximum weekly benefit, exclusions",
-          "url": "https://dol.ny.gov/dismissalseverance-pay-and-pensions-frequently-asked-questions",
+          "rule": "New York State Senate (statute text)",
+          "section": "Labor Law 591(6), dismissal pay: 30-day rule, maximum weekly benefit plus partial benefit credit, exclusions (pension, accrued leave, health insurance)",
+          "url": "https://www.nysenate.gov/legislation/laws/LAB/591",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S4",
@@ -4272,7 +4345,7 @@
           "section": "WARN: 50 full-time employees, 90 days, 25/33% or 250 thresholds",
           "url": "https://dol.ny.gov/warn-worker-adjustment-and-retraining-notification",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S5",
@@ -4280,7 +4353,7 @@
           "section": "Executive Law 292(5), definition of employer (no minimum size)",
           "url": "https://www.nysenate.gov/legislation/laws/EXC/292",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S6",
@@ -4288,8 +4361,7 @@
           "section": "S3100 (2023) non-compete ban, vetoed December 22, 2023",
           "url": "https://www.nysenate.gov/legislation/bills/2023/s3100",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(page not fetched; status from search)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NY-S7",
@@ -4297,7 +4369,7 @@
           "section": "Labor Law 195(6), written notice of termination date and benefits-cancellation date within 5 working days",
           "url": "https://www.nysenate.gov/legislation/laws/LAB/195",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "NY-GOL-5-336",
@@ -4348,7 +4420,7 @@
           "id": "US-NC-F4",
           "topic": "Bonuses and commissions",
           "fact": "Due on the first regular payday after the amount can be calculated (13 NCAC 12.0308)",
-          "source_id": "US-NC-S6",
+          "source_id": "US-NC-S4",
           "status": "confirmed"
         },
         {
@@ -4397,7 +4469,7 @@
           "id": "US-NC-D3",
           "topic": "Bonuses wait for the math",
           "fact": "Commissions and bonuses are due on the first payday after they can be calculated, so a severance letter cannot waive a bonus that has already become computable.",
-          "source_id": "US-NC-S6",
+          "source_id": "US-NC-S4",
           "status": "confirmed"
         },
         {
@@ -4432,7 +4504,7 @@
           "id": "US-NC-L2",
           "topic": "Deadline",
           "fact": "Bonuses and commissions: the first payday after they become calculable.",
-          "source_id": "US-NC-S6",
+          "source_id": "US-NC-S4",
           "status": "confirmed"
         },
         {
@@ -4457,7 +4529,7 @@
           "section": "G.S. 95-25.7, payment to separated employees by the next regular payday; mailed on request",
           "url": "https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_95/GS_95-25.7.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NC-S2",
@@ -4465,15 +4537,15 @@
           "section": "Promised wages including vacation (G.S. 95-25.12, 95-25.13(2): forfeiture only with written notice)",
           "url": "https://www.labor.nc.gov/workplace-rights/employee-rights-regarding-time-worked-and-wages-earned/promised-wages-including",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NC-S3",
           "rule": "North Carolina Division of Employment Security",
-          "section": "Interpretation No. 258, severance as wages allocated to weeks after separation; PTO under a pre-existing policy excluded",
+          "section": "Interpretation No. 258, separation pay is wages; not unemployed for the weeks it covers; lump sums may be prorated if Regulation 9.15's tests are met",
           "url": "https://www.des.nc.gov/html/interpretation-no-258",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NC-S4",
@@ -4481,24 +4553,31 @@
           "section": "Payment of final wages (13 NCAC 12.0308): all wages by the next regular payday; bonuses and commissions on the first payday after they can be calculated",
           "url": "https://www.labor.nc.gov/workplace-rights/employee-rights-regarding-time-worked-and-wages-earned/payment-final-wages",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NC-S5",
           "rule": "North Carolina General Assembly (statute text)",
-          "section": "G.S. 143-422.2, Equal Employment Practices Act (public policy, employers of 15 or more)",
+          "section": "G.S. 143-422.2, Equal Employment Practices Act (public policy, employers of 15 or more) (archived copy, Oct 22 2026)",
           "url": "https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_143/GS_143-422.2.html",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-NC-S6",
-          "rule": "North Carolina Department of Labor",
-          "section": "Payment of final wages (13 NCAC 12.0308): all wages by the next regular payday; bonuses and commissions on the first payday after they can be calculated",
-          "url": "https://www.labor.nc.gov/workplace-rights/employee-rights-regarding-time-worked-and-wages-earned/payment-final-wages",
+          "rule": "North Carolina Division of Employment Security",
+          "section": "Adjudication FAQs: vacation/PTO paid under a written policy may not affect your claim",
+          "url": "https://des.nc.gov/need-help/faqs/adjudication-faqs",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-NC-S7",
+          "rule": "North Carolina General Assembly",
+          "section": "N.C.G.S. 75-4: a contract limiting the right to do business in North Carolina is unenforceable unless in writing and signed by the party who agrees not to compete (archived copy, Feb 6 2025)",
+          "url": "https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_75/GS_75-4.html",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -4650,55 +4729,50 @@
         {
           "id": "US-OH-S1",
           "rule": "Ohio Revised Code (codes.ohio.gov)",
-          "section": "R.C. 4113.15, semi-monthly payment of wages; liquidated damages 6% or $200",
+          "section": "R.C. 4113.15(A)-(B): semi-monthly payment schedule, no separate rule for departing workers; undisputed wages unpaid 30 days past payday carry 6% or $200, whichever is greater (archived copy, Nov 25 2026)",
           "url": "https://codes.ohio.gov/ohio-revised-code/section-4113.15",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(site refused connection; snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-OH-S2",
-          "rule": "Ohio Revised Code (codes.ohio.gov)",
-          "section": "R.C. 4113.15 and case law on vacation forfeiture (no payout statute)",
-          "url": "https://codes.ohio.gov/ohio-revised-code/section-4113.15",
+          "rule": "Supreme Court of Ohio (court opinions)",
+          "section": "Broadstock v. Elmwood at the Springs, 2013-Ohio-969 (6th Dist.): a written policy forfeiting unused vacation at termination is enforced; without one, accrued vacation is payable. R.C. 4113.15(D)(2) treats vacation pay as a fringe benefit owed under the employer's agreement; no payout mandate",
+          "url": "https://www.supremecourt.ohio.gov/rod/docs/pdf/6/2013/2013-ohio-969.pdf",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-OH-S3",
           "rule": "Ohio Revised Code (codes.ohio.gov)",
-          "section": "R.C. 4141.31(A)(2) and (B), reduction of benefits by separation pay; attribution of unallocated severance",
+          "section": "R.C. 4141.31(A)(1) and (A)(4): pay in lieu of notice and separation pay reduce benefits; an unallocated lump sum is attributed at the normal weekly wage to successive weeks (archived copy, Oct 10 2025)",
           "url": "https://codes.ohio.gov/ohio-revised-code/section-4141.31",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(site refused connection; snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-OH-S4",
           "rule": "Ohio Revised Code (codes.ohio.gov)",
-          "section": "R.C. 4113.31, Ohio layoff-notice statute (HB 96, effective September 29, 2025)",
+          "section": "R.C. 4113.31, enacted by HB 96 (effective Sep 30, 2025): 100+ employees working 4,000 hours a week, 50 laid off at one site in 30 days, 60 days' written notice; federal WARN definitions adopted, no different standard, federal remedies (archived copy, Nov 22 2026)",
           "url": "https://codes.ohio.gov/ohio-revised-code/section-4113.31",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(search-confirmed only; text not read)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-OH-S5",
           "rule": "Ohio Revised Code (codes.ohio.gov)",
-          "section": "R.C. 4112.01(A)(2) and 4112.14, employer of 4 or more; age 40+; discharge without just cause",
+          "section": "R.C. 4112.01(A)(2) and 4112.14, employer of 4 or more; age 40+; discharge without just cause (archived copies, Nov 25 2026)",
           "url": "https://codes.ohio.gov/ohio-revised-code/section-4112.14",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(site refused connection; snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-OH-S6",
-          "rule": "Ohio Revised Code",
-          "section": "R.C. 4141.31: separation pay reduces the weekly benefit (codes.ohio.gov would not connect from our checker)",
-          "url": "https://codes.ohio.gov/ohio-revised-code/section-4141.31",
+          "rule": "Ohio Department of Job and Family Services",
+          "section": "How Ohio unemployment benefits are calculated: severance allocated to weeks after separation is deductible",
+          "url": "https://dam.assets.ohio.gov/image/upload/jfs.ohio.gov/unemployment/PDF/HowOhioUCBenefitsAreCalculated.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -4840,19 +4914,17 @@
           "id": "US-PA-S1",
           "rule": "Pennsylvania General Assembly (statute text)",
           "section": "Wage Payment and Collection Law, Act 329 of 1961, section 260.5 (next regular payday)",
-          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?sessYr=1961&sessInd=0&actNum=329",
+          "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1961/0/0329..HTM",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(snippet-confirmed)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S2",
           "rule": "Pennsylvania General Assembly (statute text)",
           "section": "Wage Payment and Collection Law, section 260.2a (fringe benefits per agreement or policy)",
-          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?sessYr=1961&sessInd=0&actNum=329",
+          "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1961/0/0329..HTM",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S3",
@@ -4860,7 +4932,7 @@
           "section": "Severance and pension pay deductions FAQ (40% of average annual wage; 2026 threshold $28,153.63; allocation to post-separation weeks)",
           "url": "https://www.pa.gov/agencies/dli/resources/for-claimants-workers/benefits-information/using-the-uc-system/claimant-faqs/severance-pension-pay-deductions-faqs.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S4",
@@ -4868,7 +4940,7 @@
           "section": "Submit a WARN notice (federal WARN; Rapid Response)",
           "url": "https://www.pa.gov/services/dli/submit-a-worker-adjustment-and-retraining-notification--warn--no",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S5",
@@ -4876,25 +4948,23 @@
           "section": "Policy and law (PHRA: employers of 4 or more; age 40 and over)",
           "url": "https://www.pa.gov/agencies/phrc/legal-resources/policy-and-law.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S6",
           "rule": "Pennsylvania General Assembly (statute text)",
           "section": "Act 74 of 2024, health-practitioner non-competes",
-          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?sessYr=2024&sessInd=0&actNum=74",
+          "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/2024/0/0074..HTM",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-PA-S7",
           "rule": "Pennsylvania General Assembly (statute text)",
           "section": "Wage Payment and Collection Law, section 260.10 (liquidated damages 25% or $500)",
-          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?sessYr=1961&sessInd=0&actNum=329",
+          "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1961/0/0329..HTM",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -5040,33 +5110,31 @@
           "section": "Wages and Breaks: final pay by the next regular payday or 21 days (T.C.A. 50-2-103(g)); vacation only if policy requires",
           "url": "https://www.tn.gov/workforce/employees/labor-laws/labor-laws-redirect/wages-breaks.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TN-S2",
-          "rule": "Tennessee Department of Labor and Workforce Development",
-          "section": "Handbook for Employers, T.C.A. 50-7-303(a)(12), severance equal to weekly salary disqualifies (PDF not text-verified)",
-          "url": "https://www.tn.gov/content/dam/tn/workforce/documents/employers/HandbookforEmployers6-13-19.pdf",
+          "rule": "Tennessee Secretary of State",
+          "section": "Public Chapter 1050 (2012), adding T.C.A. 50-7-303(a)(11)-(12): no benefits for weeks of pay in lieu of notice or severance at full salary, unless the employer filed notice under 50-1-602",
+          "url": "https://publications.tnsosfiles.com/acts/107/pub/pc1050.pdf",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(2019 handbook)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TN-S3",
           "rule": "Tennessee Department of Labor and Workforce Development",
-          "section": "WARN notices page: Plant Closing and Reduction in Operations Act, employers with 50 to 99 employees, 50+ affected in 3 months",
-          "url": "https://www.tn.gov/workforce/employers/staffing-redirect/layoffs---unemployment/warn-notices.html",
+          "section": "WARN Technical Assistance Guide, T.C.A. 50-1-601 to 603: employers with 50 to 99 full-time employees, 50 or more cut in 3 months; state told when employees are told, no set notice period",
+          "url": "https://www.tn.gov/content/dam/tn/workforce/documents/employers/WARN_Technical_Assistance_Guide.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TN-S4",
-          "rule": "Tennessee Human Rights Commission",
-          "section": "Human Rights Act, T.C.A. 4-21-102, employer means 8 or more persons (page returned 404 today)",
-          "url": "https://tn.gov/humanrights/laws-and-regu1/human-rights-act-and-disability-act.html",
+          "rule": "Tennessee Attorney General, Civil Rights Enforcement Division",
+          "section": "Tennessee Human Rights Act, T.C.A. 4-21-102 (employer: 8 or more persons); complaints filed with the Division since July 1, 2025",
+          "url": "https://www.tn.gov/attorneygeneral/cred/about-cred.html",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(fetch failed)"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -5210,23 +5278,23 @@
           "section": "Final pay and severance benefits (Labor Code 61.014: 6 days after discharge, next payday after quitting)",
           "url": "https://efte.twc.texas.gov/final_pay_severance_benefits.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S2",
           "rule": "Texas Legislature Online (statute text)",
           "section": "Labor Code chapter 61, Payday Law, section 61.001(7) wages include vacation only under a written agreement or policy",
-          "url": "https://statutes.capitol.texas.gov/Docs/LA/htm/LA.61.htm",
+          "url": "https://tcss.legis.texas.gov/resources/LA/htm/LA.61.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S3",
-          "rule": "Texas Workforce Commission and Labor Code 207.049",
-          "section": "How money from other sources can affect your benefits (severance and wages in lieu of notice)",
-          "url": "https://www.twc.texas.gov/programs/unemployment-benefits/how-money-other-sources-can-affect-your-benefits",
+          "rule": "Texas Legislature (statute text)",
+          "section": "Labor Code 207.049, severance pay and wages in lieu of notice disqualify; exclusions for pre-negotiated written contracts and claim settlements",
+          "url": "https://tcss.legis.texas.gov/resources/LA/htm/LA.207.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S4",
@@ -5234,24 +5302,23 @@
           "section": "WARN notices (federal WARN only; no Texas statute)",
           "url": "https://www.twc.texas.gov/businesses/worker-adjustment-and-retraining-notification-warn-notices",
           "status": "verified",
-          "checked": "2026-10-25",
-          "checked_note": "(not fetched)"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S5",
           "rule": "Texas Legislature Online (statute text)",
           "section": "Labor Code chapter 21, sections 21.002(8) (15 employees) and 21.101 (age 40+)",
-          "url": "https://statutes.capitol.texas.gov/Docs/LA/htm/LA.21.htm",
+          "url": "https://tcss.legis.texas.gov/resources/LA/htm/LA.21.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S6",
           "rule": "Texas Legislature Online (statute text)",
           "section": "Business and Commerce Code 15.50, enforceability of covenants not to compete",
-          "url": "https://statutes.capitol.texas.gov/Docs/BC/htm/BC.15.htm",
+          "url": "https://tcss.legis.texas.gov/resources/BC/htm/BC.15.htm",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-TX-S7",
@@ -5259,7 +5326,7 @@
           "section": "Severance pay: owed only under a written policy; distinction from wages in lieu of notice",
           "url": "https://efte.twc.texas.gov/severance_pay.html",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -5396,7 +5463,7 @@
           "section": "21 V.S.A. s.342(b)(2), weekly payment of wages: discharged employee paid within 72 hours",
           "url": "https://legislature.vermont.gov/statutes/section/21/005/00342",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-VT-S2",
@@ -5404,15 +5471,15 @@
           "section": "Summary of Vermont wage and hour laws: no duty to pay vacation at separation unless a written agreement or handbook provides for it",
           "url": "https://labor.vermont.gov/sites/labor/files/doc_library/WH-13-Wage-and-Hour-Laws-2019%20.pdf",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-VT-S3",
           "rule": "Vermont General Assembly",
-          "section": "21 V.S.A. s.1344, remuneration includes wages in lieu of notice and severance pay, allocated per agreement",
+          "section": "21 V.S.A. s.1344(a)(5), disqualified for weeks of remuneration, including wages in lieu of notice and severance pay, allocated per agreement or by the Commissioner",
           "url": "https://legislature.vermont.gov/statutes/section/21/017/01344",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-VT-S4",
@@ -5420,7 +5487,7 @@
           "section": "21 V.S.A. ss.411 to 418, Notice of Potential Layoffs Act: 50+ full-time employees, 50+ losses in 90 days, 45 days to the state, 30 to employees (s.413(b))",
           "url": "https://legislature.vermont.gov/statutes/section/21/005/00411",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-VT-S5",
@@ -5428,7 +5495,23 @@
           "section": "21 V.S.A. s.495, unlawful employment practice: no minimum employer size; age protected from 18",
           "url": "https://legislature.vermont.gov/statutes/section/21/005/00495",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-VT-S6",
+          "rule": "Vermont General Assembly",
+          "section": "21 V.S.A. s.415, employer liability: one day of severance pay per day missed after the first day of the 45-day period, up to 10 days, plus up to one month of health coverage; s.417, $500 a day penalty",
+          "url": "https://legislature.vermont.gov/statutes/section/21/005/00415",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-VT-S7",
+          "rule": "Vermont Department of Labor (testimony to the Legislature)",
+          "section": "March 2025: vacation payout is set by the employer's policy. H.295 (2025), which would require payout, stalled in committee and is not law",
+          "url": "https://legislature.vermont.gov/Documents/2026/Workgroups/Senate%20Economic%20Development/Bills/25-0652/Witness%20Documents/W~Michael%20Harrington~Review%20Labor%20Bills~3-13-2025.pdf",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -5572,7 +5655,7 @@
           "section": "RCW 49.48.010, payment of wages due at the end of the established pay period after discharge or quit",
           "url": "https://app.leg.wa.gov/RCW/default.aspx?cite=49.48.010",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WA-S2",
@@ -5580,15 +5663,15 @@
           "section": "Getting Paid: severance, personal holidays and vacation are voluntary benefits",
           "url": "https://www.lni.wa.gov/workers-rights/wages/getting-paid/",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WA-S3",
           "rule": "Washington State Legislature",
-          "section": "WAC 192-190-045, severance pay not deductible from benefits; RCW 50.04.320 remuneration excludes severance",
+          "section": "WAC 192-190-045, severance pay not deductible from benefits",
           "url": "https://app.leg.wa.gov/WAC/default.aspx?cite=192-190-045",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WA-S4",
@@ -5596,7 +5679,7 @@
           "section": "Chapter 49.45 RCW (2025 c 277), employer 50+, closing or mass layoff of 50+ in 30 days, 60 days' notice, leave-takers excluded",
           "url": "https://app.leg.wa.gov/RCW/default.aspx?cite=49.45&full=true",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WA-S5",
@@ -5604,7 +5687,7 @@
           "section": "RCW 49.60.040, definitions: employer means 8 or more persons",
           "url": "https://app.leg.wa.gov/RCW/default.aspx?cite=49.60.040",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WA-S6",
@@ -5612,7 +5695,7 @@
           "section": "RCW 49.62.020, non-competition covenants: earnings threshold, 18-month presumption, layoff rule",
           "url": "https://app.leg.wa.gov/RCW/default.aspx?cite=49.62.020",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         }
       ]
     },
@@ -5756,7 +5839,7 @@
           "section": "Wis. Stat. 109.03(2), payment of wages on termination no later than the regular payday",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/109/03",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WI-S2",
@@ -5764,7 +5847,7 @@
           "section": "Wis. Stat. 109.01(3), wages include vacation and severance pay agreed or provided as established policy",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/109/01",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WI-S3",
@@ -5772,15 +5855,15 @@
           "section": "Wis. Stat. 108.05(5), dismissal pay counted as wages only when definitely allocated to a week",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/108/05",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WI-S4",
           "rule": "Wisconsin Legislature",
-          "section": "Wis. Stat. 109.07, business closing and mass layoff notice: 50+ persons, 25+ affected, 60 days",
+          "section": "Wis. Stat. 109.07, business closing and mass layoff notice: 50+ persons; closing 25+; layoff 25% or 25, whichever is greater, or 500+; 60 days",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/109/07",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WI-S5",
@@ -5788,7 +5871,7 @@
           "section": "Wis. Stat. 111.32(6)(a) and 111.33, employer means at least one employee; age 40+ protected",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/111/II/32",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
         },
         {
           "id": "US-WI-S6",
@@ -5796,7 +5879,23 @@
           "section": "Wis. Stat. 103.465, restrictive covenants: unreasonable covenant void in full",
           "url": "https://docs.legis.wisconsin.gov/statutes/statutes/103/465",
           "status": "verified",
-          "checked": "2026-10-25"
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-WI-S7",
+          "rule": "Wisconsin Department of Workforce Development",
+          "section": "Wages: with a vacation policy and no written forfeiture policy, earned unused vacation must be paid",
+          "url": "https://dwd.wisconsin.gov/er/laborstandards/wages.htm",
+          "status": "verified",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "US-WI-S8",
+          "rule": "Wisconsin Legislature",
+          "section": "Wis. Stat. 111.33, age means age 40 or over",
+          "url": "https://docs.legis.wisconsin.gov/statutes/statutes/111/II/33",
+          "status": "verified",
+          "checked": "2026-12-01"
         }
       ]
     }
@@ -5806,26 +5905,106 @@
       {
         "id": "US-FED-S1",
         "rule": "U.S. Department of Labor",
-        "section": "WARN Act (Worker Adjustment and Retraining Notification), 29 U.S.C. § 2101",
-        "url": "https://www.dol.gov/agencies/eta/layoffs/warn",
+        "section": "Severance Pay: no FLSA requirement for severance; it is a matter of agreement between employer and employee",
+        "url": "https://www.dol.gov/general/topic/wages/severancepay",
         "status": "verified",
-        "checked": "2026-10-25"
+        "checked": "2026-12-01"
       },
       {
         "id": "US-FED-S2",
-        "rule": "U.S. Equal Employment Opportunity Commission",
-        "section": "Q&A: Understanding waivers of discrimination claims in employee severance agreements (OWBPA, age 40+)",
-        "url": "https://www.eeoc.gov/laws/guidance/qa-understanding-waivers-discrimination-claims-employee-severance-agreements",
+        "rule": "U.S. Department of Labor",
+        "section": "Last Paycheck: no federal requirement to pay final wages immediately; some states require it",
+        "url": "https://www.dol.gov/general/topic/wages/lastpaycheck",
         "status": "verified",
-        "checked": "2026-10-25"
+        "checked": "2026-12-01"
       },
       {
         "id": "US-FED-S3",
-        "rule": "29 U.S.C. § 626(f)",
-        "section": "Older Workers Benefit Protection Act: knowing and voluntary waiver (21/45 days to consider, 7 days to revoke, advice to consult an attorney, ages and job titles for group programs)",
-        "url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title29-section626",
+        "rule": "29 U.S.C. 2101 (Cornell LII)",
+        "section": "WARN definitions: employer of 100+ employees; plant closing (50+ at a site in 30 days); mass layoff (50-499 and 33%, or 500+)",
+        "url": "https://www.law.cornell.edu/uscode/text/29/2101",
         "status": "verified",
-        "checked": "2026-10-25"
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S4",
+        "rule": "29 U.S.C. 2102 (Cornell LII)",
+        "section": "60-day written notice to affected employees or their representative, the state rapid response unit and local chief elected official",
+        "url": "https://www.law.cornell.edu/uscode/text/29/2102",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S5",
+        "rule": "29 U.S.C. 2104 (Cornell LII)",
+        "section": "Back pay and benefits for each day of violation, up to 60 days, capped at half the days employed",
+        "url": "https://www.law.cornell.edu/uscode/text/29/2104",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S6",
+        "rule": "29 U.S.C. 626(f) (Cornell LII)",
+        "section": "OWBPA: requirements for a knowing and voluntary waiver of ADEA claims (21/45 days, 7-day revocation, written advice to consult an attorney, group disclosures); (f)(4) no waiver affects EEOC charges",
+        "url": "https://www.law.cornell.edu/uscode/text/29/626",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S7",
+        "rule": "U.S. Equal Employment Opportunity Commission",
+        "section": "Q&A: Understanding Waivers of Discrimination Claims in Employee Severance Agreements; a waiver cannot prevent filing a charge",
+        "url": "https://www.eeoc.gov/laws/guidance/qa-understanding-waivers-discrimination-claims-employee-severance-agreements",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S8",
+        "rule": "U.S. Department of Labor",
+        "section": "COBRA: group health plans of employers with 20+ employees; premium up to 102% of the cost to the plan",
+        "url": "https://www.dol.gov/general/topic/health-plans/cobra",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S9",
+        "rule": "29 U.S.C. 1162 (Cornell LII)",
+        "section": "COBRA: 18 months after termination or reduced hours; premium capped at 102%; first payment not due before 45 days after election",
+        "url": "https://www.law.cornell.edu/uscode/text/29/1162",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S10",
+        "rule": "29 U.S.C. 1165 (Cornell LII)",
+        "section": "COBRA election period of at least 60 days",
+        "url": "https://www.law.cornell.edu/uscode/text/29/1165",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S11",
+        "rule": "29 U.S.C. 1166 (Cornell LII)",
+        "section": "Employer notifies plan administrator within 30 days; administrator notifies the beneficiary within 14 days",
+        "url": "https://www.law.cornell.edu/uscode/text/29/1166",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S12",
+        "rule": "U.S. Department of Labor",
+        "section": "Unemployment Insurance: joint state-federal program; each state administers its own program and sets eligibility guidelines",
+        "url": "https://www.dol.gov/general/topic/unemployment-insurance",
+        "status": "verified",
+        "checked": "2026-12-01"
+      },
+      {
+        "id": "US-FED-S13",
+        "rule": "Internal Revenue Service",
+        "section": "Publication 15: severance payments are wages subject to social security and Medicare taxes, federal income tax withholding, and FUTA",
+        "url": "https://www.irs.gov/publications/p15",
+        "status": "verified",
+        "checked": "2026-12-01"
       }
     ],
     "CA": []

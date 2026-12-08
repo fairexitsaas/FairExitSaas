@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { regionRedirects } from "./src/lib/region-redirects";
 
 const nextConfig: NextConfig = {
   env: {
@@ -45,6 +46,7 @@ const nextConfig: NextConfig = {
       { source: "/blog/index.html", destination: "/#why", permanent: false },
       { source: "/demo-v3.html", destination: "/#hero", permanent: false },
       { source: "/index-v3.html", destination: "/", permanent: false },
+      ...regionRedirects,
     ];
   },
 };

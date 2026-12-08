@@ -15,13 +15,14 @@ import { documentService } from './document.service'
 import { storageService } from './storage.service'
 import { caseService } from './case.service'
 import { emailService } from './email.service'
+import { nextStepsService } from './nextSteps.service'
 import type { CaseRow } from '../fairexit/types'
 import { addDays } from '../fairexit/values'
 
 export const jobsService = {
   async retention() {
     const now = new Date().toISOString()
-    const out = { docsPurged: 0, reportsDeleted: 0, leadsAnonymised: 0, codesRemoved: 0 }
+    const out = { docsPurged: 0, reportsDeleted: 0, leadsAnonymised: 0, codesRemoved: 0, nextStepsDeleted: 0 }
 
     const dueDocs = check(await db().from('cases').select('id').lt('docs_delete_after', now).is('docs_deleted_at', null).not('status', 'in', '(reading,building)').limit(500), 'cases') as Array<{ id: string }>
     for (const c of dueDocs) {
@@ -42,6 +43,9 @@ export const jobsService = {
 
     const codes = await db().from('recovery_codes').delete().lt('expires_at', new Date(Date.now() - 864e5).toISOString()).select('id')
     out.codesRemoved = codes.data?.length || 0
+
+    // "Next steps" sign-ups are kept for 12 months
+    out.nextStepsDeleted = await nextStepsService.purgeExpired()
     return out
   },
 

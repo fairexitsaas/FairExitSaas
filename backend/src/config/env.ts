@@ -119,6 +119,8 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('FairExit <reports@fairexit.io>'),
   OPS_EMAIL: z.string().optional(),
+  // "Next steps" sign-up alerts go to Sundeep and Riaz (comma-separated). Unset = no alert is sent (the sign-up is still saved).
+  NEXT_STEPS_NOTIFY_EMAIL: z.string().optional(),
 
   // Jobs and retention (Notes for Phase 1, item 4)
   CRON_SECRET: z.string().optional(),

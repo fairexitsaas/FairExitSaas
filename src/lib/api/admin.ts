@@ -102,6 +102,17 @@ export interface AdminLawyerRecord {
   created_at: string
 }
 
+export interface AdminNextStepsStats {
+  totalSignups: number
+  signupsLast30Days: number
+  totalClicks: number
+  byService: Record<string, number>
+  byRegion: Record<string, number>
+  byCountry: Record<string, number>
+  bySource: Record<string, number>
+  clicksBySource: Record<string, number>
+}
+
 async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   let token: string | undefined
   if (typeof window !== 'undefined') {
@@ -146,6 +157,11 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
 }
 
 export const adminApi = {
+  /** "Next steps" early-interest counts: sign-ups by service, region and source, plus button clicks. */
+  async getNextSteps(): Promise<AdminNextStepsStats> {
+    return adminRequest<AdminNextStepsStats>('/admin/next-steps')
+  },
+
   async getOverview(country: 'CA' | 'US' | 'all' = 'all', month?: string): Promise<AdminOverviewResponse> {
     const query = new URLSearchParams({ country })
     if (month) query.set('month', month)

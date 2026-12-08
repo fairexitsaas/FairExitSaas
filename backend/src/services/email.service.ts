@@ -409,6 +409,22 @@ export const emailService = {
     return send(toEmail, `New lawyer request ${publicId} (${region})`, `A new lawyer request ${publicId} for ${region} is waiting in the ops dashboard.`)
   },
 
+  /**
+   * Internal alert to Sundeep and Riaz for a "Next steps" sign-up. Never sent to the person who signed up.
+   * NEXT_STEPS_NOTIFY_EMAIL may hold several comma-separated addresses.
+   */
+  async nextStepsSignupAlert(params: { subject: string; text: string }): Promise<{ sent: boolean; reason?: string; error?: string }> {
+    const to = (env.NEXT_STEPS_NOTIFY_EMAIL || '').split(',').map((x) => x.trim()).filter(Boolean)
+    if (!to.length) return { sent: false, reason: 'no_notify_email' }
+    if (env.EMAIL_MODE !== 'live' && !mockTransport) return { sent: false, reason: 'email_mode_mock' }
+    let failure: string | undefined
+    for (const addr of to) {
+      const r = await send(addr, params.subject, params.text)
+      if (!r.sent && !failure) failure = r.error || r.reason || 'Email delivery failed'
+    }
+    return failure ? { sent: false, error: failure } : { sent: true }
+  },
+
   async lawyerRequestConfirmation(params: {
     to: string
     name: string
