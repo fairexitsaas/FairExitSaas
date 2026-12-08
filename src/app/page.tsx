@@ -10,7 +10,7 @@ import TheOutput from "@/components/landing/TheOutput";
 import FirstGetFreeCheck from "@/components/landing/FirstGetFreeCheck";
 import CantIAskChatGPT from "@/components/landing/CantIAskChatGPT";
 import OurStory from "@/components/landing/OurStory";
-import JurisdictionRules from "@/components/landing/JurisdictionRules";
+import RegionPicker from "@/components/RegionPicker";
 import GetOnYourPhone from "@/components/landing/GetOnYourPhone";
 import FaqSection from "@/components/landing/FaqSection";
 import BottomCta from "@/components/landing/BottomCta";
@@ -81,7 +81,7 @@ export default function HomePage() {
             <CantIAskChatGPT />
             <TheOutput country={currentCountry} />
             <OurStory country="CA" />
-            <JurisdictionRules country={currentCountry} />
+            <RegionPicker country={currentCountry} />
             <GetOnYourPhone country={currentCountry} />
             <FaqSection country={currentCountry} />
             <BottomCta country={currentCountry} />
@@ -94,7 +94,7 @@ export default function HomePage() {
             <FirstGetFreeCheck country={currentCountry} />
             <OurStory country="US" />
             <GetOnYourPhone country={currentCountry} />
-            <JurisdictionRules country={currentCountry} />
+            <RegionPicker country={currentCountry} />
             <FaqSection country={currentCountry} />
             <BottomCta country={currentCountry} />
           </>

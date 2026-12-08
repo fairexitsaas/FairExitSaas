@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "missouri",
+ "path": "/us/missouri",
+ "kind": "snapshot",
+ "title": "Missouri severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Missouri snapshot: final pay day of discharge, vacation payout: employer policy or contract decides, severance usually doesn't affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/missouri",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Missouri snapshot",
+ "h1": "Severance and layoff rules in Missouri",
+ "answerHtml": "<b>Short answer.</b> Missouri's rule for your last paycheck: day of discharge. Whether Missouri vacation is cashed out is up to your employer's written policy. Severance generally leaves Missouri unemployment benefits alone (the state agency says severance is not reportable and you can claim while receiving it). There is no Missouri mini-WARN act; advance notice of a layoff comes from federal law, if at all.",
+ "infoline": "A short snapshot of four Missouri rules, not legal advice. Each footnote leads to the official Missouri page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Missouri at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Missouri</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Day of discharge<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Employer policy or contract decides<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>No: the state agency says severance is not reportable and you can claim while receiving it<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Missouri",
+   "html": "<p>Wherever Missouri is silent, federal law still sets a baseline.</p><ul>\n<li>Federal WARN is the only notice law in Missouri: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Missouri release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Missouri employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Missouri workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Missouri?",
+   "html": "<p>Not in Missouri? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#missouri\">Missouri's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Missouri layoff</h3><p>Takes about 3 minutes and costs nothing. Missouri is pre-selected, and the $59 Severance Report is yours only if you want it.</p></div><a class=\"fxbtn\" href=\"/questions?st=Missouri\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#missouri\">Missouri in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>Missouri Revisor of Statutes</b>, RSMo 290.110: a discharged employee's unpaid wages become due and payable on the day of discharge. <a href=\"https://revisor.mo.gov/main/OneSection.aspx?section=290.110\" target=\"_blank\" rel=\"noopener external\">https://revisor.mo.gov/main/OneSection.aspx?section=290.110</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Missouri DOLIR</b>, Division of Labor Standards: vacation pay is a benefit given at the employer's discretion. <a href=\"https://labor.mo.gov/dls/general\" target=\"_blank\" rel=\"noopener external\">https://labor.mo.gov/dls/general</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Missouri DOLIR</b>, FAQ: severance is not reportable; you may claim while receiving it (the proration rule in RSMo 288.036 was struck down in Pestka v. State, 2016). <a href=\"https://labor.mo.gov/faqs/knowledge-base/am-i-eligible-unemployment-benefits-while-i-am-receiving-severance-pay\" target=\"_blank\" rel=\"noopener external\">https://labor.mo.gov/faqs/knowledge-base/am-i-eligible-unemployment-benefits-while-i-am-receiving-severance-pay</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Missouri Office of Workforce Development</b>, WARN notices: notice is required under the federal WARN Act. <a href=\"https://jobs.mo.gov/warn\" target=\"_blank\" rel=\"noopener external\">https://jobs.mo.gov/warn</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

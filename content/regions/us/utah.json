@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "utah",
+ "path": "/us/utah",
+ "kind": "snapshot",
+ "title": "Utah severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Utah snapshot: final pay within 24 hours, vacation payout: employer policy or contract decides, severance affects unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/utah",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Utah snapshot",
+ "h1": "Severance and layoff rules in Utah",
+ "answerHtml": "<b>Short answer.</b> Utah has no layoff-notice law of its own, so only federal WARN can require advance notice. Final-pay deadline in Utah: within 24 hours. Unused vacation in Utah is paid only if your employer's policy or contract says so. On unemployment, Utah can count severance against you: treated as earnings; no benefit for weeks it equals or exceeds the weekly amount.",
+ "infoline": "A short snapshot of four Utah rules, not legal advice. Each footnote leads to the official Utah page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Utah at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Utah</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Within 24 hours<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Employer policy or contract decides<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>Yes, treated as earnings; no benefit for weeks it equals or exceeds the weekly amount<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Utah",
+   "html": "<p>Federal rules apply in Utah on top of the four above.</p><ul>\n<li>Federal WARN is the only notice law in Utah: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Utah release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Utah employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Utah workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Utah?",
+   "html": "<p>Not in Utah? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#utah\">Utah's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Utah layoff</h3><p>Free, about 3 minutes, with Utah already chosen; the $59 Severance Report is an optional extra.</p></div><a class=\"fxbtn\" href=\"/questions?st=Utah\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#utah\">Utah in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>Utah Legislature</b>, Utah Code 34-28-5(1)(a): wages due immediately and paid within 24 hours of separation. <a href=\"https://le.utah.gov/xcode/Title34/Chapter28/C34-28-S5_2018050820180508.pdf\" target=\"_blank\" rel=\"noopener external\">https://le.utah.gov/xcode/Title34/Chapter28/C34-28-S5_2018050820180508.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Utah Labor Commission</b>, Wage claims (R610-3): vacation paid only if an agreement or policy provides. <a href=\"https://laborcommission.utah.gov/divisions/utah-antidiscrimination-and-labor-uald/wage-claim/\" target=\"_blank\" rel=\"noopener external\">https://laborcommission.utah.gov/divisions/utah-antidiscrimination-and-labor-uald/wage-claim/</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Utah DWS</b>, UI Claimant Guide: severance is earnings; no benefit for weeks it equals or exceeds the weekly amount. <a href=\"https://jobs.utah.gov/ui/jobseeker/claimguide.html\" target=\"_blank\" rel=\"noopener external\">https://jobs.utah.gov/ui/jobseeker/claimguide.html</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Utah Department of Workforce Services</b>, WARN notices: federal WARN, 100+ full-time, 60 days. <a href=\"https://jobs.utah.gov/employer/business/warnnotices.html\" target=\"_blank\" rel=\"noopener external\">https://jobs.utah.gov/employer/business/warnnotices.html</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

@@ -13,6 +13,7 @@ import { startPollLoop } from "@/lib/reportPolling";
 import { useErrorModal } from "@/context/ErrorModalContext";
 import { notifySuccess } from "@/lib/notifications";
 import FullScreenLoadingExperience from "@/components/report/loading/FullScreenLoadingExperience";
+import { trackNextStepsClick, rememberNextStepsRegion } from "@/lib/next-steps";
 
 interface PaidReportReadyPageProps {
   caseId?: string | null;
@@ -915,6 +916,24 @@ export default function PaidReportReadyPage({
                     </div>
                   </div>
                 )}
+
+                {/* ── 2c. "What comes next?" (early-interest sign-up). One box, one button, no pop-up, not in the email. ── */}
+                <div className="w-full sm:w-[480px] p-4 rounded-[12px] bg-[#EEF8F3] border border-[#C7E6D6] text-left mb-3">
+                  <h3 className="font-serif font-[600] text-[20px] leading-[1.2] text-[#062C55] mb-1.5">What comes next?</h3>
+                  <p className="font-sans text-[14px] leading-[21px] text-[#17242F] mb-3.5">
+                    Most people with a severance offer are also thinking about money, work, and what comes after. We&apos;re choosing which kinds of help to add to FairExit. Tell us what would help you, and we&apos;ll let you know when it&apos;s ready.
+                  </p>
+                  <Link
+                    href="/next-steps?src=report"
+                    onClick={() => {
+                      trackNextStepsClick("report");
+                      rememberNextStepsRegion(String(cs?.jurisdiction_code ?? (cs?.jurisdiction as { code?: string } | null | undefined)?.code ?? ""));
+                    }}
+                    className="inline-flex items-center justify-center rounded-[6px] bg-[#08735C] px-5 py-3 font-sans text-[15px] font-[700] text-white no-underline transition hover:bg-[#0EB28D] hover:text-[#062C55] active:translate-y-px focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0EB28D] focus-visible:ring-offset-2"
+                  >
+                    See what&apos;s coming →
+                  </Link>
+                </div>
 
                 {/* ── 3. Customer Info Form (if customer name/email not yet provided) ── */}
                 {!userEmail && (

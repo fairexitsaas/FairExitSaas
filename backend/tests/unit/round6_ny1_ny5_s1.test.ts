@@ -450,7 +450,7 @@ describe('Round 6 — NY1–NY5 + S1', () => {
       const homeSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/page.tsx'), 'utf8')
       const caOutputIdx = homeSrc.indexOf('<TheOutput country={currentCountry} />')
       const caStoryIdx = homeSrc.indexOf('<OurStory country="CA" />')
-      const caRulesIdx = homeSrc.indexOf('<JurisdictionRules country={currentCountry} />')
+      const caRulesIdx = homeSrc.indexOf('<RegionPicker country={currentCountry} />')
       expect(caOutputIdx).toBeGreaterThan(-1)
       expect(caStoryIdx).toBeGreaterThan(caOutputIdx)
       expect(caRulesIdx).toBeGreaterThan(caStoryIdx)

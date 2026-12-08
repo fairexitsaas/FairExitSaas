@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "kentucky",
+ "path": "/us/kentucky",
+ "kind": "snapshot",
+ "title": "Kentucky severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Kentucky snapshot: final pay next payday or 14 days, whichever later, vacation payout: employer policy or contract decides, severance usually doesn't affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/kentucky",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Kentucky snapshot",
+ "h1": "Severance and layoff rules in Kentucky",
+ "answerHtml": "<b>Short answer.</b> Kentucky's rule for your last paycheck: next payday or 14 days, whichever later. Whether Kentucky vacation is cashed out is up to your employer's written policy. Severance generally leaves Kentucky unemployment benefits alone (severance is not deducted; pay in lieu of notice is, for up to 4 weeks). There is no Kentucky mini-WARN act; advance notice of a layoff comes from federal law, if at all.",
+ "infoline": "A short snapshot of four Kentucky rules, not legal advice. Each footnote leads to the official Kentucky page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Kentucky at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Kentucky</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Next payday or 14 days, whichever later<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Employer policy or contract decides<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>No, severance is not deducted; pay in lieu of notice is, for up to 4 weeks<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Kentucky",
+   "html": "<p>Wherever Kentucky is silent, federal law still sets a baseline.</p><ul>\n<li>Federal WARN is the only notice law in Kentucky: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Kentucky release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Kentucky employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Kentucky workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Kentucky?",
+   "html": "<p>Not in Kentucky? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#kentucky\">Kentucky's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Kentucky layoff</h3><p>Takes about 3 minutes and costs nothing. Kentucky is pre-selected, and the $59 Severance Report is yours only if you want it.</p></div><a class=\"fxbtn\" href=\"/questions?st=Kentucky\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#kentucky\">Kentucky in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>Kentucky Legislature</b>, KRS 337.055: the next normal pay period or 14 days after leaving, whichever is later. <a href=\"https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=32050\" target=\"_blank\" rel=\"noopener external\">https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=32050</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Kentucky Legislature</b>, KRS 337.010(1)(c): wages include vested vacation pay; whether it vests depends on the employer's policy. <a href=\"https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=56806\" target=\"_blank\" rel=\"noopener external\">https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=56806</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Kentucky Career Center</b>, Claimant Guide PAM400: severance is not wages (KRS 341.030) and is not deducted. <a href=\"https://kcc.ky.gov/career/Documents/PAM400.pdf\" target=\"_blank\" rel=\"noopener external\">https://kcc.ky.gov/career/Documents/PAM400.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Kentucky Career Center</b>, Business downsizing assistance, WARN: federal WARN, 60 days. <a href=\"https://kcc.ky.gov/employer/Pages/Business-Downsizing-Assistance---WARN.aspx\" target=\"_blank\" rel=\"noopener external\">https://kcc.ky.gov/employer/Pages/Business-Downsizing-Assistance---WARN.aspx</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

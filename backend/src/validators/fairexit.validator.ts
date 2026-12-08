@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NEXT_STEPS_SERVICES, NEXT_STEPS_TIMINGS, NEXT_STEPS_SOURCES, NEXT_STEPS_CONSENT_TEXT } from '../fairexit/nextSteps'
 
 const platform = z.enum(['web', 'ios', 'android']).default('web')
 const country = z.enum(['CA', 'US'])
@@ -217,3 +218,19 @@ export const lawyerSchema = z.object({
 })
 export const lawyerPatch = lawyerSchema.partial()
 export const idParams = z.object({ id: uuid })
+
+// ---- "Next steps" early-interest sign-ups
+const nextStepsServiceKeys = NEXT_STEPS_SERVICES.map((s) => s.key) as [string, ...string[]]
+const nextStepsTimingKeys = NEXT_STEPS_TIMINGS.map((t) => t.key) as [string, ...string[]]
+export const nextStepsSignupSchema = z.object({
+  source: z.enum(NEXT_STEPS_SOURCES),
+  regionCode: z.string().trim().max(20).optional(),
+  firstName: z.string().trim().max(60).optional(),
+  email: z.string().trim().toLowerCase().email().max(254),
+  services: z.array(z.enum(nextStepsServiceKeys)).min(1).max(nextStepsServiceKeys.length).transform((a) => Array.from(new Set(a))),
+  timing: z.enum(nextStepsTimingKeys).optional(),
+  consent: z.literal(true),
+  consentText: z.literal(NEXT_STEPS_CONSENT_TEXT),
+})
+export const nextStepsClickSchema = z.object({ source: z.enum(NEXT_STEPS_SOURCES) })
+export const nextStepsDeleteQuery = z.object({ email: z.string().trim().toLowerCase().email() })

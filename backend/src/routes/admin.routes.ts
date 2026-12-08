@@ -10,6 +10,7 @@ import { caseService } from '../services/case.service'
 import { flowService } from '../services/flow.service'
 import { jobsService } from '../services/jobs.service'
 import { leadService } from '../services/lead.service'
+import { nextStepsService } from '../services/nextSteps.service'
 import { promptInfo } from '../fairexit/prompts'
 
 /** Ops dashboard phase 1. Bearer token of a user whose profiles.role = 'ADMIN'. */
@@ -45,6 +46,10 @@ router.get('/enquiries', validate({ query: V.adminListQuery }), h(async (req, re
 }), 'lawyer-enquiries')))
 router.patch('/leads/:id', validate({ params: V.idParams, body: V.adminLeadPatch }), h(async (req, res) => ApiResponse.ok(res, await adminService.updateLead(req.params.id, req.body))))
 router.post('/leads/:id/retry-email', validate({ params: V.idParams }), h(async (req, res) => ApiResponse.ok(res, await leadService.retryConfirmationEmail(req.params.id))))
+// "Next steps" early-interest sign-ups: counts for the dashboard, the list (CSV with ?format=csv), delete on request.
+router.get('/next-steps', h(async (_req, res) => ApiResponse.ok(res, await nextStepsService.stats())))
+router.get('/next-steps/signups', h(async (req, res) => out(req, res, await nextStepsService.list(Number(req.query.limit) || 500, Number(req.query.offset) || 0), 'next-steps-signups')))
+router.delete('/next-steps/signups', validate({ query: V.nextStepsDeleteQuery }), h(async (req, res) => ApiResponse.ok(res, await nextStepsService.deleteByEmail(String(req.query.email)))))
 router.get('/reports', validate({ query: V.adminListQuery }), h(async (req, res) => out(req, res, await adminService.reports(req.query.country as any), 'reports')))
 router.get('/cases/:id', validate({ params: V.idParams }), h(async (req, res) => ApiResponse.ok(res, await adminService.caseDetail(req.params.id))))
 router.post('/cases/:id/retry', validate({ params: V.idParams }), h(async (req, res) => {

@@ -25,6 +25,7 @@ import {
 } from "@/lib/court-range";
 import SeveranceReportPreviewDialog from "@/components/dialogs/SeveranceReportPreviewDialog";
 import { triggerGetApp } from "@/context/GetAppContext";
+import { trackNextStepsClick } from "@/lib/next-steps";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
 import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
@@ -4511,6 +4512,18 @@ function QuestionsContent() {
                       there&apos;s no obligation, and you choose who to talk
                       to.
                     </div>
+
+                  {/* Small text link for people who are not buying now: early-interest "Next steps" page (no pop-up). */}
+                  <p className="font-sans font-normal text-[13.5px] leading-[20px] text-[#5a6b78] text-center mt-5 max-w-[640px] mx-auto">
+                    Not ready to buy? Tell us which kinds of help would be useful after a severance offer.{" "}
+                    <NextLink
+                      href="/next-steps?src=free"
+                      onClick={() => trackNextStepsClick("free")}
+                      className="text-[#0c8f72] font-bold underline"
+                    >
+                      See what&apos;s coming →
+                    </NextLink>
+                  </p>
 
                     {/* Educational disclaimer */}
                     <div className="mt-6 pt-5 border-t border-[#e7e4dd] font-sans font-normal text-[11.5px] leading-[17px] text-[#5a6b78] text-left max-w-[640px] mx-auto">

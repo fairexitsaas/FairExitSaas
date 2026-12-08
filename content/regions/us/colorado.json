@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "colorado",
+ "path": "/us/colorado",
+ "kind": "snapshot",
+ "title": "Colorado severance and layoff rules: final pay, vacation, unemployment",
+ "description": "Colorado snapshot: final pay immediately; if the payroll office is closed, within 6 hours of its next workday, vacation payout: required, severance may affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/colorado",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · Colorado snapshot",
+ "h1": "Severance and layoff rules in Colorado",
+ "answerHtml": "<b>Short answer.</b> Colorado has no layoff-notice law of its own, so only federal WARN can require advance notice. Final-pay deadline in Colorado: immediately; if the payroll office is closed, within 6 hours of its next workday (24 hours if payroll is off-site). Earned vacation must be paid out in Colorado. Whether severance touches your Colorado unemployment depends on the details: report it each week; CDLE decides whether it is deductible.",
+ "infoline": "A short snapshot of four Colorado rules, not legal advice. Each footnote leads to the official Colorado page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "Colorado at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>Colorado</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Immediately; if the payroll office is closed, within 6 hours of its next workday (24 hours if payroll is off-site)<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Required<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>Depends: report it each week; CDLE decides whether it is deductible<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in Colorado",
+   "html": "<p>Federal rules apply in Colorado on top of the four above.</p><ul>\n<li>Federal WARN is the only notice law in Colorado: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a Colorado release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a Colorado employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for Colorado workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in Colorado?",
+   "html": "<p>Not in Colorado? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#colorado\">Colorado's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own Colorado layoff</h3><p>Free, about 3 minutes, with Colorado already chosen; the $59 Severance Report is an optional extra.</p></div><a class=\"fxbtn\" href=\"/questions?st=Colorado\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#colorado\">Colorado in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>Colorado CDLE</b>, Demand for payment of wages (C.R.S. 8-4-109): terminated employees paid immediately, with off-site payroll exceptions of 24 or 6 hours. <a href=\"https://cdle.colorado.gov/sites/cdle/files/demand_for_payment_of_wages_2025_fillable_8-6-2025.pdf\" target=\"_blank\" rel=\"noopener external\">https://cdle.colorado.gov/sites/cdle/files/demand_for_payment_of_wages_2025_fillable_8-6-2025.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>Colorado Legislature</b>, C.R.S. 8-4-101(14)(a)(III): all vacation pay earned and determinable is paid on separation. <a href=\"https://content.leg.colorado.gov/sites/default/files/images/olls/crs2023-title-08.pdf\" target=\"_blank\" rel=\"noopener external\">https://content.leg.colorado.gov/sites/default/files/images/olls/crs2023-title-08.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Colorado CDLE</b>, Claimant Guide, Amount of Benefits: severance postpones benefits (CRS 8-73-110). <a href=\"https://cdle.colorado.gov/ui/claimants/claimant-guide/amount-of-benefits\" target=\"_blank\" rel=\"noopener external\">https://cdle.colorado.gov/ui/claimants/claimant-guide/amount-of-benefits</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Colorado CDLE</b>, Worker Adjustment and Retraining Notification: federal 100-employee, 60-day rule. <a href=\"https://cdle.colorado.gov/employers/layoff-separations/worker-adjustment-retraining-notification\" target=\"_blank\" rel=\"noopener external\">https://cdle.colorado.gov/employers/layoff-separations/worker-adjustment-retraining-notification</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}

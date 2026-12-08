@@ -1,0 +1,42 @@
+{
+ "country": "US",
+ "slug": "north-dakota",
+ "path": "/us/north-dakota",
+ "kind": "snapshot",
+ "title": "North Dakota severance and layoff rules: final pay, vacation, unemployment",
+ "description": "North Dakota snapshot: final pay regular payday for the period worked, vacation payout: required, severance may affect unemployment, no state layoff-notice law.",
+ "canonical": "https://fairexit.io/us/north-dakota",
+ "lastChecked": "2026-12-01",
+ "kicker": "United States · North Dakota snapshot",
+ "h1": "Severance and layoff rules in North Dakota",
+ "answerHtml": "<b>Short answer.</b> North Dakota has no layoff-notice law of its own, so only federal WARN can require advance notice. Final-pay deadline in North Dakota: regular payday for the period worked (by certified mail if fired). Earned vacation must be paid out in North Dakota (two narrow written-notice exceptions). Whether severance touches your North Dakota unemployment depends on the details: report it in the week received; the agency decides.",
+ "infoline": "A short snapshot of four North Dakota rules, not legal advice. Each footnote leads to the official North Dakota page or federal page behind it.",
+ "sections": [
+  {
+   "id": "glance",
+   "heading": "North Dakota at a glance",
+   "html": "<div class=\"tscroll\"><table class=\"facts\"><thead><tr><th>Rule</th><th>North Dakota</th></tr></thead><tbody>\n<tr><td>Final paycheck after a layoff</td><td>Regular payday for the period worked (by certified mail if fired)<sup class=\"fn\"><a href=\"#src-1\">1</a></sup></td></tr>\n<tr><td>Unused vacation</td><td>Required (two narrow written-notice exceptions)<sup class=\"fn\"><a href=\"#src-2\">2</a></sup></td></tr>\n<tr><td>Does severance affect unemployment?</td><td>Depends: report it in the week received; the agency decides<sup class=\"fn\"><a href=\"#src-3\">3</a></sup></td></tr>\n<tr><td>State layoff-notice law</td><td>None known<sup class=\"fn\"><a href=\"#src-4\">4</a></sup>. Employers laying off 25+ at one site file a mass-separation notice with Job Service ND 48 hours ahead (for unemployment claims)<sup class=\"fn\"><a href=\"#src-201\">201</a></sup></td></tr>\n</tbody></table></div><p class=\"legend\">Footnote numbers point to the sources at the bottom of this page.</p>"
+  },
+  {
+   "id": "example",
+   "heading": "What federal law gives you in North Dakota",
+   "html": "<p>Federal rules apply in North Dakota on top of the four above.</p><ul>\n<li>Federal WARN is the only notice law in North Dakota: employers with 100 or more employees owe 60 days' notice of a plant closing or mass layoff.</li>\n<li>If you are 40 or older, a North Dakota release of age claims must give you 21 days to consider it (45 in a group layoff) and 7 days to change your mind.</li>\n<li>No federal law makes a North Dakota employer pay severance; it comes from your contract, a company plan or the offer itself.</li>\n</ul><p><a href=\"/us/federal\">How federal layoff law works for North Dakota workers</a></p>"
+  },
+  {
+   "id": "federal",
+   "heading": "Not in North Dakota?",
+   "html": "<p>Not in North Dakota? <a href=\"/us/severance-rules-by-state\">See the rules for all 50 states</a>, or <a href=\"/us/severance-rules-by-state#north-dakota\">North Dakota's row in the full table</a>.</p><div class=\"fxbar\"><div><h3>Check your own North Dakota layoff</h3><p>Free, about 3 minutes, with North Dakota already chosen; the $59 Severance Report is an optional extra.</p></div><a class=\"fxbtn\" href=\"/questions?st=North%20Dakota\">Check my layoff →</a></div>"
+  },
+  {
+   "id": "related",
+   "heading": "Related pages",
+   "html": "<div class=\"related\"><a href=\"/us/severance-rules-by-state#north-dakota\">North Dakota in the 50-state table</a><a href=\"/us/severance-rules-by-state\">Severance rules in all 50 states</a><a href=\"/us/layoff-notice-laws\">States with layoff-notice laws</a><a href=\"/us/vacation-payout\">States that pay out unused vacation</a><a href=\"/us/severance-and-unemployment\">Where severance delays unemployment</a></div>"
+  },
+  {
+   "id": "sources",
+   "heading": "Sources",
+   "html": "<ol class=\"srcs\"><li id=\"src-1\"><b>North Dakota Legislature</b>, N.D.C.C. 34-14-03: due at the regular paydays established for the periods worked; a discharged employee is paid by certified mail or as agreed. <a href=\"https://ndlegis.gov/cencode/t34c14.pdf\" target=\"_blank\" rel=\"noopener external\">https://ndlegis.gov/cencode/t34c14.pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-2\"><b>North Dakota Department of Labor</b>, Wage and Hour FAQ (NDAC 46-02-07-02): PTO paid at separation, two narrow written-notice exceptions. <a href=\"https://www.nd.gov/labor/wage-and-hour-faq\" target=\"_blank\" rel=\"noopener external\">https://www.nd.gov/labor/wage-and-hour-faq</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-3\"><b>Job Service North Dakota</b>, UI Claimant Guide (state-hosted copy): report severance in the week received or as Job Service's determination letter says. <a href=\"https://www.ndguard.nd.gov/sites/www/files/documents/Sites/Resources/Furlough/Unemployment%20Insurance%20-%20Claimant%20Guide%20(ND).pdf\" target=\"_blank\" rel=\"noopener external\">https://www.ndguard.nd.gov/sites/www/files/documents/Sites/Resources/Furlough/Unemployment%20Insurance%20-%20Claimant%20Guide%20(ND).pdf</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li><li id=\"src-4\"><b>Job Service North Dakota</b>, Employer responsibilities for employee separations: federal WARN (100+ full-time, 60 days); separate mass-separation filing for 25+ workers, 48 hours ahead. <a href=\"https://www.jobsnd.com/unemployment-business-tax/employers-guide/employer-responsibilities-employee-separations\" target=\"_blank\" rel=\"noopener external\">https://www.jobsnd.com/unemployment-business-tax/employers-guide/employer-responsibilities-employee-separations</a> <span class=\"tier\">Tier 1</span> · checked 2026-12-01</li></ol><p class=\"fine\" data-draft=\"legal review\">Every fact on this page links to its source below. We review this page against those sources at least monthly and show the dates above. Laws change; this is information, not legal advice.</p>"
+  }
+ ],
+ "robots": "noindex,follow"
+}
