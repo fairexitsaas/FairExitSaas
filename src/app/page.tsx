@@ -75,11 +75,12 @@ export default function HomePage() {
         {/* Section 2: Country-Specific Landing Page Section Flow */}
         {isCanada ? (
           <>
-            {/* Canada Flow: How It Works -> Paths -> ChatGPT Comparison -> The Output -> Province Rules -> App -> FAQ -> CTA */}
+            {/* Canada Flow: How It Works -> Paths -> ChatGPT Comparison -> The Output -> Our Story -> Province Rules -> App -> FAQ -> CTA */}
             <HowItWorks />
             <FirstGetFreeCheck country={currentCountry} />
             <CantIAskChatGPT />
             <TheOutput country={currentCountry} />
+            <OurStory country="CA" />
             <JurisdictionRules country={currentCountry} />
             <GetOnYourPhone country={currentCountry} />
             <FaqSection country={currentCountry} />
@@ -91,7 +92,7 @@ export default function HomePage() {
             <WhatWeCheck />
             <TheOutput country={currentCountry} />
             <FirstGetFreeCheck country={currentCountry} />
-            <OurStory />
+            <OurStory country="US" />
             <GetOnYourPhone country={currentCountry} />
             <JurisdictionRules country={currentCountry} />
             <FaqSection country={currentCountry} />

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { formatUSConfirmationMoney } from "../../lib/payments";
 
 export interface OfferPaymentBreakdownInfo {
   paidEitherWay: number;
@@ -40,10 +41,10 @@ export function InlineOfferConflictBanner({
 }: InlineOfferConflictBannerProps) {
   const hasSplit = Boolean(docBreakdown && docBreakdown.conditionalAdded > 0);
   const splitSentence = hasSplit && docBreakdown
-    ? `$${docBreakdown.paidEitherWay.toLocaleString()} paid either way · $${docBreakdown.conditionalAdded.toLocaleString()} conditional on signing · $${docBreakdown.ifSigned.toLocaleString()} total if signed`
+    ? `${formatUSConfirmationMoney(docBreakdown.paidEitherWay)} paid either way · ${formatUSConfirmationMoney(docBreakdown.conditionalAdded)} conditional on signing · ${formatUSConfirmationMoney(docBreakdown.ifSigned)} total if signed`
     : docDisplay || "—";
   const useDocLabel = hasSplit && docBreakdown
-    ? `Use document ($${docBreakdown.paidEitherWay.toLocaleString()} either way · $${docBreakdown.ifSigned.toLocaleString()} if signed)`
+    ? `Use document (${formatUSConfirmationMoney(docBreakdown.paidEitherWay)} either way · ${formatUSConfirmationMoney(docBreakdown.ifSigned)} if signed)`
     : `Use ${docDisplay || "document value"}`;
 
   return (
@@ -87,15 +88,15 @@ export function InlineOfferConflictBanner({
             <div className="space-y-0.5 mt-0.5 text-[12px]">
               <div className="flex justify-between gap-2">
                 <span className="text-[#5A6B78]">Paid either way:</span>
-                <span className="font-[700] text-[#062C55]">${docBreakdown.paidEitherWay.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">{formatUSConfirmationMoney(docBreakdown.paidEitherWay)}</span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-[#5A6B78]">Conditional on signing:</span>
-                <span className="font-[700] text-[#062C55]">+${docBreakdown.conditionalAdded.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">+{formatUSConfirmationMoney(docBreakdown.conditionalAdded)}</span>
               </div>
               <div className="flex justify-between gap-2 border-t border-[#E7E4DD] pt-0.5">
                 <span className="text-[#5A6B78]">Total if signed:</span>
-                <span className="font-[700] text-[#062C55]">${docBreakdown.ifSigned.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">{formatUSConfirmationMoney(docBreakdown.ifSigned)}</span>
               </div>
             </div>
           ) : (

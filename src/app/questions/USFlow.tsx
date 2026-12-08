@@ -23,7 +23,15 @@ import { triggerGetApp } from "@/context/GetAppContext";
 import { useAccessibility } from "@/context/AccessibilityContext";
 
 import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
-import { formatThingsToCheckLabel, resolveLowVerdictCopy } from "@/lib/free-check-verdict";
+import {
+  formatThingsToCheckLabel,
+  normalizeUSGroupLayoffAnswer,
+  resolveUSFreeResultCopy,
+  resolveUSNextStep,
+  resolveUSPrevStep,
+  shouldShowNewYorkWarnNotice,
+  shouldSkipUSGroupLayoffQuestions,
+} from "@/lib/free-check-verdict";
 
 const US_STATES = [
   "Alabama",
@@ -479,7 +487,7 @@ export default function USFlow() {
     notice: "",
     release: "",
     promise: "",
-    groupLayoff: "",
+    groupLayoff: normalizeUSGroupLayoffAnswer(searchParams?.get("group")),
     roleKey: DEFAULT_ROLE_KEY,
     roleFactor: 1.15,
     offer: 0,
@@ -729,7 +737,21 @@ export default function USFlow() {
     setAnsweredFields((prev) => ({ ...prev, [key]: true }));
   };
 
+  const skipGroupQuestions = shouldSkipUSGroupLayoffQuestions(state.groupLayoff);
+
+  useEffect(() => {
+    if (!skipGroupQuestions) return;
+    if (currentStep === "layoff-q4") {
+      setCurrentStep("layoff-q5");
+    } else if (currentStep === "clause-q3") {
+      setCurrentStep("clause-q4");
+    }
+  }, [skipGroupQuestions, currentStep]);
+
   const isFieldVisible = (key: string): boolean => {
+    if (skipGroupQuestions && (key === "others" || key === "list")) {
+      return Boolean((state as Record<string, unknown>)[key]);
+    }
     if (currentStep === "step-results" || currentStep === "step-analyzing") {
       return true;
     }
@@ -924,9 +946,17 @@ export default function USFlow() {
           "California has its own Cal-WARN Act (often broader than federal) and generally voids non-competes",
         );
       } else if (state.usState === "New York") {
-        list.push(
-          "New York WARN Act requires 90 days notice (broader than federal 60 days)",
-        );
+        if (
+          shouldShowNewYorkWarnNotice({
+            groupLayoff: state.groupLayoff,
+            others: state.others,
+            ended: state.ended,
+          })
+        ) {
+          list.push(
+            "New York WARN Act requires 90 days notice (broader than federal 60 days)",
+          );
+        }
       } else if (state.usState === "Illinois") {
         list.push("Illinois WARN Act and separation notice rules apply");
       } else if (state.usState === "New Jersey") {
@@ -972,6 +1002,7 @@ export default function USFlow() {
   }, [state, currentStep, maxStepIndex, answeredFields]);
 
   const populateAllAnswers = (s: typeof state) => {
+    const skipGrp = shouldSkipUSGroupLayoffQuestions(s.groupLayoff);
     setAnsweredFields({
       usState: true,
       age: true,
@@ -981,14 +1012,14 @@ export default function USFlow() {
       union: true,
       ended: true,
       empsize: true,
-      others: true,
+      others: !skipGrp || Boolean(s.others),
       notice: true,
       release: true,
       offer: true,
       promise: true,
       deadline: true,
       advise: true,
-      list: true,
+      list: !skipGrp || Boolean(s.list),
       revoke: true,
       redflag: true,
       nc: true,
@@ -1020,8 +1051,9 @@ export default function USFlow() {
 
     const parsedDur = parseDurationQueryParams(y, m);
     const hasDurationParam = (y !== null || m !== null) && parsedDur.decimalYears !== null;
+    const normalizedGrp = normalizeUSGroupLayoffAnswer(grp);
 
-    if (prefilledState || y || m || s || a || off || grp) {
+    if (prefilledState || y || m || s || a || off || normalizedGrp) {
       setState((prev) => ({
         ...prev,
         ...(prefilledState ? { usState: prefilledState } : {}),
@@ -1035,7 +1067,7 @@ export default function USFlow() {
         ...(s ? { salary: s.replace(/\D/g, "") } : {}),
         ...(a ? { age: a.replace(/\D/g, "") } : {}),
         ...(off ? { offer: parseInt(off.replace(/\D/g, ""), 10) } : {}),
-        ...(grp ? { groupLayoff: grp } : {}),
+        ...(normalizedGrp ? { groupLayoff: normalizedGrp } : {}),
       }));
 
       setAnsweredFields((prev) => ({
@@ -1070,9 +1102,9 @@ export default function USFlow() {
     if (currentStep === "layoff-q2") return 2;
     if (currentStep === "layoff-q3") return 3;
     if (currentStep === "layoff-q4") return 4;
-    if (currentStep === "layoff-q5") return 5;
+    if (currentStep === "layoff-q5") return skipGroupQuestions ? 4 : 5;
     return 1;
-  }, [currentStep]);
+  }, [currentStep, skipGroupQuestions]);
 
   const isPapersStep = [
     "papers-q1",
@@ -1100,9 +1132,9 @@ export default function USFlow() {
     if (currentStep === "clause-q1" || currentStep === "step-clause") return 1;
     if (currentStep === "clause-q2") return 2;
     if (currentStep === "clause-q3") return 3;
-    if (currentStep === "clause-q4") return 4;
+    if (currentStep === "clause-q4") return skipGroupQuestions ? 3 : 4;
     return 1;
-  }, [currentStep]);
+  }, [currentStep, skipGroupQuestions]);
 
   const isDetailsStep = ["details-q1", "details-q2", "step-details"].includes(
     currentStep,
@@ -2182,9 +2214,9 @@ export default function USFlow() {
                   </span>
                   <div
                     className="flex items-center gap-2 shrink-0 py-1"
-                    aria-label={`Question ${layoffQIndex} of 5`}
+                    aria-label={`Question ${layoffQIndex} of ${skipGroupQuestions ? 4 : 5}`}
                   >
-                    {[1, 2, 3, 4, 5].map((d) => (
+                    {(skipGroupQuestions ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map((d) => (
                       <i
                         key={d}
                         className={`inline-block w-2 h-2 rounded-full transition-all duration-200 ${
@@ -2353,7 +2385,7 @@ export default function USFlow() {
                       />
                       <QuestionNextButton
                         onClick={() => {
-                          setCurrentStep("layoff-q4");
+                          setCurrentStep(resolveUSNextStep("layoff-q3", state.groupLayoff));
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       />
@@ -2450,7 +2482,7 @@ export default function USFlow() {
                       <div className="flex items-center justify-between mb-3.5">
                         <QuestionBackButton
                           onClick={() => {
-                            setCurrentStep("layoff-q4");
+                            setCurrentStep(resolveUSPrevStep("layoff-q5", state.groupLayoff));
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                         />
@@ -2696,9 +2728,9 @@ export default function USFlow() {
                   </span>
                   <div
                     className="flex items-center gap-2 shrink-0 py-1"
-                    aria-label={`Question ${clauseQIndex} of 4`}
+                    aria-label={`Question ${clauseQIndex} of ${skipGroupQuestions ? 3 : 4}`}
                   >
-                    {[1, 2, 3, 4].map((d) => (
+                    {(skipGroupQuestions ? [1, 2, 3] : [1, 2, 3, 4]).map((d) => (
                       <i
                         key={d}
                         className={`inline-block w-2 h-2 rounded-full transition-all duration-200 ${
@@ -2818,7 +2850,7 @@ export default function USFlow() {
                       />
                       <QuestionNextButton
                         onClick={() => {
-                          setCurrentStep("clause-q3");
+                          setCurrentStep(resolveUSNextStep("clause-q2", state.groupLayoff));
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       />
@@ -2912,7 +2944,7 @@ export default function USFlow() {
                       <div className="flex items-center justify-between">
                         <QuestionBackButton
                           onClick={() => {
-                            setCurrentStep("clause-q3");
+                            setCurrentStep(resolveUSPrevStep("clause-q4", state.groupLayoff));
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                         />
@@ -3166,23 +3198,11 @@ export default function USFlow() {
                 STEP 6: RESULTS & VERDICT
             ════════════════════════════════════════════════════════════════ */}
             {currentStep === "step-results" && (() => {
-              const copy = {
-                strong: {
-                  tag: "Worth an attorney's look",
-                  h: "A few things here are worth an attorney's look.",
-                  p: "Some of your answers point to federal rules worth confirming — in the US the question usually isn't a legal minimum (there isn't one), it's the process and the notice. A free attorney call can tell you what applies to you. This isn't an opinion on your case.",
-                },
-                medium: {
-                  tag: "A few things to understand",
-                  h: "A few things are worth understanding before you sign.",
-                  p: "Most of what you told us looks routine, but a couple of items are worth understanding. A quick, free attorney call can help.",
-                },
-                low: resolveLowVerdictCopy({
-                  country: "US",
-                  reasons: verdict.reasons,
-                  warn: verdict.warn,
-                }),
-              }[verdict.level];
+              const copy = resolveUSFreeResultCopy({
+                level: verdict.level,
+                reasons: verdict.reasons,
+                warn: verdict.warn,
+              });
 
               const src = verdict.warn
                 ? [
@@ -3666,7 +3686,15 @@ export default function USFlow() {
                   <div className="flex justify-between items-center gap-3 py-[5px] border-b border-dashed border-[#c7e6d6]">
                     <span className="font-sans font-normal text-[#5a6b78]">Group layoff?</span>
                     <span className="font-sans font-[600] text-[#062c55] text-right">
-                      {state.ended === "closure" || state.ended === "mass" || state.others === "50" ? "Yes" : "No"}
+                      {normalizeUSGroupLayoffAnswer(state.groupLayoff) === "yes"
+                        ? "Yes"
+                        : normalizeUSGroupLayoffAnswer(state.groupLayoff) === "no"
+                          ? "No"
+                          : normalizeUSGroupLayoffAnswer(state.groupLayoff) === "unsure"
+                            ? "Not sure"
+                            : state.ended === "closure" || state.ended === "mass" || state.others === "50"
+                              ? "Yes"
+                              : "No"}
                     </span>
                   </div>
                   <div className="flex justify-between items-center gap-3 py-[5px] border-b border-dashed border-[#c7e6d6]">

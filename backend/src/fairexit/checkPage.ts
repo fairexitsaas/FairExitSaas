@@ -72,6 +72,31 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
+/** NY1: US confirmation money formatter rounding to 2 decimal places when fractional. */
+function fmtUSConfirmationMoney(v: unknown): string {
+  const n = typeof v === 'number' ? v : parseMoney(v)
+  if (n == null) return String(v ?? '')
+  const sign = n < 0 ? -1 : 1
+  const roundedAbs = Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100
+  const hasCents = Math.round(roundedAbs * 100) % 100 !== 0
+  return (
+    (sign < 0 && roundedAbs > 0 ? '-$' : '$') +
+    roundedAbs.toLocaleString('en-US', {
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0,
+    })
+  )
+}
+
+/** NY2: Check whether an extracted contractual severance formula is present and usable. */
+export function isUsableContractSeveranceValue(v: unknown): boolean {
+  if (v === null || v === undefined) return false
+  if (isPlaceholderValue(v)) return false
+  const s = String(v).trim().toLowerCase()
+  if (!s) return false
+  return !['none', 'n/a', 'na', 'not applicable', 'not found', 'no formula', 'no severance formula'].includes(s)
+}
+
 // ---------------------------------------------------------------------------
 // option lists (labels exactly as the prototype shows them)
 // ---------------------------------------------------------------------------
@@ -375,11 +400,11 @@ const US_ROWS: RowDef[] = [
   { key: 'pay', group: 'you', label: 'Pay per year', type: 'money', source: 'answers', fromAnswers: (a) => num(a.salary ?? a.pay), toAnswers: (v, a) => { a.salary = v } },
   {
     key: 'offer_amount', group: 'agr', label: 'Money offered', type: 'money', source: 'agreement',
-    told: (a) => (num(a.offer) ? { v: num(a.offer), t: fmtMoney(num(a.offer), 'US') } : null),
+    told: (a) => (num(a.offer) ? { v: num(a.offer), t: fmtUSConfirmationMoney(num(a.offer)) } : null),
     match: (t, d) => Math.abs(Number(t) - Number(d)) < 1, toAnswers: (v, a) => { a.offer = v },
     display: (v, ctx) => {
       const pay = num(ctx.answers.salary)
-      return fmtMoney(v, 'US') + (pay && num(v) ? ` (about ${Math.round(Number(v) / (pay / 52))} weeks)` : '')
+      return fmtUSConfirmationMoney(v) + (pay && num(v) ? ` (about ${Math.round(Number(v) / (pay / 52))} weeks)` : '')
     },
   },
   {
@@ -425,6 +450,21 @@ const US_ROWS: RowDef[] = [
   { key: 'document_place', group: 'agr', label: 'Document location', type: 'text', source: 'agreement', required: () => false },
   { key: 'contract_start', group: 'agr', label: 'Start date', type: 'date', source: 'contract', required: () => false, onlyIfFound: true },
   { key: 'job_title_contract', group: 'agr', label: 'Job title when hired', type: 'text', source: 'contract', required: () => false, onlyIfFound: true },
+  {
+    key: 'severance_formula',
+    group: 'agr',
+    label: 'Severance your contract promises',
+    type: 'text',
+    source: 'contract',
+    required: () => false,
+    onlyIfFound: true,
+    only: (ctx) => {
+      const facts = (ctx.callA?.facts || []).filter(
+        (f) => (f.key === 'severance_formula' || f.key === 'contract_severance_formula') && isUsableContractSeveranceValue(f.value),
+      )
+      return facts.length > 0
+    },
+  },
   {
     key: 'advance_notice', group: 'lay', label: 'Advance notice you got', type: 'days', source: 'agreement',
     told: (a) => {
@@ -497,7 +537,11 @@ function defFor(ctx: CheckCtx, key: string): RowDef | undefined {
 // ---------------------------------------------------------------------------
 // Call A facts -> document values
 // ---------------------------------------------------------------------------
-const OLD_KEYS: Record<string, string> = { contract_date: 'contract_start', job_title_in_contract: 'job_title_contract' } // rule 19
+const OLD_KEYS: Record<string, string> = {
+  contract_date: 'contract_start',
+  job_title_in_contract: 'job_title_contract',
+  contract_severance_formula: 'severance_formula',
+} // rule 19
 
 export function normalizeCallA(out: CallAOutput | null): CallAOutput | null {
   if (!out || !Array.isArray(out.facts)) return out
@@ -513,7 +557,15 @@ function factFor(ctx: CheckCtx, d: RowDef): CallAFact | null {
   if (payIdx) {
     return paymentItemFacts(ctx)[Number(payIdx[1]) - 1] || null
   }
-  const facts = (ctx.callA?.facts || []).filter((f) => f.key === d.key && f.value !== null && f.value !== undefined && String(f.value).trim() !== '')
+  const targetKeys = d.key === 'severance_formula' ? ['severance_formula', 'contract_severance_formula'] : [d.key]
+  const facts = (ctx.callA?.facts || []).filter(
+    (f) =>
+      targetKeys.includes(f.key) &&
+      f.value !== null &&
+      f.value !== undefined &&
+      String(f.value).trim() !== '' &&
+      (d.key !== 'severance_formula' || isUsableContractSeveranceValue(f.value)),
+  )
   if (!facts.length) return null
   const wantDocs: string[] = d.source === 'contract'
     ? ['contract', 'agreement', 'letter']
@@ -1349,10 +1401,12 @@ export function exportConfirmedFacts(ctx: CheckCtx) {
   // v0.8 Note 13: forward optional extracted facts from Call A that are not separate check-page
   // rows as confirmed rows sourced from the document, without overriding user-confirmed rows.
   for (const f of ctx.callA?.facts || []) {
-    if (!OPTIONAL_V08_FACT_KEYS.has(f.key)) continue
-    if (rows[f.key] !== undefined) continue
+    const normalizedKey = OLD_KEYS[f.key] || f.key
+    if (!OPTIONAL_V08_FACT_KEYS.has(normalizedKey)) continue
+    if (rows[normalizedKey] !== undefined) continue
     if (f.value === null || f.value === undefined || String(f.value).trim() === '') continue
-    rows[f.key] = {
+    if (normalizedKey === 'severance_formula' && !isUsableContractSeveranceValue(f.value)) continue
+    rows[normalizedKey] = {
       value: f.value,
       source: f.document || 'letter',
       status: 'confirmed',

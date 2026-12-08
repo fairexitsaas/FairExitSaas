@@ -455,6 +455,34 @@ export function pickExtractedFact<T extends { key?: string; value?: unknown; con
   );
 }
 
+const UNUSABLE_SEVERANCE_FORMULA_RE =
+  /^(?:—|-|none|n\/?a|not\s+applicable|not\s+found|not\s+mentioned|not\s+specified|not\s+answered|not\s+added|not\s+in\s+your\s+(?:documents|agreement|contract)(?:\s+yet)?|no\s+(?:severance\s+)?formula|null|undefined)$/i;
+
+export function isUsableContractSeveranceValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  const s = String(value).trim();
+  if (!s) return false;
+  return !UNUSABLE_SEVERANCE_FORMULA_RE.test(s);
+}
+
+/**
+ * NY2: Pick the extracted contractual severance formula fact (`severance_formula` or
+ * `contract_severance_formula`) only when it has a usable non-placeholder value.
+ */
+export function pickContractSeveranceFact<T extends { key?: string; value?: unknown; confidence?: string | null }>(
+  facts: T[] | null | undefined,
+): T | undefined {
+  if (!Array.isArray(facts) || facts.length === 0) return undefined;
+  const matching = facts.filter(
+    (f) =>
+      f &&
+      (f.key === "severance_formula" || f.key === "contract_severance_formula") &&
+      isUsableContractSeveranceValue(f.value),
+  );
+  if (matching.length === 0) return undefined;
+  return matching.find((f) => f.confidence !== "low") || matching[0];
+}
+
 /** Build a /report URL preserving case, country, and recovery token across redirects. */
 export function buildReportStepUrl(opts: {
   step: string;

@@ -76,6 +76,10 @@ function normalizeReviewKey(key: string, country?: string): string {
     document_place: 'document_place',
     documentPlace: 'document_place',
     location: 'document_place',
+    severance_formula: 'severance_formula',
+    severanceFormula: 'severance_formula',
+    contract_severance_formula: 'severance_formula',
+    contractSeveranceFormula: 'severance_formula',
   }
   return map[key] || key
 }

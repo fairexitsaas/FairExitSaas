@@ -5,8 +5,16 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { getReportInputs, saveReportInputs, ReportInputs, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
-import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import {
+  getReportInputs,
+  saveReportInputs,
+  ReportInputs,
+  pickExtractedFact,
+  pickContractSeveranceFact,
+  isUsableContractSeveranceValue,
+  buildReportStepUrl,
+} from "@/lib/report-storage";
+import { resolveDocumentOfferFromFacts, formatUSConfirmationMoney } from "@/lib/payments";
 import {
   formatDurationForMeta,
   formatDurationValue,
@@ -126,6 +134,9 @@ export const US_KEY_MAP: Record<string, string> = {
   nonCompete: "non_compete",
   lastDayAgreement: "last_day",
   advanceNotice: "advance_notice",
+  contractSeveranceFormula: "severance_formula",
+  contract_severance_formula: "severance_formula",
+  severance_formula: "severance_formula",
 };
 
 export const US_FIELD_CONFIGS: Record<string, USFieldConfig> = {
@@ -218,8 +229,9 @@ export const US_FIELD_CONFIGS: Record<string, USFieldConfig> = {
     label: "Amount in dollars",
     placeholder: "22154",
     formatSave: (v) => {
-      const num = Number(v.replace(/[^0-9]/g, ""));
-      return num ? `${num.toLocaleString()}` : v;
+      const cleaned = v.replace(/[^0-9.]/g, "");
+      const num = Number(cleaned);
+      return cleaned && Number.isFinite(num) ? formatUSConfirmationMoney(num).replace(/^\$/, "") : v;
     },
   },
   signRelease: {
@@ -265,6 +277,11 @@ export const US_FIELD_CONFIGS: Record<string, USFieldConfig> = {
     type: "text",
     label: "Advance notice you got",
     placeholder: "e.g. 12 days or None, or the same day",
+  },
+  contractSeveranceFormula: {
+    type: "text",
+    label: "Severance your contract promises",
+    placeholder: "e.g. 2 weeks per full year, min 8, max 26",
   },
 };
 
@@ -352,7 +369,7 @@ export default function USReviewPage({
   } | null>(null);
   const [docOfferQuote, setDocOfferQuote] = useState<string>("");
   const [docOfferWhere, setDocOfferWhere] = useState<string>("");
-  const [intakeOfferDisplay, setIntakeOfferDisplay] = useState<string>(intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "");
+  const [intakeOfferDisplay, setIntakeOfferDisplay] = useState<string>(intakeOfferNum ? formatUSConfirmationMoney(intakeOfferNum) : "");
   const [offerConflictChoice, setOfferConflictChoice] = useState<"agreement" | "told" | "custom" | null>(null);
   const [offerConflictBusy, setOfferConflictBusy] = useState(false);
   const [offerConflictError, setOfferConflictError] = useState("");
@@ -457,7 +474,7 @@ export default function USReviewPage({
       id: "offerMoney",
       section: "offer",
       label: "Money offered",
-      value: intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "",
+      value: intakeOfferNum ? formatUSConfirmationMoney(intakeOfferNum) : "",
       originalDocumentValue: "",
       source: "Your agreement",
       citation: "",
@@ -643,11 +660,11 @@ export default function USReviewPage({
 
       let docOffVal = "";
       if (confOffer) {
-        docOffVal = validFactOfferNum !== null ? `$${validFactOfferNum.toLocaleString()}` : (confOffer.document?.display || String(fOffer?.value || ""));
+        docOffVal = validFactOfferNum !== null ? formatUSConfirmationMoney(validFactOfferNum) : (confOffer.document?.display || String(fOffer?.value || ""));
         setDocOfferQuote(confOffer.document?.quote || docOfferResolved.quote || fOffer?.quote || "");
         setDocOfferWhere(confOffer.document?.where || docOfferResolved.where || fOffer?.where || "");
       } else if (validFactOfferNum !== null) {
-        docOffVal = `$${validFactOfferNum.toLocaleString()}`;
+        docOffVal = formatUSConfirmationMoney(validFactOfferNum);
         setDocOfferQuote(docOfferResolved.quote || fOffer?.quote || "");
         setDocOfferWhere(docOfferResolved.where || fOffer?.where || "");
       } else if (fOffer?.value) {
@@ -656,7 +673,7 @@ export default function USReviewPage({
         setDocOfferWhere(fOffer.where || "");
       }
       setDocOfferDisplay(docOffVal);
-      const intakeOffVal = confOffer?.answers?.display || (serverIntakeOfferNum !== null ? `$${serverIntakeOfferNum.toLocaleString()}` : "");
+      const intakeOffVal = confOffer?.answers?.display || (serverIntakeOfferNum !== null ? formatUSConfirmationMoney(serverIntakeOfferNum) : "");
       if (intakeOffVal) {
         setIntakeOfferDisplay(intakeOffVal);
       }
@@ -850,7 +867,7 @@ export default function USReviewPage({
                 docOfferResolved.amount !== null && docOfferResolved.summary.hasOfferPayments
                   ? docOfferResolved.amount
                   : Number(formatted.replace(/[^0-9.]/g, ''));
-              formatted = n > 0 ? `$${n.toLocaleString()}` : formatted;
+              formatted = Number.isFinite(n) && n > 0 ? formatUSConfirmationMoney(n) : formatted;
               const pay = Number(answers.salary || data.salary || 0);
               if (pay > 0 && n > 0) {
                 const wks = Math.round(n / (pay / 52));
@@ -903,7 +920,7 @@ export default function USReviewPage({
                   val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(checkRow.value);
                 } else if (item.id === 'offerMoney') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
-                  val = Number.isFinite(n) && n >= 0 ? `$${n.toLocaleString()}` : String(checkRow.value);
+                  val = Number.isFinite(n) && n >= 0 ? formatUSConfirmationMoney(n) : String(checkRow.value);
                 }
               }
             }
@@ -919,9 +936,12 @@ export default function USReviewPage({
                 yearsLegacy = isAnsCorr
                   ? isLegacyDecimalDurationMeta(activeAnswers)
                   : Boolean(parsedCorr?.isLegacyDecimal && !parsedCorr?.hasExplicitMonths);
-              } else if (item.id === 'salary' || item.id === 'offerMoney') {
+              } else if (item.id === 'salary') {
                 const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
                 val = Number.isFinite(n) && n > 0 ? `$${Math.round(n).toLocaleString()}` : String(rawCorrected);
+              } else if (item.id === 'offerMoney') {
+                const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
+                val = Number.isFinite(n) && n >= 0 ? formatUSConfirmationMoney(n) : String(rawCorrected);
               } else {
                 val = String(rawCorrected);
               }
@@ -1003,9 +1023,84 @@ export default function USReviewPage({
           };
         });
 
-        const baseWithoutPayItems = mapped.filter((i) => !/^payment_items_\d+$/.test(i.id));
+        const baseWithoutDynamic = mapped.filter(
+          (i) => !/^payment_items_\d+$/.test(i.id) && i.id !== "contractSeveranceFormula",
+        );
+
+        const formulaFact = pickContractSeveranceFact(facts);
+        const formulaModelRow = allModelRows.find(
+          (r: any) => r.key === "severance_formula" || r.key === "contract_severance_formula",
+        );
+        const formulaDocRaw =
+          (formulaFact?.value != null ? String(formulaFact.value).trim() : "") ||
+          (formulaModelRow?.docValue != null && isUsableContractSeveranceValue(formulaModelRow.docValue)
+            ? String(formulaModelRow.docValue).trim()
+            : "");
+        const formulaCheckRow = checkRows.severance_formula || checkRows.contract_severance_formula;
+        const formulaCorrection = corrections.severance_formula || corrections.contract_severance_formula;
+
+        let nextItems: USReviewItem[] = baseWithoutDynamic;
+        if (formulaDocRaw) {
+          let formulaVal = formulaDocRaw;
+          let formulaConfirmed = false;
+          let formulaUserChanged = false;
+          let formulaUserChangeAck = false;
+
+          if (formulaCheckRow) {
+            if (formulaCheckRow.status === "confirmed") {
+              formulaConfirmed = true;
+              if (formulaCheckRow.value != null && isUsableContractSeveranceValue(formulaCheckRow.value)) {
+                formulaVal = String(formulaCheckRow.value).trim();
+              }
+            } else if (formulaCheckRow.status === "corrected") {
+              formulaUserChanged = true;
+              const rawCorr = formulaCheckRow.user_value ?? formulaCheckRow.value;
+              if (rawCorr != null && String(rawCorr).trim() !== "") {
+                formulaVal = String(rawCorr).trim();
+              }
+              formulaUserChangeAck = !!formulaCheckRow.change_ack;
+            }
+          } else if (formulaCorrection) {
+            formulaUserChanged = true;
+            if (formulaCorrection.user_value != null && String(formulaCorrection.user_value).trim() !== "") {
+              formulaVal = String(formulaCorrection.user_value).trim();
+            }
+            formulaUserChangeAck = !!formulaCorrection.change_ack;
+            if (formulaCorrection.status === "confirmed") formulaConfirmed = true;
+          }
+
+          const formulaItem: USReviewItem = {
+            id: "contractSeveranceFormula",
+            section: "offer",
+            label: "Severance your contract promises",
+            value: formulaVal,
+            originalDocumentValue: formulaDocRaw,
+            source: formulaFact?.where
+              ? `Your contract, ${formulaFact.where}`
+              : (formulaModelRow?.sourceLine || "Your contract"),
+            citation: formulaFact?.quote
+              ? (formulaFact.where ? `"${formulaFact.quote}" · ${formulaFact.where}` : `"${formulaFact.quote}"`)
+              : (formulaModelRow?.quote ? `"${formulaModelRow.quote}"` : ""),
+            isOptional: false,
+            confirmed: formulaConfirmed,
+            userChanged: formulaUserChanged,
+            userChangeAck: formulaUserChangeAck,
+          };
+
+          const jobTitleIdx = nextItems.findIndex((i) => i.id === "contractJobTitle");
+          if (jobTitleIdx !== -1) {
+            nextItems = [
+              ...nextItems.slice(0, jobTitleIdx + 1),
+              formulaItem,
+              ...nextItems.slice(jobTitleIdx + 1),
+            ];
+          } else {
+            nextItems = [...nextItems, formulaItem];
+          }
+        }
+
         const paymentModelRows = allModelRows.filter((r: any) => /^payment_items_\d+$/.test(r.key));
-        if (!paymentModelRows.length) return baseWithoutPayItems;
+        if (!paymentModelRows.length) return nextItems;
         const dynamicPayItems: USReviewItem[] = paymentModelRows.map((mr: any) => ({
           id: mr.key,
           section: "offer",
@@ -1019,12 +1114,12 @@ export default function USReviewPage({
           userChanged: mr.status === 'corrected',
           userChangeAck: mr.status === 'corrected' ? Boolean(mr.needsChangeAck === false) : false,
         }));
-        const offerIdx = baseWithoutPayItems.findIndex((i) => i.id === "offerMoney");
-        if (offerIdx === -1) return [...baseWithoutPayItems, ...dynamicPayItems];
+        const offerIdx = nextItems.findIndex((i) => i.id === "offerMoney");
+        if (offerIdx === -1) return [...nextItems, ...dynamicPayItems];
         return [
-          ...baseWithoutPayItems.slice(0, offerIdx + 1),
+          ...nextItems.slice(0, offerIdx + 1),
           ...dynamicPayItems,
-          ...baseWithoutPayItems.slice(offerIdx + 1),
+          ...nextItems.slice(offerIdx + 1),
         ];
       });
     }).catch((e) => console.warn('Could not load US review data:', e)).finally(() => setReviewLoaded(true));
@@ -1179,12 +1274,12 @@ export default function USReviewPage({
 
   // ── Handlers ──
   const handleChooseOfferConflict = async (choice: "agreement" | "told" | "custom", customVal?: string) => {
-    let chosenVal = docOfferNumeric !== null ? `$${docOfferNumeric.toLocaleString()}` : docOfferDisplay;
+    let chosenVal = docOfferNumeric !== null ? formatUSConfirmationMoney(docOfferNumeric) : docOfferDisplay;
     if (choice === "told") {
-      chosenVal = intakeOfferDisplay || (intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "");
+      chosenVal = intakeOfferDisplay || (intakeOfferNum ? formatUSConfirmationMoney(intakeOfferNum) : "");
     } else if (choice === "custom" && customVal) {
       const cleanNum = Number(customVal.replace(/[^0-9.]/g, ""));
-      chosenVal = Number.isFinite(cleanNum) && cleanNum > 0 ? `$${cleanNum.toLocaleString()}` : customVal;
+      chosenVal = Number.isFinite(cleanNum) && cleanNum > 0 ? formatUSConfirmationMoney(cleanNum) : customVal;
     }
     const chosenNum =
       choice === "agreement" && docOfferNumeric !== null
@@ -1566,7 +1661,7 @@ export default function USReviewPage({
     }
 
     if (cfg?.type === "dollar") {
-      const cleanNum = Number(inputVal.replace(/[^0-9]/g, ""));
+      const cleanNum = Number(inputVal.replace(/[^0-9.]/g, ""));
       const origNum =
         id === "offerMoney"
           ? (parseOfferNumber(item.originalDocumentValue) ?? 0)
@@ -2595,7 +2690,7 @@ export default function USReviewPage({
                         keepDisplay={
                           item.value ||
                           intakeOfferDisplay ||
-                          (intakeOfferNum ? `$${intakeOfferNum.toLocaleString()}` : "")
+                          (intakeOfferNum ? formatUSConfirmationMoney(intakeOfferNum) : "")
                         }
                         busy={offerConflictBusy}
                         error={offerConflictError}
@@ -2946,7 +3041,7 @@ function USItemCard({
     const isNoDate = rawVal.toLowerCase().includes("no date");
     const displayPillVal =
       hasSplitPill && item.offerBreakdown
-        ? `$${item.offerBreakdown.paidEitherWay.toLocaleString()} either way · $${item.offerBreakdown.ifSigned.toLocaleString()} if signed`
+        ? `${formatUSConfirmationMoney(item.offerBreakdown.paidEitherWay)} either way · ${formatUSConfirmationMoney(item.offerBreakdown.ifSigned)} if signed`
         : isNoDate && isLongVal
           ? "No date given"
           : rawVal;
@@ -2959,9 +3054,9 @@ function USItemCard({
           </div>
           {hasSplitPill && item.offerBreakdown && (
             <div className="font-sans text-[12px] leading-[17px] text-[#062C55] mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
-              <span>Paid either way: <b>${item.offerBreakdown.paidEitherWay.toLocaleString()}</b></span>
-              <span>Conditional on signing: <b>+${item.offerBreakdown.conditionalAdded.toLocaleString()}</b></span>
-              <span>Total if signed: <b>${item.offerBreakdown.ifSigned.toLocaleString()}</b></span>
+              <span>Paid either way: <b>{formatUSConfirmationMoney(item.offerBreakdown.paidEitherWay)}</b></span>
+              <span>Conditional on signing: <b>+{formatUSConfirmationMoney(item.offerBreakdown.conditionalAdded)}</b></span>
+              <span>Total if signed: <b>{formatUSConfirmationMoney(item.offerBreakdown.ifSigned)}</b></span>
             </div>
           )}
           <div className="font-sans text-[12.5px] leading-[18px] text-[#5A6B78] mt-0.5">
@@ -3043,15 +3138,15 @@ function USItemCard({
             <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[12.5px]">
               <div className="rounded-[7px] bg-[#EEF8F3] border border-[#C7E6D6] px-2.5 py-1.5">
                 <span className="block text-[11px] font-[600] text-[#5A6B78]">Paid either way (guaranteed)</span>
-                <span className="font-[700] text-[#062C55]">${item.offerBreakdown.paidEitherWay.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">{formatUSConfirmationMoney(item.offerBreakdown.paidEitherWay)}</span>
               </div>
               <div className="rounded-[7px] bg-[#FBF3DF] border border-[#ECDCA6] px-2.5 py-1.5">
                 <span className="block text-[11px] font-[600] text-[#5A6B78]">Conditional on signing</span>
-                <span className="font-[700] text-[#062C55]">+${item.offerBreakdown.conditionalAdded.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">+{formatUSConfirmationMoney(item.offerBreakdown.conditionalAdded)}</span>
               </div>
               <div className="rounded-[7px] bg-[#FAF9F5] border border-[#E7E4DD] px-2.5 py-1.5">
                 <span className="block text-[11px] font-[600] text-[#5A6B78]">Total if signed</span>
-                <span className="font-[700] text-[#062C55]">${item.offerBreakdown.ifSigned.toLocaleString()}</span>
+                <span className="font-[700] text-[#062C55]">{formatUSConfirmationMoney(item.offerBreakdown.ifSigned)}</span>
               </div>
             </div>
           ) : (
@@ -3122,7 +3217,7 @@ function USItemCard({
             We looked again. {item.source ? `${item.source} says:` : "Your agreement says:"}{" "}
             <span className="font-semibold">
               {item.id === "offerMoney" && item.offerBreakdown && item.offerBreakdown.conditionalAdded > 0
-                ? `$${item.offerBreakdown.paidEitherWay.toLocaleString()} paid either way · $${item.offerBreakdown.conditionalAdded.toLocaleString()} conditional on signing · $${item.offerBreakdown.ifSigned.toLocaleString()} total if signed`
+                ? `${formatUSConfirmationMoney(item.offerBreakdown.paidEitherWay)} paid either way · ${formatUSConfirmationMoney(item.offerBreakdown.conditionalAdded)} conditional on signing · ${formatUSConfirmationMoney(item.offerBreakdown.ifSigned)} total if signed`
                 : item.originalDocumentValue || "original"}
             </span>
             {item.citation && (
@@ -3237,7 +3332,9 @@ function USItemCardInlineEditor({
 
   const displayVal =
     type === "dollar"
-      ? `$${Number(localInput.replace(/[^0-9]/g, "") || 0).toLocaleString()}`
+      ? (item.id === "offerMoney"
+          ? formatUSConfirmationMoney(Number(localInput.replace(/[^0-9.]/g, "") || 0))
+          : `$${Number(localInput.replace(/[^0-9]/g, "") || 0).toLocaleString()}`)
       : type === "date" && localInput.includes("-")
       ? formatDateFromISO(localInput)
       : localInput;
@@ -3286,8 +3383,8 @@ function USItemCardInlineEditor({
             </span>
             <input
               type="text"
-              value={localInput.replace(/[^0-9]/g, "")}
-              onChange={(e) => setLocalInput(e.target.value.replace(/[^0-9]/g, ""))}
+              value={item.id === "offerMoney" ? localInput.replace(/[^0-9.]/g, "") : localInput.replace(/[^0-9]/g, "")}
+              onChange={(e) => setLocalInput(item.id === "offerMoney" ? e.target.value.replace(/[^0-9.]/g, "") : e.target.value.replace(/[^0-9]/g, ""))}
               placeholder={fieldConfig?.placeholder || "0"}
               className="w-full h-[44px] pl-8 pr-3.5 bg-white border-2 border-[#0EB28D] ring-2 ring-[#0EB28D]/20 rounded-[8px] text-[16px] font-[600] text-[#062C55] focus:outline-none"
               autoFocus

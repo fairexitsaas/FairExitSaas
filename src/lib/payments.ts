@@ -373,3 +373,28 @@ export function resolveDocumentOfferFromFacts(
     summary,
   };
 }
+
+/**
+ * NY1: Format money on the US confirmation screen rounded to two decimal places.
+ * Whole amounts display cleanly without trailing .00 (preserving C1 whole-dollar displays),
+ * while fractional amounts (1-decimal like 20192.3 or 3+ decimals like 20192.313)
+ * display rounded to exactly 2 decimal places ($20,192.30, $20,192.31).
+ */
+export function formatUSConfirmationMoney(value: unknown): string {
+  const num =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? parseFloat(value.replace(/[^0-9.-]/g, ""))
+        : NaN;
+  if (!Number.isFinite(num)) return String(value ?? "");
+  const sign = num < 0 ? -1 : 1;
+  const roundedAbs = Math.round((Math.abs(num) + Number.EPSILON) * 100) / 100;
+  const rounded = roundedAbs === 0 ? 0 : sign * roundedAbs;
+  const hasCents = Math.round(roundedAbs * 100) % 100 !== 0;
+  const absFormatted = roundedAbs.toLocaleString("en-US", {
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: hasCents ? 2 : 0,
+  });
+  return `${rounded < 0 ? "-$" : "$"}${absFormatted}`;
+}
