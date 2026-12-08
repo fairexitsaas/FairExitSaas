@@ -6,6 +6,9 @@ import { env } from '../../src/config/env'
 import { emailService } from '../../src/services/email.service'
 import { buildAlert, formatEt, nextStepsService } from '../../src/services/nextSteps.service'
 import { NEXT_STEPS_CONSENT_TEXT } from '../../src/fairexit/nextSteps'
+import { normalizeCode } from '../../src/fairexit/jurisdictions'
+import { toCsv } from '../../src/services/admin.service'
+import { nextStepsSignupsQuery } from '../../src/validators/fairexit.validator'
 
 const valid = {
   source: 'report',
@@ -138,9 +141,123 @@ describe('Round 4 Part 4: Next steps sign-ups', () => {
     it('accepts a US state and no region at all; rejects an unknown region', async () => {
       await nextStepsService.signup({ ...valid, regionCode: 'TX' } as any)
       expect(inserted.row).toMatchObject({ country: 'US', region_code: 'US-TX', region_name: 'Texas' })
+      await nextStepsService.signup({ ...valid, regionCode: 'CA-FED' } as any)
+      expect(inserted.row).toMatchObject({ country: 'CA', region_code: 'CA-FED' })
+      await nextStepsService.signup({ ...valid, regionCode: 'US-DC' } as any)
+      expect(inserted.row).toMatchObject({ country: 'US', region_code: 'US-DC', region_name: 'Washington, DC' })
       await nextStepsService.signup({ ...valid, regionCode: undefined } as any)
       expect(inserted.row).toMatchObject({ country: null, region_code: null })
       await expect(nextStepsService.signup({ ...valid, regionCode: 'Atlantis' } as any)).rejects.toThrow('Unknown province or state')
+      await expect(nextStepsService.signup({ ...valid, regionCode: 'US-ZZ' } as any)).rejects.toThrow('Unknown province or state')
+    })
+  })
+
+  describe('jurisdiction & admin hardening (B2, B9, B11, stats pagination, purge error)', () => {
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('rejects unknown CA-*/US-* codes while keeping valid CA-FED, CA-QC, US-DC, and state codes', () => {
+      expect(normalizeCode('US-ZZ')).toBeNull()
+      expect(normalizeCode('CA-ZZ')).toBeNull()
+      expect(normalizeCode('US-TX', 'CA')).toBeNull()
+      expect(normalizeCode('CA-ON', 'US')).toBeNull()
+      expect(normalizeCode('CA-FED')).toBe('CA-FED')
+      expect(normalizeCode('CA-QC')).toBe('CA-QC')
+      expect(normalizeCode('US-DC')).toBe('US-DC')
+      expect(normalizeCode('Georgia', 'US')).toBe('US-GA')
+    })
+
+    it('deleteByEmail escapes LIKE wildcards and deletes only exact lowercase matches', async () => {
+      let ilikeArg = ''
+      let deletedIds: string[] = []
+      const fake: any = {
+        from: () => ({
+          select: () => ({
+            ilike: async (_col: string, val: string) => {
+              ilikeArg = val
+              return {
+                data: [
+                  { id: 'id-match-1', email: 'a_b@example.com' },
+                  { id: 'id-match-2', email: 'A_B@example.com' },
+                  { id: 'id-other', email: 'axb@example.com' },
+                ],
+                error: null,
+              }
+            },
+          }),
+          delete: () => ({
+            in: (_col: string, ids: string[]) => {
+              deletedIds = ids
+              return { select: async () => ({ data: ids.map((id) => ({ id })), error: null }) }
+            },
+          }),
+        }),
+      }
+      vi.spyOn(dbModule, 'db').mockReturnValue(fake)
+      const res = await nextStepsService.deleteByEmail(' A_B@example.com ')
+      expect(ilikeArg).toBe('a\\_b@example.com')
+      expect(deletedIds).toEqual(['id-match-1', 'id-match-2'])
+      expect(res).toEqual({ deleted: 2 })
+    })
+
+    it('stats paginates beyond 1,000 rows without truncating', async () => {
+      const nowIso = new Date().toISOString()
+      const allSignups = Array.from({ length: 1250 }, (_, i) => ({
+        id: `s-${i}`,
+        source: 'report',
+        region_name: 'Ontario',
+        country: 'CA',
+        services: ['career_coach'],
+        created_at: nowIso,
+      }))
+      const allClicks = Array.from({ length: 1100 }, (_, i) => ({ id: `c-${i}`, source: 'footer' }))
+      const makeChain = (rows: any[]) => {
+        const chain: any = {
+          order: () => chain,
+          range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), error: null }),
+        }
+        return chain
+      }
+      const fake: any = {
+        from: (table: string) => ({
+          select: () => makeChain(table === 'next_steps_signups' ? allSignups : allClicks),
+        }),
+      }
+      vi.spyOn(dbModule, 'db').mockReturnValue(fake)
+      const stats = await nextStepsService.stats()
+      expect(stats.totalSignups).toBe(1250)
+      expect(stats.totalClicks).toBe(1100)
+      expect(stats.byService['Career coach']).toBe(1250)
+    })
+
+    it('purgeExpired returns 0 gracefully when DB returns an error', async () => {
+      const fake: any = {
+        from: () => ({
+          delete: () => ({
+            lt: () => ({ select: async () => ({ data: null, error: { message: 'db down' } }) }),
+          }),
+        }),
+      }
+      vi.spyOn(dbModule, 'db').mockReturnValue(fake)
+      expect(await nextStepsService.purgeExpired()).toBe(0)
+    })
+
+    it('toCsv neutralizes formula prefixes while keeping plain negative numbers', () => {
+      const csv = toCsv([
+        { email: '=HYPERLINK("http://evil")', note: '+1+1', tag: '@SUM(A1)', plainNeg: -42 },
+      ])
+      const lines = csv.split('\n')
+      expect(lines[1]).toContain('\'=HYPERLINK(""http://evil"")')
+      expect(lines[1]).toContain("'+1+1")
+      expect(lines[1]).toContain("'@SUM(A1)")
+      expect(lines[1]).toContain(',-42')
+    })
+
+    it('validates nextStepsSignupsQuery defaults and rejects malformed limit/offset/format', () => {
+      expect(nextStepsSignupsQuery.parse({})).toEqual({ format: 'json', limit: 500, offset: 0 })
+      expect(nextStepsSignupsQuery.parse({ format: 'csv', limit: '2500', offset: '10' })).toEqual({ format: 'csv', limit: 1000, offset: 10 })
+      expect(() => nextStepsSignupsQuery.parse({ limit: 'abc' })).toThrow()
+      expect(() => nextStepsSignupsQuery.parse({ offset: '-1' })).toThrow()
+      expect(() => nextStepsSignupsQuery.parse({ format: 'xml' })).toThrow()
     })
   })
 

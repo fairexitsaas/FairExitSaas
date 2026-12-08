@@ -6,6 +6,7 @@ import RegionGuide, { allSlugs, loadRegion, regionMetadata, type RegionData } fr
 import { detectRegion } from "@/components/regions";
 
 type Params = Promise<{ state: string }>;
+export const instant = false;
 
 export function generateStaticParams() {
   return allSlugs("us").map((state) => ({ state }));

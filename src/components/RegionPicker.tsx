@@ -12,6 +12,7 @@
 // Uses the site's Tailwind tokens: text-navy, text-greend, text-slate, border-line, bg-card, font-serif.
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { US_STATES, CA_PROVINCES, usHref, caHref, US_FEDERAL_HREF } from "./regions";
@@ -41,7 +42,14 @@ export default function RegionPicker({
   const all = country === "US" ? US_STATES : CA_PROVINCES;
   const href = (r: (typeof all)[number]) => (country === "US" ? usHref(r) : caHref(r));
   const router = useRouter();
-  const [slug, setSlug] = useState(detected && detected !== current ? detected : "");
+  const defaultSlug = detected && detected !== current ? detected : "";
+  const syncKey = `${country}|${current ?? ""}|${detected ?? ""}`;
+  const [slug, setSlug] = useState(defaultSlug);
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    setSlug(defaultSlug);
+  }
   const here = all.find((r) => r.slug === current);
 
   const form = (
@@ -83,10 +91,10 @@ export default function RegionPicker({
         </h2>
         <p className="text-[15px] sm:text-base leading-[1.6] text-slate mt-3 max-w-[640px]">{c.line}</p>
         {country === "US" ? (
-          <a href={US_FEDERAL_HREF}
+          <Link href={US_FEDERAL_HREF}
             className="inline-flex items-center h-12 px-6 mt-6 rounded-xl bg-greend text-white font-bold text-[15px] hover:bg-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-greend/40 focus-visible:ring-offset-2">
             See the rules that apply in every state →
-          </a>
+          </Link>
         ) : (
           <div className="mt-6">{form}</div>
         )}

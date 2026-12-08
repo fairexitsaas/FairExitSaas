@@ -28,7 +28,7 @@ export default function RegionHub({ country = "US" }: { country?: "US" | "CA" })
           <section className="max-w-[1040px] mx-auto px-4 sm:px-6 pb-12" aria-labelledby="fx-all-states">
             <h2 id="fx-all-states" className="font-serif text-[24px] text-navy dark:text-white font-semibold">All 50 states</h2>
             <p className="text-sm text-slate mt-1">
-              <span className="inline-block w-2 h-2 rounded-full bg-greend mr-1.5 align-middle" />Full guide · every state has its own page. Start with the <a href="/us/federal" className="text-greend font-bold hover:underline">rules that apply in every state</a>.
+              <span className="inline-block w-2 h-2 rounded-full bg-greend mr-1.5 align-middle" />Full guide · every state has its own page. Start with the <Link href="/us/federal" className="text-greend font-bold hover:underline">rules that apply in every state</Link>.
             </p>
             <ul className="mt-5 columns-2 sm:columns-3 lg:columns-5 gap-x-6 [&>li]:mb-2 [&>li]:break-inside-avoid">
               {US_STATES.map((s) => (

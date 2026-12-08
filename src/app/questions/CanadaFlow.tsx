@@ -75,6 +75,7 @@ const PROVINCE_NAMES: Record<string, string> = {
   NB: "New Brunswick",
   PE: "Prince Edward Island",
   NL: "Newfoundland and Labrador",
+  FED: "Federally regulated",
   OTHER: "Quebec, a territory, or a U.S. state",
 };
 
@@ -391,7 +392,7 @@ function QuestionsContent() {
   const ensureCase = (latest?: Record<string, unknown>) => {
     const selectedRole = resolveRoleOption(latest || state);
     if (!caseSaving.current) {
-      const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : "ON";
+      const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : (state.federal === "yes" ? "FED" : "ON");
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
       const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
@@ -451,7 +452,7 @@ function QuestionsContent() {
 
       saveReportInputs({
         country: "CA",
-        province: state.province || "ON",
+        province: state.province || (state.federal === "yes" ? "FED" : "ON"),
         provinceName: provName,
         age: Number(state.age) || 0,
         years: effectiveYrs,
@@ -519,13 +520,7 @@ function QuestionsContent() {
   const getMobileSummarySnippet = () => {
     const parts: string[] = [];
     const provRaw = userAnswers.province || state.province;
-    const provName = {
-      ON: "Ontario",
-      BC: "British Columbia",
-      AB: "Alberta",
-      NS: "Nova Scotia",
-      OTHER: "Other",
-    }[provRaw] || provRaw;
+    const provName = PROVINCE_NAMES[provRaw] || provRaw;
 
     if (provName) parts.push(provName);
     const yrs =
@@ -728,7 +723,8 @@ function QuestionsContent() {
   // Prefill from URL query params
   useEffect(() => {
     if (!searchParams) return;
-    const p = searchParams.get("p") || searchParams.get("province");
+    const rawP = searchParams.get("p") || searchParams.get("province");
+    const p = rawP && rawP.trim().toUpperCase() === "FED" ? "FED" : rawP;
     const st = searchParams.get("st") || searchParams.get("state");
     const y = searchParams.get("y") || searchParams.get("years");
     const m = searchParams.get("m") || searchParams.get("months");
@@ -742,11 +738,12 @@ function QuestionsContent() {
     const off = searchParams.get("offer");
     const signedParam = searchParams.get("signed");
     const fedParam = searchParams.get("fed") || searchParams.get("federal");
+    const effectiveFed = fedParam || (p === "FED" ? "yes" : "");
 
     const parsedDur = parseDurationQueryParams(y, m);
     const hasDurationParam = (y !== null || m !== null) && parsedDur.decimalYears !== null;
 
-    if (p || st || y || m || s || a || grp || grpSize || grpBand || qtr || r || off || signedParam || fedParam) {
+    if (p || st || y || m || s || a || grp || grpSize || grpBand || qtr || r || off || signedParam || effectiveFed) {
       setState((prev) => ({
         ...prev,
         ...(p ? { province: p } : {}),
@@ -772,10 +769,11 @@ function QuestionsContent() {
         ...(grpBand ? { groupBand: grpBand } : {}),
         ...(qtr ? { workforceQuarter: qtr } : {}),
         ...(signedParam ? { signed: signedParam } : {}),
-        ...(fedParam ? { federal: fedParam } : {}),
+        ...(effectiveFed ? { federal: effectiveFed } : {}),
       }));
+      if (p) saveAnswer("province", PROVINCE_NAMES[p] || p);
       if (signedParam) saveAnswer("signed", signedParam === "yes" ? "Yes" : "No");
-      if (fedParam) saveAnswer("federal", fedParam === "yes" ? "Yes" : "No");
+      if (effectiveFed) saveAnswer("federal", effectiveFed === "yes" ? "Yes" : "No");
     }
 
     const stepParam = searchParams.get("step");
@@ -791,6 +789,7 @@ function QuestionsContent() {
       populateAllAnswers({
         ...state,
         province: p || state.province,
+        ...(effectiveFed ? { federal: effectiveFed } : {}),
         years: hasDurationParam ? String(parsedDur.decimalYears) : state.years,
         yearsWhole: hasDurationParam ? parsedDur.yearsWhole : state.yearsWhole,
         months: hasDurationParam ? parsedDur.months : state.months,
@@ -822,6 +821,7 @@ function QuestionsContent() {
       populateAllAnswers({
         ...state,
         province: p || state.province,
+        ...(effectiveFed ? { federal: effectiveFed } : {}),
         years: hasDurationParam ? String(parsedDur.decimalYears) : state.years,
         yearsWhole: hasDurationParam ? parsedDur.yearsWhole : state.yearsWhole,
         months: hasDurationParam ? parsedDur.months : state.months,
@@ -1843,8 +1843,19 @@ function QuestionsContent() {
                 <div className="space-y-2.5">
                   <div
                     onClick={() => {
-                      setState({ ...state, federal: "no" });
+                      setState((prev) => ({
+                        ...prev,
+                        federal: "no",
+                        ...(prev.province === "FED" ? { province: "" } : {}),
+                      }));
                       saveAnswer("federal", "No");
+                      if (state.province === "FED") {
+                        setUserAnswers((prev) => {
+                          const next = { ...prev };
+                          delete next.province;
+                          return next;
+                        });
+                      }
                     }}
                     className={`flex items-start gap-3 p-3.5 px-4 rounded-[14px] border-[1.5px] cursor-pointer transition-all ${
                       state.federal === "no"
@@ -1864,7 +1875,7 @@ function QuestionsContent() {
                         No / not sure
                       </div>
                       <div className="text-xs text-[#5a6b78] mt-0.5">
-                        {state.province && state.province !== "OTHER"
+                        {state.province && state.province !== "OTHER" && state.province !== "FED"
                           ? `Most ${PROVINCE_NAMES[state.province] || state.province} jobs are provincially regulated.`
                           : "Most jobs in your province are provincially regulated."}
                       </div>
@@ -2405,11 +2416,19 @@ function QuestionsContent() {
                           value={state.province}
                           onChange={(e) => {
                             const val = e.target.value;
+                            const switchedFromFed = state.province === "FED" && val !== "FED" && val !== "";
                             setState({
                               ...state,
                               province: val,
+                              ...(val === "FED" ? { federal: "yes", payroll: "" } : {}),
+                              ...(switchedFromFed ? { federal: "no" } : {}),
                               ...(val !== "ON" ? { payroll: "" } : {}),
                             });
+                            if (val === "FED") {
+                              saveAnswer("federal", "Yes");
+                            } else if (switchedFromFed) {
+                              saveAnswer("federal", "No");
+                            }
                             if (val !== "ON") {
                               setUserAnswers((prev) => {
                                 const next = { ...prev };
@@ -2443,6 +2462,7 @@ function QuestionsContent() {
                           <option value="NB">New Brunswick</option>
                           <option value="PE">Prince Edward Island</option>
                           <option value="NL">Newfoundland and Labrador</option>
+                          <option value="FED">Federally regulated (Canada Labour Code)</option>
                           <option value="OTHER">
                             Quebec, a territory, or a U.S. state
                           </option>
@@ -2781,11 +2801,19 @@ function QuestionsContent() {
                           value={state.province}
                           onChange={(e) => {
                             const val = e.target.value;
+                            const switchedFromFed = state.province === "FED" && val !== "FED" && val !== "";
                             setState({
                               ...state,
                               province: val,
+                              ...(val === "FED" ? { federal: "yes", payroll: "" } : {}),
+                              ...(switchedFromFed ? { federal: "no" } : {}),
                               ...(val !== "ON" ? { payroll: "" } : {}),
                             });
+                            if (val === "FED") {
+                              saveAnswer("federal", "Yes");
+                            } else if (switchedFromFed) {
+                              saveAnswer("federal", "No");
+                            }
                             if (val !== "ON") {
                               setUserAnswers((prev) => {
                                 const next = { ...prev };
@@ -2819,6 +2847,7 @@ function QuestionsContent() {
                           <option value="NB">New Brunswick</option>
                           <option value="PE">Prince Edward Island</option>
                           <option value="NL">Newfoundland and Labrador</option>
+                          <option value="FED">Federally regulated (Canada Labour Code)</option>
                           <option value="OTHER">
                             Quebec, a territory, or a U.S. state
                           </option>

@@ -29,14 +29,17 @@ export function parseNextStepsSource(v: string | null | undefined): NextStepsSou
 
 /** Province/state choices for the form, with the full codes the API expects ("CA-ON", "US-TX"). */
 export function nextStepsRegions() {
-  const ca = CA_PROVINCES.filter((p) => p.slug !== "federal").map((p) => ({ code: `CA-${CA_CODE_BY_SLUG[p.slug]}`, name: p.name, group: "Canada" as const }));
-  const us = US_STATES.map((s) => ({ code: `US-${US_CODE_BY_SLUG[s.slug]}`, name: s.name, group: "United States" as const }));
+  const ca = CA_PROVINCES.map((p) => ({ code: `CA-${CA_CODE_BY_SLUG[p.slug]}`, name: p.name, group: "Canada" as const }));
+  const us = [
+    ...US_STATES.map((s) => ({ code: `US-${US_CODE_BY_SLUG[s.slug]}`, name: s.name, group: "United States" as const })),
+    { code: "US-DC", name: "Washington, DC", group: "United States" as const },
+  ].sort((a, b) => a.name.localeCompare(b.name));
   return [...ca, ...us].filter((r) => !r.code.endsWith("-undefined"));
 }
 
 const CA_CODE_BY_SLUG: Record<string, string> = {
   ontario: "ON", "british-columbia": "BC", alberta: "AB", saskatchewan: "SK", manitoba: "MB", "nova-scotia": "NS",
-  "new-brunswick": "NB", "prince-edward-island": "PE", "newfoundland-and-labrador": "NL",
+  "new-brunswick": "NB", "prince-edward-island": "PE", "newfoundland-and-labrador": "NL", federal: "FED",
 };
 const US_CODE_BY_SLUG: Record<string, string> = {
   alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
@@ -52,7 +55,7 @@ const US_CODE_BY_SLUG: Record<string, string> = {
 const REGION_KEY = "fx_next_steps_region";
 /** Pass the full jurisdiction code, e.g. "CA-ON" or "US-TX". */
 export function rememberNextStepsRegion(code: string | null | undefined) {
-  if (!code || !/^(CA|US)-[A-Za-z]{2}$/.test(code)) return;
+  if (!code || !/^(CA|US)-(?:[A-Za-z]{2}|FED)$/i.test(code)) return;
   try {
     sessionStorage.setItem(REGION_KEY, code.toUpperCase());
   } catch {

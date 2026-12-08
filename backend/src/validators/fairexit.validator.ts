@@ -182,6 +182,17 @@ export const recoverStartSchema = z.object({ email: z.string().email(), orderNum
 export const recoverVerifySchema = z.object({ email: z.string().email(), code: z.string().regex(/^\d{6}$/), orderNumber: z.string().max(20).optional() })
 
 // ---- admin
+const queryInt = (def: number, min: number, max?: number) =>
+  z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .transform((v) => {
+      const n = v ? parseInt(v, 10) : def
+      const floored = Math.max(min, n)
+      return max !== undefined ? Math.min(max, floored) : floored
+    })
+
 export const adminListQuery = z.object({
   country: z.enum(['CA', 'US', 'all']).default('all'),
   month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
@@ -190,8 +201,14 @@ export const adminListQuery = z.object({
   search: z.string().max(100).optional(),
   region: z.string().max(100).optional(),
   format: z.enum(['json', 'csv']).default('json'),
-  limit: z.string().optional().transform((v) => (v ? Math.min(1000, parseInt(v, 10)) : 200)),
-  offset: z.string().optional().transform((v) => (v ? parseInt(v, 10) : 0)),
+  limit: queryInt(200, 1, 1000),
+  offset: queryInt(0, 0),
+})
+
+export const nextStepsSignupsQuery = z.object({
+  format: z.enum(['json', 'csv']).default('json'),
+  limit: queryInt(500, 1, 1000),
+  offset: queryInt(0, 0),
 })
 
 export const adminLeadPatch = z.object({

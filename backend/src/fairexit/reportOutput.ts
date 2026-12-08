@@ -2563,18 +2563,20 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   if (isUS) {
     const hasWarn = srcRows.some((x) => /warn/i.test(`${x.item} ${x.how} ${x.src?.rule || ''}`))
     if (!hasWarn) {
+      const warnSrc = byId('US-FED-S3') ||
+        m.sources.find((s) => /\bwarn\b/i.test(`${s.rule} ${s.section}`)) || {
+          id: 'US-FED-S3',
+          rule: '29 U.S.C. 2101 (Cornell LII)',
+          section: 'WARN definitions: employer of 100+ employees; plant closing (50+ at a site in 30 days); mass layoff (50-499 and 33%, or 500+)',
+          url: 'https://www.law.cornell.edu/uscode/text/29/2101',
+          status: 'verified',
+          checked: '2026-12-01',
+        }
       srcRows.push({
         item: '60 days notice',
         how: 'WARN Act (plant closing or mass layoff with 100+ workers)',
         srcText: 'Federal WARN Act · 29 U.S.C. § 2101',
-        src: {
-          id: 'US-FED-S1',
-          rule: 'Federal WARN Act',
-          section: '29 U.S.C. § 2101',
-          url: 'https://www.dol.gov/agencies/eta/layoffs/warn',
-          status: 'verified',
-          checked: '2026-10-31',
-        },
+        src: warnSrc,
       })
     }
   }

@@ -750,8 +750,8 @@ html.dark #stepsBar li i[class*="bg-white"] {
 }
 
 /* Text: Invert dark navy & charcoal to crisp white / light */
-html.dark [class*="text-[#062c55]"],
-html.dark [class*="text-[#062C55]"],
+html.dark [class~="text-[#062c55]"],
+html.dark [class~="text-[#062C55]"],
 html.dark [class*="text-[#17242f]"],
 html.dark [class*="text-[#17242F]"],
 html.dark [class*="text-[#2b3a45]"],

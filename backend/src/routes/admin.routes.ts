@@ -48,7 +48,7 @@ router.patch('/leads/:id', validate({ params: V.idParams, body: V.adminLeadPatch
 router.post('/leads/:id/retry-email', validate({ params: V.idParams }), h(async (req, res) => ApiResponse.ok(res, await leadService.retryConfirmationEmail(req.params.id))))
 // "Next steps" early-interest sign-ups: counts for the dashboard, the list (CSV with ?format=csv), delete on request.
 router.get('/next-steps', h(async (_req, res) => ApiResponse.ok(res, await nextStepsService.stats())))
-router.get('/next-steps/signups', h(async (req, res) => out(req, res, await nextStepsService.list(Number(req.query.limit) || 500, Number(req.query.offset) || 0), 'next-steps-signups')))
+router.get('/next-steps/signups', validate({ query: V.nextStepsSignupsQuery }), h(async (req, res) => out(req, res, await nextStepsService.list(Number(req.query.limit) || 500, Number(req.query.offset) || 0), 'next-steps-signups')))
 router.delete('/next-steps/signups', validate({ query: V.nextStepsDeleteQuery }), h(async (req, res) => ApiResponse.ok(res, await nextStepsService.deleteByEmail(String(req.query.email)))))
 router.get('/reports', validate({ query: V.adminListQuery }), h(async (req, res) => out(req, res, await adminService.reports(req.query.country as any), 'reports')))
 router.get('/cases/:id', validate({ params: V.idParams }), h(async (req, res) => ApiResponse.ok(res, await adminService.caseDetail(req.params.id))))

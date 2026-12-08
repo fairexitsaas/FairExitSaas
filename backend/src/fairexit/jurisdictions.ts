@@ -82,7 +82,15 @@ export function normalizeCode(input: string, country?: Country): string | null {
   if (!input) return null
   const raw = String(input).trim()
   const up = raw.toUpperCase()
-  if (/^(CA|US)-[A-Z]{2,3}$/.test(up)) return up
+  if (up.startsWith('CA-')) {
+    if (country === 'US') return null
+    const suf = up.slice(3)
+    return suf === 'FED' || CA_PROVINCES[suf] || CA_NOT_COVERED[suf] ? up : null
+  }
+  if (up.startsWith('US-')) {
+    if (country === 'CA') return null
+    return US_STATES[up.slice(3)] ? up : null
+  }
   if (country === 'CA' || (!country && (CA_PROVINCES[up] || CA_NOT_COVERED[up] || up === 'FED'))) {
     if (up === 'FED') return 'CA-FED'
     if (CA_PROVINCES[up] || CA_NOT_COVERED[up]) return 'CA-' + up

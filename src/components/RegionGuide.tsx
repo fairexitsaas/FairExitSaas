@@ -41,8 +41,8 @@ export default function RegionGuide({ data: d, detected }: { data: RegionData; d
   return (
     <main className={`${d.kind === "table" ? "max-w-[1040px]" : "max-w-[820px]"} mx-auto px-4 sm:px-6 pb-16`}>
       {/* 1. Region switcher. On /us/federal it says "Now pick your state", pre-selected from location. */}
-      {d.kind === "federal" && <RegionPicker country="US" variant="switcher" detected={detected} />}
-      {(d.kind === "guide" || d.kind === "snapshot") && <RegionPicker country={d.country} variant="switcher" current={d.slug} />}
+      {d.kind === "federal" && <RegionPicker key={`US-federal-${detected || ""}`} country="US" variant="switcher" detected={detected} />}
+      {(d.kind === "guide" || d.kind === "snapshot") && <RegionPicker key={`${d.country}-${d.slug}`} country={d.country} variant="switcher" current={d.slug} />}
       {/* Tables have no dropdown. */}
 
       {/* 2. Page top */}

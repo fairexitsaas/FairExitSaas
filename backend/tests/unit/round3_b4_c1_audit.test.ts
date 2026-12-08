@@ -368,7 +368,7 @@ describe('Round 3 Part 2 (C1): Region data changes', () => {
     expect(loaded[loaded.length - 1].text).toContain('Wisconsin · Severance and unemployment')
   })
 
-  it('C1.3: WARN Act citation is 29 U.S.C. § 2101 (never 20 U.S.C. § 2101) with dol.gov URL intact', () => {
+  it('C1.3: WARN Act citation is 29 U.S.C. 2101 (never 20 U.S.C. § 2101) via US-FED-S3 Cornell LII URL', () => {
     const us = buildJurisdiction('US-NY')!
     const rep = minimalUsReport()
     const html = renderReportHtml(rep, {
@@ -380,8 +380,8 @@ describe('Round 3 Part 2 (C1): Region data changes', () => {
       generatedAt: '2026-11-26T12:05:00Z',
       answers: { age: 54, years: 9, salary: 175000 },
     })
-    expect(html).toContain('29 U.S.C. § 2101')
-    expect(html).toContain('https://www.dol.gov/agencies/eta/layoffs/warn')
+    expect(html).toContain('29 U.S.C. 2101')
+    expect(html).toContain('https://www.law.cornell.edu/uscode/text/29/2101')
     expect(html).not.toContain('20 U.S.C. § 2101')
   })
 

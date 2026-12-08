@@ -14,6 +14,7 @@ const CA_PROVINCE_NAME_BY_CODE: Record<string, string> = {
   NS: "Nova Scotia",
   PE: "Prince Edward Island",
   NL: "Newfoundland and Labrador",
+  FED: "Federally regulated",
 };
 
 export interface SidebarRow {

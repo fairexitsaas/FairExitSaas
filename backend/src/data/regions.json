@@ -1628,7 +1628,7 @@
           "id": "CA-SK-D6",
           "topic": "Reinstatement for reprisal",
           "fact": "Since the 2026 amendments, the Director can order an employee reinstated where a dismissal was discriminatory action for asserting rights under the Act.",
-          "source_id": "CA-SK-S2",
+          "source_id": "CA-SK-S4",
           "status": "confirmed"
         },
         {
@@ -4597,7 +4597,7 @@
         {
           "id": "US-OH-F2",
           "topic": "State layoff-notice law",
-          "fact": "R.C. 4113.31 (HB 96, effective September 29, 2025): employers with 100+ employees must give 60 days' written notice of a plant closing or a mass layoff of 50+ at one site within 30 days; the statute incorporates federal WARN",
+          "fact": "R.C. 4113.31 (HB 96, effective September 30, 2025): employers with 100+ employees must give 60 days' written notice of a plant closing or a mass layoff of 50+ at one site within 30 days; the statute incorporates federal WARN",
           "source_id": "US-OH-S4",
           "status": "confirmed"
         },
@@ -4639,7 +4639,7 @@
         {
           "id": "US-OH-D1",
           "topic": "Ohio joined the mini-WARN states in 2025",
-          "fact": "HB 96 added R.C. 4113.31, effective September 29, 2025. It uses the federal shape, 100 employees and 60 days for a closing or a 50-person mass layoff, but puts it in state law for the first time.",
+          "fact": "HB 96 added R.C. 4113.31, effective September 30, 2025. It uses the federal shape, 100 employees and 60 days for a closing or a 50-person mass layoff, but puts it in state law for the first time.",
           "source_id": "US-OH-S4",
           "status": "confirmed"
         },
@@ -4712,7 +4712,7 @@
           "fact": "Ohio's new layoff-notice law (R.C. 4113.31)",
           "source_id": null,
           "status": "unconfirmed",
-          "reason": "The law took effect on September 29, 2025. We confirmed its thresholds from the bill record (HB 96) and law-firm summaries, but Ohio's code website would not connect from our checker, so we have not read the section itself.",
+          "reason": "The law took effect on September 30, 2025. We confirmed its thresholds from the bill record (HB 96) and law-firm summaries, but Ohio's code website would not connect from our checker, so we have not read the section itself.",
           "how_to_check": "Open R.C. 4113.31 on codes.ohio.gov in your browser, or ask an Ohio attorney whether it covered your layoff."
         },
         {

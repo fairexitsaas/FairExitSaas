@@ -2,6 +2,7 @@
 import { notFound } from "next/navigation";
 // Written for Next.js 15+. On Next 14: change Params to { province: string } (the awaits can stay).
 type Params = Promise<{ province: string }>;
+export const instant = false;
 import RegionGuide, { allSlugs, loadRegion, regionMetadata } from "@/components/RegionGuide";
 
 export function generateStaticParams() {

@@ -26,9 +26,6 @@ function NextStepsContent() {
   const params = useSearchParams();
   const source = parseNextStepsSource(params?.get("src"));
   const ctx = useContext(CountryContext);
-  const country: CountryCode = ctx?.Country === "US" ? "US" : "CA";
-  const lawyerWord = country === "US" ? "attorney" : "lawyer";
-
   const [step, setStep] = useState<Step>("pick");
   const [picked, setPicked] = useState<string[]>([]);
   const [regionChoice, setRegionChoice] = useState<string | null>(null); // null = the person has not touched it
@@ -49,6 +46,15 @@ function NextStepsContent() {
     () => "",
   );
   const regionCode = regionChoice ?? (regions.some((r) => r.code === recalled) ? recalled : "");
+  const inferredCountry: CountryCode | null = regionCode.startsWith("US-")
+    ? "US"
+    : regionCode.startsWith("CA-")
+      ? "CA"
+      : null;
+  const country: CountryCode = regionChoice
+    ? (inferredCountry ?? (ctx?.Country === "US" ? "US" : "CA"))
+    : (ctx?.Country === "US" || inferredCountry === "US" ? "US" : "CA");
+  const lawyerWord = country === "US" ? "attorney" : "lawyer";
 
   const toggle = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
   const pickedLabels = NEXT_STEPS_SERVICES.filter((s) => picked.includes(s.key)).map((s) => s.label);
@@ -247,7 +253,16 @@ function NextStepsContent() {
             <p className="mb-2">We&apos;ll be in touch when these services are ready in your area.</p>
             <p className="mb-5 text-[13px] text-[#5A6B78] dark:text-[#9AB1C6]">Nothing is shared with anyone until you say yes.</p>
             {source === "report" ? (
-              <button type="button" onClick={() => router.back()} className={`${btnBase} !text-[16px] !px-5 !py-3`}>Back to my report</button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.history.length > 1) router.back();
+                  else router.push("/");
+                }}
+                className={`${btnBase} !text-[16px] !px-5 !py-3`}
+              >
+                Back to my report
+              </button>
             ) : (
               <Link href="/" className={`${btnBase} !text-[16px] !px-5 !py-3`}>Back to FairExit</Link>
             )}

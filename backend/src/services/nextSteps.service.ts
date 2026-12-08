@@ -116,8 +116,20 @@ export const nextStepsService = {
 
   /** Ops dashboard: sign-ups by service, region and source, plus button clicks. */
   async stats() {
-    const signups = check(await db().from('next_steps_signups').select('source,region_name,country,services,created_at').order('created_at', { ascending: false }).limit(20000), 'next_steps_signups') as any[]
-    const clicks = check(await db().from('next_steps_clicks').select('source').limit(100000), 'next_steps_clicks') as any[]
+    const fetchAll = async <T>(table: string, cols: string, orders: Array<[string, boolean]>): Promise<T[]> => {
+      const out: T[] = []
+      const PAGE = 1000
+      for (let offset = 0; ; offset += PAGE) {
+        let q: any = db().from(table).select(cols)
+        for (const [col, asc] of orders) q = q.order(col, { ascending: asc })
+        const batch = check(await q.range(offset, offset + PAGE - 1), table) as T[]
+        out.push(...batch)
+        if (batch.length < PAGE) break
+      }
+      return out
+    }
+    const signups = await fetchAll<any>('next_steps_signups', 'source,region_name,country,services,created_at', [['created_at', false], ['id', false]])
+    const clicks = await fetchAll<any>('next_steps_clicks', 'source', [['id', true]])
     const tally = (items: string[]) => {
       const m: Record<string, number> = {}
       for (const i of items) m[i] = (m[i] || 0) + 1
@@ -141,7 +153,9 @@ export const nextStepsService = {
   },
 
   async list(limit = 500, offset = 0) {
-    const rows = check(await db().from('next_steps_signups').select('*').order('created_at', { ascending: false }).range(offset, offset + limit - 1), 'next_steps_signups') as any[]
+    const safeLimit = Math.min(1000, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 500))
+    const safeOffset = Math.max(0, Number.isFinite(offset) ? Math.floor(offset) : 0)
+    const rows = check(await db().from('next_steps_signups').select('*').order('created_at', { ascending: false }).range(safeOffset, safeOffset + safeLimit - 1), 'next_steps_signups') as any[]
     return rows.map((r) => ({
       id: r.id, createdAt: r.created_at, source: r.source, country: r.country, region: r.region_name, firstName: r.first_name,
       email: r.email, services: (r.services || []).map(serviceLabel).join('; '), timing: timingLabel(r.timing),
@@ -149,16 +163,33 @@ export const nextStepsService = {
     }))
   },
 
-  /** "Delete my details": removes every sign-up for this email. */
+  /** "Delete my details": removes every sign-up for this exact email (escaping LIKE wildcards). */
   async deleteByEmail(email: string) {
-    const r = await db().from('next_steps_signups').delete().ilike('email', email).select('id')
-    if (r.error) throw new ApiError(500, `Database error (next_steps_signups): ${r.error.message}`, undefined, false)
-    return { deleted: r.data?.length || 0 }
+    const target = String(email || '').trim().toLowerCase()
+    if (!target) return { deleted: 0 }
+    const escaped = target.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+    const candidates = check(
+      await db().from('next_steps_signups').select('id, email').ilike('email', escaped),
+      'next_steps_signups',
+    ) as Array<{ id: string; email: string | null }>
+    const ids = candidates.filter((r) => String(r.email || '').trim().toLowerCase() === target).map((r) => r.id)
+    if (!ids.length) return { deleted: 0 }
+    let deleted = 0
+    for (let i = 0; i < ids.length; i += 100) {
+      const r = await db().from('next_steps_signups').delete().in('id', ids.slice(i, i + 100)).select('id')
+      if (r.error) throw new ApiError(500, `Database error (next_steps_signups): ${r.error.message}`, undefined, false)
+      deleted += r.data?.length || 0
+    }
+    return { deleted }
   },
 
   /** Retention job: removes sign-ups older than their delete_after date (12 months). */
   async purgeExpired() {
     const r = await db().from('next_steps_signups').delete().lt('delete_after', new Date().toISOString()).select('id')
+    if (r.error) {
+      logger.warn('[NEXT_STEPS][PURGE_FAILED]', { error: r.error.message })
+      return 0
+    }
     return r.data?.length || 0
   },
 }

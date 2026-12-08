@@ -139,9 +139,9 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
     headers,
   })
 
-  let json: any
+  let json: { success?: boolean; message?: string; data?: T }
   try {
-    json = await response.json()
+    json = (await response.json()) as { success?: boolean; message?: string; data?: T }
   } catch {
     throw new Error(`Admin endpoint returned invalid response (${response.status})`)
   }
@@ -202,8 +202,8 @@ export const adminApi = {
       sentBy?: string
       notes?: string
     }
-  ): Promise<any> {
-    return adminRequest<any>(`/admin/leads/${id}`, {
+  ): Promise<AdminLeadRecord> {
+    return adminRequest<AdminLeadRecord>(`/admin/leads/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     })
@@ -217,22 +217,22 @@ export const adminApi = {
     return adminRequest<AdminLawyerRecord[]>('/admin/lawyers')
   },
 
-  async createLawyer(data: Record<string, unknown>): Promise<any> {
-    return adminRequest<any>('/admin/lawyers', {
+  async createLawyer(data: Record<string, unknown>): Promise<AdminLawyerRecord> {
+    return adminRequest<AdminLawyerRecord>('/admin/lawyers', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  async updateLawyer(id: string, data: Record<string, unknown>): Promise<any> {
-    return adminRequest<any>(`/admin/lawyers/${id}`, {
+  async updateLawyer(id: string, data: Record<string, unknown>): Promise<AdminLawyerRecord> {
+    return adminRequest<AdminLawyerRecord>(`/admin/lawyers/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   },
 
-  async deleteLawyer(id: string): Promise<any> {
-    return adminRequest<any>(`/admin/lawyers/${id}`, {
+  async deleteLawyer(id: string): Promise<{ deleted: boolean }> {
+    return adminRequest<{ deleted: boolean }>(`/admin/lawyers/${id}`, {
       method: 'DELETE',
     })
   },
