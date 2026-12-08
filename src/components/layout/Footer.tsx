@@ -164,13 +164,13 @@ export default function Footer({
               >
                 Blog
               </Link>
-              {/* <Link
+              <Link
                 href="/next-steps?src=footer"
                 onClick={() => trackNextStepsClick("footer")}
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
                 Next steps
-              </Link> */}
+              </Link>
               <Link
                 href="/about"
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -437,13 +437,13 @@ export default function Footer({
                     >
                       Blog
                     </Link>
-                    {/* <Link
+                    <Link
                       href="/next-steps?src=footer"
                       onClick={() => trackNextStepsClick("footer")}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Next steps
-                    </Link> */}
+                    </Link>
                     <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -472,13 +472,13 @@ export default function Footer({
                     >
                       Blog
                     </Link>
-                    {/* <Link
+                    <Link
                       href="/next-steps?src=footer"
                       onClick={() => trackNextStepsClick("footer")}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Next steps
-                    </Link> */}
+                    </Link>
                     <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
