@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CountryCode } from "@/context/CountryContext";
 
@@ -146,13 +147,13 @@ export default function FaqSection({ country }: FaqSectionProps) {
             </p>
 
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-5 mt-5">
-              <a
+              <Link
                 className="inline-flex items-center justify-center gap-1.5 bg-green hover:bg-greend text-white px-5 py-2.5 rounded-xl font-bold text-sm no-underline border-none cursor-pointer shadow-button hover:shadow-button-hover active:scale-[0.98] transition-all whitespace-nowrap"
                 href="/questions?country=CA"
                 onClick={handleStartRead}
               >
                 Start my 60-second read — free →
-              </a>
+              </Link>
               <a
                 href="#faq"
                 className="inline-flex items-center font-bold text-greend whitespace-nowrap no-underline hover:underline text-[14px]"

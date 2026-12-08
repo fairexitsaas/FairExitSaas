@@ -159,20 +159,20 @@ export default function Navbar({ country, onCountrySwitch }: NavbarProps) {
 
         {/* Desktop Links */}
         <div className="hidden lg:flex items-center gap-3.5 xl:gap-5">
-          <a
+          <Link
             className="text-[#5a6b78] hover:text-[#062c55] dark:text-[#9ab1c6] dark:hover:text-white no-underline text-[14.5px] font-semibold transition-colors whitespace-nowrap"
             href={isCanada ? "/#how" : "/#check"}
             onClick={(e) => handleNavLinkClick(isCanada ? "#how" : "#check", e)}
           >
             How it works
-          </a>
-          <a
+          </Link>
+          <Link
             className="text-[#5a6b78] hover:text-[#062c55] dark:text-[#9ab1c6] dark:hover:text-white no-underline text-[14.5px] font-semibold transition-colors whitespace-nowrap"
             href="/#paths"
             onClick={(e) => handleNavLinkClick("#paths", e)}
           >
             Pricing
-          </a>
+          </Link>
           <Link
             className="text-[#5a6b78] hover:text-[#062c55] dark:text-[#9ab1c6] dark:hover:text-white no-underline text-[14.5px] font-semibold transition-colors whitespace-nowrap"
             href="/faq"
@@ -249,20 +249,20 @@ export default function Navbar({ country, onCountrySwitch }: NavbarProps) {
         className={`${mobileMenuOpen ? "flex" : "hidden"} lg:hidden flex-col px-5 sm:px-6 py-2 pb-6 bg-[#f6f4ef] dark:bg-[#071b2e] border-b border-[#e7e4dd] dark:border-[#1e3b5c]`}
         id="mobmenu"
       >
-        <a
+        <Link
           className="text-[#062c55] hover:text-[#0c8f72] dark:text-[#f0f6fc] dark:hover:text-[#0eb28d] text-[15.5px] font-bold py-3 border-b border-[#e7e4dd]/80 dark:border-[#1e3b5c] transition-colors no-underline block"
           href={isCanada ? "/#how" : "/#check"}
           onClick={(e) => handleNavLinkClick(isCanada ? "#how" : "#check", e)}
         >
           How it works
-        </a>
-        <a
+        </Link>
+        <Link
           className="text-[#062c55] hover:text-[#0c8f72] dark:text-[#f0f6fc] dark:hover:text-[#0eb28d] text-[15.5px] font-bold py-3 border-b border-[#e7e4dd]/80 dark:border-[#1e3b5c] transition-colors no-underline block"
           href="/#paths"
           onClick={(e) => handleNavLinkClick("#paths", e)}
         >
           Pricing
-        </a>
+        </Link>
         <Link
           className="text-[#062c55] hover:text-[#0c8f72] dark:text-[#f0f6fc] dark:hover:text-[#0eb28d] text-[15.5px] font-bold py-3 border-b border-[#e7e4dd]/80 dark:border-[#1e3b5c] transition-colors no-underline block"
           href="/faq"

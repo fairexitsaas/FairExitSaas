@@ -138,20 +138,20 @@ export default function Footer({
               >
                 {isCanada ? "Check my offer" : "Check my layoff"}
               </Link>
-              <a
+              <Link
                 href={isCanada ? "/#how" : "/#check"}
                 onClick={(e) => handleNavLink(isCanada ? "#how" : "#check", e)}
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
                 How it works
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/#paths"
                 onClick={(e) => handleNavLink("#paths", e)}
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
                 Pricing
-              </a>
+              </Link>
               <Link
                 href="/faq"
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -164,13 +164,13 @@ export default function Footer({
               >
                 Blog
               </Link>
-              <Link
+              {/* <Link
                 href="/next-steps?src=footer"
                 onClick={() => trackNextStepsClick("footer")}
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
                 Next steps
-              </Link>
+              </Link> */}
               <Link
                 href="/about"
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -424,32 +424,26 @@ export default function Footer({
                     >
                       Check my offer
                     </Link>
-                    <a
+                    <Link
                       href="/#paths"
                       onClick={(e) => handleNavLink("#paths", e)}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Pricing
-                    </a>
+                    </Link>
                     <Link
                       href="/blog"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Blog
                     </Link>
-                    <Link
-                      href="/canada/provinces"
-                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
-                    >
-                      All province guides
-                    </Link>
-                    <Link
+                    {/* <Link
                       href="/next-steps?src=footer"
                       onClick={() => trackNextStepsClick("footer")}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Next steps
-                    </Link>
+                    </Link> */}
                     <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -459,13 +453,13 @@ export default function Footer({
                   </>
                 ) : (
                   <>
-                    <a
+                    <Link
                       href="/#check"
                       onClick={(e) => handleNavLink("#check", e)}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       What we check
-                    </a>
+                    </Link>
                     <Link
                       href="/faq"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -478,19 +472,13 @@ export default function Footer({
                     >
                       Blog
                     </Link>
-                    <Link
-                      href="/us/states"
-                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
-                    >
-                      All state guides
-                    </Link>
-                    <Link
+                    {/* <Link
                       href="/next-steps?src=footer"
                       onClick={() => trackNextStepsClick("footer")}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Next steps
-                    </Link>
+                    </Link> */}
                     <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -507,13 +495,13 @@ export default function Footer({
               <div className="flex flex-col gap-y-2 sm:gap-y-[13px] text-xs sm:text-[13.5px]">
                 {isCanada ? (
                   <>
-                    <a
+                    <Link
                       href="/#how"
                       onClick={(e) => handleNavLink("#how", e)}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       How it works
-                    </a>
+                    </Link>
                     <Link
                       href="/faq"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
@@ -535,13 +523,13 @@ export default function Footer({
                   </>
                 ) : (
                   <>
-                    <a
+                    <Link
                       href="/#paths"
                       onClick={(e) => handleNavLink("#paths", e)}
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Pricing
-                    </a>
+                    </Link>
                     <Link
                       href="/about"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"

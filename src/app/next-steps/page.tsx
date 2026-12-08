@@ -184,8 +184,8 @@ function NextStepsContent() {
 
               <div className="mb-[18px]">
                 <label htmlFor="ns-region" className={labelCls}>Where do you live?</label>
-                <select id="ns-region" value={regionCode} onChange={(e) => setRegionChoice(e.target.value)} className={field}>
-                  <option value="">Choose your province or state</option>
+                <select id="ns-region" value={regionCode} onChange={(e) => setRegionChoice(e.target.value)} className={`${field} pr-10 cursor-pointer`}>
+                  <option value="">Choose your province or state </option>
                   <optgroup label="Canada">
                     {regions.filter((r) => r.group === "Canada").map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                   </optgroup>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CountryCode } from "@/context/CountryContext";
 
@@ -39,13 +40,23 @@ export default function BottomCta({ country }: BottomCtaProps) {
             : "Make sense of your separation offer — free, in 60 seconds."}
         </h2>
         <div className="mt-6">
-          <a
-            className="inline-flex items-center justify-center gap-1.5 bg-green hover:bg-greend text-white w-full sm:w-auto py-3.5 sm:py-[18px] px-6 sm:px-[30px] rounded-[14px] font-extrabold text-[16px] sm:text-[18px] no-underline border-none cursor-pointer shadow-button hover:shadow-button-hover active:scale-[0.98] transition-all text-center whitespace-normal sm:whitespace-nowrap"
-            href={isCanada ? "/questions?country=CA" : "#hero"}
-            onClick={handleStartRead}
-          >
-            Start my 60-second read →
-          </a>
+          {isCanada ? (
+            <Link
+              className="inline-flex items-center justify-center gap-1.5 bg-green hover:bg-greend text-white w-full sm:w-auto py-3.5 sm:py-[18px] px-6 sm:px-[30px] rounded-[14px] font-extrabold text-[16px] sm:text-[18px] no-underline border-none cursor-pointer shadow-button hover:shadow-button-hover active:scale-[0.98] transition-all text-center whitespace-normal sm:whitespace-nowrap"
+              href="/questions?country=CA"
+              onClick={handleStartRead}
+            >
+              Start my 60-second read →
+            </Link>
+          ) : (
+            <a
+              className="inline-flex items-center justify-center gap-1.5 bg-green hover:bg-greend text-white w-full sm:w-auto py-3.5 sm:py-[18px] px-6 sm:px-[30px] rounded-[14px] font-extrabold text-[16px] sm:text-[18px] no-underline border-none cursor-pointer shadow-button hover:shadow-button-hover active:scale-[0.98] transition-all text-center whitespace-normal sm:whitespace-nowrap"
+              href="#hero"
+              onClick={handleStartRead}
+            >
+              Start my 60-second read →
+            </a>
+          )}
         </div>
       </div>
     </section>

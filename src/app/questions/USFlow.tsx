@@ -1271,27 +1271,27 @@ export default function USFlow() {
           <div className="flex items-center gap-5 sm:gap-6 ml-auto">
             {/* Desktop Nav */}
             <nav className="hidden lg:flex items-center gap-5 sm:gap-6 text-[13.5px] font-semibold text-[#5a6b78]">
-              <a
+              <NextLink
                 href="/#how"
                 className="hover:text-[#062c55] transition-colors"
               >
                 How it works
-              </a>
-              <a
+              </NextLink>
+              <NextLink
                 href="/#paths"
                 className="hover:text-[#062c55] transition-colors"
               >
                 Pricing
-              </a>
-              <a href="/faq" className="hover:text-[#062c55] transition-colors">
+              </NextLink>
+              <NextLink href="/faq" className="hover:text-[#062c55] transition-colors">
                 FAQ
-              </a>
-              <a
+              </NextLink>
+              <NextLink
                 href="/about"
                 className="hover:text-[#062c55] transition-colors"
               >
                 About
-              </a>
+              </NextLink>
             </nav>
             <button
               type="button"
@@ -1356,18 +1356,18 @@ export default function USFlow() {
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
           <div className="lg:hidden border-t border-[#e7e4dd] bg-[#f6f4ef] px-5 py-2 text-sm font-bold text-[#062c55] animate-in fade-in">
-            <a href="/#how" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
+            <NextLink href="/#how" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
               How it works
-            </a>
-            <a href="/#paths" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
+            </NextLink>
+            <NextLink href="/#paths" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
               Pricing
-            </a>
-            <a href="/faq" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
+            </NextLink>
+            <NextLink href="/faq" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
               FAQ
-            </a>
-            <a href="/about" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
+            </NextLink>
+            <NextLink href="/about" className="block py-2.5 border-b border-[#e7e4dd]/80 text-[#062c55] hover:text-[#0c8f72] transition-colors">
               About
-            </a>
+            </NextLink>
             <div className="pt-3 pb-2 flex justify-end text-xs text-[#5a6b78]">
               <button
                 type="button"
@@ -2076,7 +2076,7 @@ export default function USFlow() {
                           information to help me get oriented — not legal advice
                         </b>
                         , and not an assessment of my case. The full{" "}
-                        <a
+                        <NextLink
                           href="/legal"
                           target="_blank"
                           rel="noopener noreferrer"
@@ -2084,7 +2084,7 @@ export default function USFlow() {
                           className="text-[#0c8f72] dark:text-[#34D399] font-bold underline"
                         >
                           Terms &amp; Disclaimer
-                        </a>{" "}
+                        </NextLink>{" "}
                         apply if I buy a report or connect with an attorney.
                       </div>
                     </div>
