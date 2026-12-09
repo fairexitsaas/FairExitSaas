@@ -2633,7 +2633,14 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
       srcText: dyn.isUserOverride ? 'Your confirmed answer' : `Your ${w.letter}`,
     })
   }
-  if (!isUS && dyn.minAmount !== null) srcRows.push({ item: 'Legal minimum', value: dyn.minAmtStr, how: minHow || 'Weeks owed × your regular weekly pay', src: statuteSrc })
+  if ((!isUS || usStateMinimum) && dyn.minAmount !== null) {
+    srcRows.push({
+      item: 'Legal minimum',
+      value: dyn.minAmtStr,
+      how: minHow || nb?.minimum?.arithmetic || 'Weeks owed × your regular weekly pay',
+      src: statuteSrc,
+    })
+  }
   if (!isUS && dyn.rangeHigh !== null) srcRows.push({ item: 'Range', value: dyn.rangeExactStr || (dyn.lowAmt ? `${dyn.lowAmt}–${dyn.highAmt}` : `up to ${dyn.highAmt}`), how: `FairExit estimate${dyn.rangeMonthsLong ? `: ${dyn.rangeMonthsLong} of base pay` : ''}, from the four factors courts use`, srcText: 'FairExit estimate based on how courts decide notice, not a rule' })
   const seen = new Set<string>()
   for (const c of allChecks) {

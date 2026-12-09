@@ -878,10 +878,10 @@
   },
   {
    "kind": "region",
-   "text": "Illinois · State layoff-notice law: Illinois WARN: 75+ full-time employees; 60 days' notice for a mass layoff of 25+ (one third of the site) or 250+, or a plant closing affecting 25+.",
+   "text": "Illinois · State layoff-notice law: Illinois WARN: 75+ full-time employees; 60 days' notice for a mass layoff of 25+ (one third of the site) or 250+, or a plant closing affecting 50+ full-time employees.",
    "source": {
     "name": "Illinois DCEO",
-    "section": "Illinois WARN: 75 full-time employees, 60 days, 25/one-third or 250, plant closing 25",
+    "section": "Illinois WARN: 75 full-time employees, 60 days, 25/one-third or 250, plant closing 50",
     "url": "https://dceo.illinois.gov/workforcedevelopment/warn.html"
    }
   },
@@ -891,11 +891,11 @@
   },
   {
    "kind": "region",
-   "text": "Illinois · Penalty for short notice: Back pay and benefits for up to 60 days plus a civil penalty (820 ILCS 65/99).",
+   "text": "Illinois · Penalty for short notice: Back pay and benefits for up to 60 days (820 ILCS 65/35), plus a civil penalty of up to $500 a day for not notifying local officials (820 ILCS 65/40).",
    "source": {
     "name": "Illinois General Assembly (statute text)",
-    "section": "820 ILCS 65/99, Illinois WARN remedies: back pay and benefits up to 60 days, civil penalty",
-    "url": "https://dceo.illinois.gov/workforcedevelopment/warn.html"
+    "section": "820 ILCS 65/35 and 65/40, Illinois WARN remedies: back pay and benefits up to 60 days; civil penalty up to $500 a day",
+    "url": "https://ilga.gov/Documents/legislation/ilcs/documents/082000650K35.htm"
    }
   },
   {
@@ -1618,7 +1618,7 @@
    "text": "Ohio · Severance and unemployment: The weekly benefit is reduced by separation or termination pay; a lump sum not tied to specific weeks is attributed at your normal weekly wage to successive weeks until used up (R.C. 4141.31).",
    "source": {
     "name": "Ohio Revised Code (codes.ohio.gov)",
-    "section": "R.C. 4141.31(A)(2) and (B), reduction of benefits by separation pay; attribution of unallocated severance",
+    "section": "R.C. 4141.31(A)(1) and (A)(4): pay in lieu of notice and separation pay reduce benefits; an unallocated lump sum is attributed at the normal weekly wage to successive weeks",
     "url": "https://codes.ohio.gov/ohio-revised-code/section-4141.31"
    }
   },

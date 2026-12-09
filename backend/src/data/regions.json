@@ -2474,14 +2474,14 @@
         {
           "id": "US-IL-F2",
           "topic": "State layoff-notice law",
-          "fact": "Illinois WARN: 75+ full-time employees; 60 days' notice for a mass layoff of 25+ (one third of the site) or 250+, or a plant closing affecting 25+",
+          "fact": "Illinois WARN: 75+ full-time employees; 60 days' notice for a mass layoff of 25+ (one third of the site) or 250+, or a plant closing affecting 50+ full-time employees",
           "source_id": "US-IL-S4",
           "status": "confirmed"
         },
         {
           "id": "US-IL-F3",
           "topic": "Penalty for short notice",
-          "fact": "Back pay and benefits for up to 60 days plus a civil penalty (820 ILCS 65/99)",
+          "fact": "Back pay and benefits for up to 60 days (820 ILCS 65/35), plus a civil penalty of up to $500 a day for not notifying local officials (820 ILCS 65/40)",
           "source_id": "US-IL-S7",
           "status": "confirmed"
         },

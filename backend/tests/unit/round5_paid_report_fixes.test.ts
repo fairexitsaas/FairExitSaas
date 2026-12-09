@@ -45,12 +45,50 @@ describe('Round 5 #8 — legal minimum', () => {
     expect(html).not.toContain("Why there's no minimum")
   })
 
-  it('New Jersey with 90+ days notice (or 13+ weeks working notice) adds no extra weeks; non-qualifying events return none ($0)', () => {
+  it('New Jersey with < 90, exact 90, and > 90 days notice (and working notice) applies +4 short-notice weeks strictly under 90 days; non-qualifying events return none ($0)', () => {
+    // Below 90 days (89 days): 7 + 4 = 11 weeks = $16,500 consistently across minimum, numbers, Glance & Section 2
+    const under90 = mk('US', 'US-NJ', { age: 45, years: 7, salary: 78000, notice: 'mid', empsize: 'big', others: '50' })
+    buildModel(under90.ctx)
+    setRow(under90.ctx, 'advance_notice', 89, 'confirmed')
+    const min89 = (buildMinimumAndRange(under90.c, under90.ctx, under90.j) as any).minimum
+    expect(min89.weeks).toBe(11)
+    expect(min89.amount).toBe(16500)
+    const { input: in89 } = buildCallBInput(under90.c, under90.ctx)
+    const nb89 = reportNumbers(in89 as any)!
+    expect(nb89.minimum.amount).toBe(16500)
+    const html89 = renderReportHtml(
+      { glance: 'NJ WARN minimum is $16,500.', checks: [], clauses: [], questions: [], sources_used: [], myths: [], next_steps: [] } as ReportJson,
+      { reportId: 'RPT-NJ89', jurisdiction: under90.j, sources: [], rulesAsOf: '2026-12-01', attestedAt: null, generatedAt: '2026-12-01T12:00:00Z', numbers: nb89, input: in89 as any, answers: in89.answers as any },
+    )
+    expect(html89).toContain('$16,500')
+
+    // Exactly 90 days (boundary): no +4 short-notice weeks -> 7 weeks = $10,500
+    const exact90 = mk('US', 'US-NJ', { age: 45, years: 7, salary: 78000, notice: 'full', empsize: 'big', others: '50' })
+    buildModel(exact90.ctx)
+    setRow(exact90.ctx, 'advance_notice', 90, 'confirmed')
+    const min90 = (buildMinimumAndRange(exact90.c, exact90.ctx, exact90.j) as any).minimum
+    expect(min90.weeks).toBe(7)
+    expect(min90.amount).toBe(10500)
+    const { input: in90 } = buildCallBInput(exact90.c, exact90.ctx)
+    const html90 = renderReportHtml(
+      { glance: 'NJ WARN minimum is $10,500.', checks: [], clauses: [], questions: [], sources_used: [], myths: [], next_steps: [] } as ReportJson,
+      { reportId: 'RPT-NJ90', jurisdiction: exact90.j, sources: [], rulesAsOf: '2026-12-01', attestedAt: null, generatedAt: '2026-12-01T12:00:00Z', numbers: reportNumbers(in90 as any), input: in90 as any, answers: in90.answers as any },
+    )
+    expect(html90).toContain('$10,500')
+    expect(html90).not.toContain('$16,500')
+
+    // Above 90 days (95 days): no +4 short-notice weeks -> $10,500
     const { j, c, ctx } = mk('US', 'US-NJ', { age: 45, years: 7, salary: 78000, notice: 'full', empsize: 'big', others: '50' })
     ;(c.answers as any).notice = 'full'
     buildModel(ctx)
     setRow(ctx, 'advance_notice', 95, 'confirmed')
     expect((buildMinimumAndRange(c, ctx, j) as any).minimum.amount).toBe(10500)
+
+    // Working notice counts toward the 90-day NJ WARN notice threshold (8 wks = 56d < 90 -> $16,500; 13 wks = 91d >= 90 -> $10,500)
+    const workedShort = mk('US', 'US-NJ', { age: 45, years: 7, salary: 78000, empsize: 'big', others: '50', working_notice_weeks: 8 })
+    expect((buildMinimumAndRange(workedShort.c, workedShort.ctx, workedShort.j) as any).minimum.amount).toBe(16500)
+    const workedFull = mk('US', 'US-NJ', { age: 45, years: 7, salary: 78000, empsize: 'big', others: '50', working_notice_weeks: 13 })
+    expect((buildMinimumAndRange(workedFull.c, workedFull.ctx, workedFull.j) as any).minimum.amount).toBe(10500)
 
     // Non-qualifying events: individual termination, small employer (<100), or for cause -> $0
     for (const bad of [
@@ -325,5 +363,20 @@ describe('Round 5 #9/#10 — parsing, Confirm All, URLs, copy, and assets', () =
     // Fix 5: What's inside CA/US video files match updated placement names
     expect(fs.existsSync(path.join(rootDir, 'public/videos/2 See whats inside - CANADA.mp4'))).toBe(true)
     expect(fs.existsSync(path.join(rootDir, 'public/videos/2 See whats inside - US.mp4'))).toBe(true)
+
+    // Fix 10: No wrong Illinois WARN section (65/99) or wrong Ohio UC subsection in regions/loading-cards
+    const regionsData = fs.readFileSync(path.join(rootDir, 'backend/src/data/regions.json'), 'utf8')
+    const loadingCards = fs.readFileSync(path.join(rootDir, 'src/data/loading-cards.json'), 'utf8')
+    expect(regionsData).not.toContain('820 ILCS 65/99')
+    expect(regionsData).toContain('820 ILCS 65/35 and 65/40')
+    expect(loadingCards).not.toContain('820 ILCS 65/99')
+    expect(loadingCards).toContain('820 ILCS 65/35 and 65/40')
+    expect(loadingCards).not.toContain('R.C. 4141.31(A)(2) and (B)')
+    expect(loadingCards).toContain('R.C. 4141.31(A)(1) and (A)(4)')
+
+    // Next Steps frontend synchronous double-submit lock
+    const nextStepsPage = fs.readFileSync(path.join(rootDir, 'src/app/next-steps/page.tsx'), 'utf8')
+    expect(nextStepsPage).toContain('submittingRef.current')
+    expect(nextStepsPage).toContain('disabled={!consent || sending}')
   })
 })
