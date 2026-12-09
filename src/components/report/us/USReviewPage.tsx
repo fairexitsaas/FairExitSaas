@@ -36,6 +36,8 @@ import {
   buildMismatchRows,
   extractDocAge,
   extractDocAnnualPay,
+  extractDocNonCompete,
+  extractDocYearsOfService,
   findUnresolvedMismatches,
   applySingleMismatchChoice,
   parseOfferNumber,
@@ -331,16 +333,18 @@ export default function USReviewPage({
   const offerResolvedLocallyRef = useRef<boolean>(false);
   const serviceResolvedLocallyRef = useRef<boolean>(false);
   const noticeResolvedLocallyRef = useRef<boolean>(false);
+  const nonCompeteResolvedLocallyRef = useRef<boolean>(false);
   const reviewRootRef = useRef<HTMLDivElement>(null);
   const pendingSavesRef = useRef<Promise<unknown>[]>([]);
   const [conflictBlockNotice, setConflictBlockNotice] = useState<string>("");
 
-  // Change 19: Years of service conflict (contract start vs answered years)
+  // Change 19 / Issue 1: Years of service conflict (hire/contract start vs answered years)
   const [hasServiceConflict, setHasServiceConflict] = useState<boolean>(false);
   const [docServiceDisplay, setDocServiceDisplay] = useState<string>("");
   const [docYearsValue, setDocYearsValue] = useState<string>("");
   const [docServiceQuote, setDocServiceQuote] = useState<string>("");
   const [docServiceWhere, setDocServiceWhere] = useState<string>("");
+  const [docServiceSourceLabel, setDocServiceSourceLabel] = useState<string>("Your contract");
   const [intakeServiceDisplay, setIntakeServiceDisplay] = useState<string>("");
   const [serviceConflictChoice, setServiceConflictChoice] = useState<"contract" | "told" | "custom" | null>(null);
   const [serviceConflictBusy, setServiceConflictBusy] = useState(false);
@@ -349,6 +353,18 @@ export default function USReviewPage({
   const [serviceConflictCustomYears, setServiceConflictCustomYears] = useState("");
   const [serviceConflictCustomMonths, setServiceConflictCustomMonths] = useState("");
   const [serviceConflictCustomError, setServiceConflictCustomError] = useState<string | null>(null);
+
+  // Issue 2: Non-compete conflict (combined offer letter / agreement evidence vs answered nc)
+  const [hasNonCompeteConflict, setHasNonCompeteConflict] = useState<boolean>(false);
+  const [docNonCompeteVal, setDocNonCompeteVal] = useState<"yes" | "no">("yes");
+  const [docNonCompeteDisplay, setDocNonCompeteDisplay] = useState<string>("Yes");
+  const [docNonCompeteQuote, setDocNonCompeteQuote] = useState<string>("");
+  const [docNonCompeteWhere, setDocNonCompeteWhere] = useState<string>("");
+  const [docNonCompeteSourceLabel, setDocNonCompeteSourceLabel] = useState<string>("Your offer letter / contract");
+  const [intakeNonCompeteDisplay, setIntakeNonCompeteDisplay] = useState<string>("No");
+  const [nonCompeteConflictChoice, setNonCompeteConflictChoice] = useState<"document" | "told" | null>(null);
+  const [nonCompeteConflictBusy, setNonCompeteConflictBusy] = useState(false);
+  const [nonCompeteConflictError, setNonCompeteConflictError] = useState("");
 
 
   // Resolved intake answers (from server case answers or client storage)
@@ -759,29 +775,91 @@ export default function USReviewPage({
         }
       }
 
-      // 3. Process Service Conflict (contract start vs answered years)
+      // 3. Process Service Conflict (hire / contract start vs answered years)
+      const activeAnsYears = res?.answers || answers;
       const confService = conflicts.find((c: any) => c.key === 'years' || c.key === 'contract_start');
+      const localServiceConflict = !confService
+        ? extractDocYearsOfService({ facts, checkRows, answers: activeAnsYears, isUS: true })
+        : null;
       const serviceAlreadyResolved =
         serviceResolvedLocallyRef.current ||
         Boolean(checkRows.years?.status) ||
         Boolean(corrections.years);
-      if (confService && !serviceAlreadyResolved) {
-        const activeAnsYears = res?.answers || answers;
-        const docRawVal = confService.document?.value != null ? String(confService.document.value) : "";
-        const docDisp = confService.document?.display || (docRawVal ? formatDurationValue(docRawVal, undefined, undefined, "long") : "");
-        setHasServiceConflict(true);
-        setDocYearsValue(docRawVal);
-        setDocServiceDisplay(docDisp);
-        setDocServiceQuote(confService.document?.quote || "");
-        setDocServiceWhere(confService.document?.where || "");
-        setIntakeServiceDisplay(confService.answers?.display || (activeAnsYears?.years != null ? formatDurationForMeta(activeAnsYears.years, activeAnsYears, "long") : ""));
-        if (confService.resolved) {
-          setServiceConflictChoice(
-            confService.resolved.choice === 'answers' ? 'told' : confService.resolved.choice === 'custom' ? 'custom' : 'contract'
+      const serviceConflictDetected = Boolean((confService || localServiceConflict) && !serviceAlreadyResolved);
+      if (serviceConflictDetected) {
+        if (confService) {
+          const docRawVal = confService.document?.value != null ? String(confService.document.value) : "";
+          const docDisp = confService.document?.display || (docRawVal ? formatDurationValue(docRawVal, undefined, undefined, "long") : "");
+          setHasServiceConflict(true);
+          setDocYearsValue(docRawVal);
+          setDocServiceDisplay(docDisp);
+          setDocServiceQuote(confService.document?.quote || "");
+          setDocServiceWhere(confService.document?.where || "");
+          setDocServiceSourceLabel(confService.document?.label || "Your contract says");
+          setIntakeServiceDisplay(confService.answers?.display || (activeAnsYears?.years != null ? formatDurationForMeta(activeAnsYears.years, activeAnsYears, "long") : ""));
+          if (confService.resolved) {
+            setServiceConflictChoice(
+              confService.resolved.choice === 'answers' ? 'told' : confService.resolved.choice === 'custom' ? 'custom' : 'contract'
+            );
+          }
+        } else if (localServiceConflict) {
+          setHasServiceConflict(true);
+          setDocYearsValue(String(localServiceConflict.docYears));
+          setDocServiceDisplay(localServiceConflict.docDisplay);
+          setDocServiceQuote(localServiceConflict.quote || "");
+          setDocServiceWhere(localServiceConflict.where || "");
+          setDocServiceSourceLabel(
+            localServiceConflict.source === "contract" ? "Your contract says" : "Your agreement says"
           );
+          setIntakeServiceDisplay(localServiceConflict.userDisplay);
         }
       } else {
         setHasServiceConflict(false);
+      }
+
+      // 3b. Process Non-Compete Conflict (combined contract / offer letter + separation agreement evidence)
+      const confNonCompete = conflicts.find((c: { key?: string }) => c.key === 'non_compete');
+      const docNcResolved = extractDocNonCompete(facts, true);
+      const nonCompeteAlreadyResolved =
+        nonCompeteResolvedLocallyRef.current ||
+        checkRows.non_compete?.status === 'confirmed' ||
+        checkRows.non_compete?.status === 'corrected' ||
+        checkRows.non_compete?.status === 'not_sure' ||
+        Boolean(corrections.non_compete);
+      const userNcRaw = String(activeAnsYears?.nc || data?.userAnswers?.nc || "").trim().toLowerCase();
+      const localNonCompeteConflict = Boolean(
+        !confNonCompete &&
+          docNcResolved &&
+          ((docNcResolved.value === "yes" && userNcRaw === "no") ||
+            (docNcResolved.value === "no" && userNcRaw === "yes"))
+      );
+      const nonCompeteConflictDetected = Boolean(
+        !nonCompeteAlreadyResolved && (confNonCompete || localNonCompeteConflict)
+      );
+      if (nonCompeteConflictDetected) {
+        const docVal = confNonCompete?.document?.value === "no" ? "no" : (docNcResolved?.value || "yes");
+        const docDisp =
+          docVal === "yes"
+            ? (docNcResolved?.display && docNcResolved.display !== "Yes" ? docNcResolved.display : "Yes")
+            : "No";
+        const srcTag = confNonCompete?.document?.label
+          ? confNonCompete.document.label
+          : docNcResolved?.source === "contract"
+            ? "Your offer letter / contract says"
+            : docNcResolved?.source === "letter"
+              ? "Your letter says"
+              : "Your agreement says";
+        setHasNonCompeteConflict(true);
+        setDocNonCompeteVal(docVal);
+        setDocNonCompeteDisplay(docDisp);
+        setDocNonCompeteQuote(confNonCompete?.document?.quote || docNcResolved?.quote || "");
+        setDocNonCompeteWhere(confNonCompete?.document?.where || docNcResolved?.where || "");
+        setDocNonCompeteSourceLabel(srcTag);
+        setIntakeNonCompeteDisplay(
+          confNonCompete?.answers?.display || (userNcRaw === "yes" ? "Yes" : "No")
+        );
+      } else {
+        setHasNonCompeteConflict(false);
       }
 
       if (res.reviewModel?.locationMismatch?.detected) {
@@ -886,17 +964,35 @@ export default function USReviewPage({
             } else if (factKey === 'age_list') {
               formatted = /provided|given|yes/i.test(formatted) ? "Provided" : /miss|no/i.test(formatted) ? "Missing" : formatted;
             } else if (factKey === 'non_compete') {
-              formatted = /yes/i.test(formatted) ? "Yes" : /no/i.test(formatted) ? "No" : formatted;
+              if (docNcResolved) {
+                formatted = docNcResolved.display;
+              } else {
+                const extractedNc = extractDocNonCompete([fact], true);
+                formatted = extractedNc ? extractedNc.display : formatted;
+              }
             }
 
             origVal = formatted;
             val = formatted;
             if (factKey === 'last_day') item.hasOnlyChange = false;
-            if (fact.quote) {
-              cit = fact.where ? `"${fact.quote}" · ${fact.where}` : `"${fact.quote}"`;
-            }
-            if (fact.where) {
-              src = `Your agreement, ${fact.where}`;
+            if (factKey === 'non_compete' && docNcResolved) {
+              if (docNcResolved.quote) {
+                cit = docNcResolved.where ? `"${docNcResolved.quote}" · ${docNcResolved.where}` : `"${docNcResolved.quote}"`;
+              }
+              const ncDocName =
+                docNcResolved.source === 'contract'
+                  ? 'Your contract'
+                  : docNcResolved.source === 'letter'
+                    ? 'Your letter'
+                    : 'Your agreement';
+              src = docNcResolved.where ? `${ncDocName}, ${docNcResolved.where}` : ncDocName;
+            } else {
+              if (fact.quote) {
+                cit = fact.where ? `"${fact.quote}" · ${fact.where}` : `"${fact.quote}"`;
+              }
+              if (fact.where) {
+                src = `Your agreement, ${fact.where}`;
+              }
             }
             if (item.id === 'lastDayAgreement') {
               warningNote = undefined;
@@ -921,6 +1017,9 @@ export default function USReviewPage({
                 } else if (item.id === 'offerMoney') {
                   const n = Number(String(checkRow.value).replace(/[^0-9.]/g, ''));
                   val = Number.isFinite(n) && n >= 0 ? formatUSConfirmationMoney(n) : String(checkRow.value);
+                } else if (item.id === 'nonCompete') {
+                  const s = String(checkRow.value).trim().toLowerCase();
+                  val = s === 'yes' ? 'Yes' : s === 'no' ? 'No' : String(checkRow.value);
                 }
               }
             }
@@ -942,6 +1041,9 @@ export default function USReviewPage({
               } else if (item.id === 'offerMoney') {
                 const n = Number(String(rawCorrected).replace(/[^0-9.]/g, ''));
                 val = Number.isFinite(n) && n >= 0 ? formatUSConfirmationMoney(n) : String(rawCorrected);
+              } else if (item.id === 'nonCompete') {
+                const s = String(rawCorrected).trim().toLowerCase();
+                val = s === 'yes' ? 'Yes' : s === 'no' ? 'No' : String(rawCorrected);
               } else {
                 val = String(rawCorrected);
               }
@@ -984,6 +1086,12 @@ export default function USReviewPage({
             if (docOffVal) origVal = docOffVal;
             confirmed = false;
             userChanged = false;
+          }
+          if (item.id === 'years' && serviceConflictDetected) {
+            confirmed = false;
+          }
+          if (item.id === 'nonCompete' && nonCompeteConflictDetected) {
+            confirmed = false;
           }
           if (item.id === 'age' && mmRows.age && !resolvedMismatchKeysRef.current.has('age') && findMismatches({ age: mmRows.age }).length > 0) {
             confirmed = false;
@@ -1140,11 +1248,13 @@ export default function USReviewPage({
   const unresolvedOfferConflict = hasOfferConflict && offerConflictChoice === null;
   const unresolvedServiceConflict = hasServiceConflict && serviceConflictChoice === null;
   const unresolvedNoticeConflict = hasNoticeConflict && noticeConflictChoice === null;
+  const unresolvedNonCompeteConflict = hasNonCompeteConflict && nonCompeteConflictChoice === null;
   const unresolvedMismatchesCount =
     unresolvedMismatches.length +
     (unresolvedOfferConflict ? 1 : 0) +
     (unresolvedServiceConflict ? 1 : 0) +
-    (unresolvedNoticeConflict ? 1 : 0);
+    (unresolvedNoticeConflict ? 1 : 0) +
+    (unresolvedNonCompeteConflict ? 1 : 0);
   const hasBlockingMismatches = unresolvedMismatchesCount > 0;
   const mismatchHelperText =
     payMismatch || unresolvedOfferConflict
@@ -1179,6 +1289,9 @@ export default function USReviewPage({
       return false;
     }
     if (item.id === "years" && unresolvedServiceConflict) {
+      return false;
+    }
+    if (item.id === "nonCompete" && unresolvedNonCompeteConflict) {
       return false;
     }
     if (item.userChanged) {
@@ -1570,6 +1683,68 @@ export default function USReviewPage({
     );
   };
 
+  const handleChooseNonCompeteConflict = async (choice: "document" | "told") => {
+    const chosenCode: "yes" | "no" =
+      choice === "document"
+        ? docNonCompeteVal
+        : intakeNonCompeteDisplay.toLowerCase().startsWith("yes")
+          ? "yes"
+          : "no";
+    const chosenLabel = choice === "document" ? docNonCompeteDisplay : intakeNonCompeteDisplay;
+    const activeCaseId = caseId || cs?.id;
+    if (activeCaseId) {
+      setNonCompeteConflictBusy(true);
+      setNonCompeteConflictError("");
+      try {
+        try {
+          const backendChoice = choice === "document" ? "document" : "answers";
+          await fairexit.resolveConflict(activeCaseId, "non_compete", backendChoice, chosenCode);
+        } catch (apiErr) {
+          if (apiErr instanceof FairExitApiError && apiErr.status === 404) {
+            await fairexit.saveReviewData(activeCaseId, {
+              key: "non_compete",
+              action: choice === "document" ? "confirm" : "change",
+              value: chosenCode,
+            });
+          } else {
+            throw apiErr;
+          }
+        }
+      } catch (err) {
+        console.error("Failed to save non-compete conflict choice:", err);
+        setNonCompeteConflictError(toPlainReportErrorMessage(err));
+        setNonCompeteConflictBusy(false);
+        return;
+      }
+      setNonCompeteConflictBusy(false);
+    }
+
+    nonCompeteResolvedLocallyRef.current = true;
+    setNonCompeteConflictChoice(choice);
+    setNonCompeteConflictError("");
+    setConflictBlockNotice("");
+    setBuildError("");
+    saveReportInputs({ nc: chosenCode });
+    setItems((prev) =>
+      prev.map((i) =>
+        i.id === "nonCompete"
+          ? {
+              ...i,
+              value: chosenLabel,
+              source:
+                choice === "document"
+                  ? docNonCompeteSourceLabel.replace(/\s+says$/i, "")
+                  : "From your answers",
+              warningNote: undefined,
+              confirmed: true,
+              userChanged: choice === "told",
+              userChangeAck: choice === "told",
+            }
+          : i
+      )
+    );
+  };
+
   const handleSaveLastDay = (dayStr: string) => {
     const finalVal = dayStr.trim() ? dayStr : "";
     if (!finalVal) return;
@@ -1750,42 +1925,69 @@ export default function USReviewPage({
   };
 
   const refreshAgeMismatchFromLastDay = (nextLastDay: string) => {
-    if (resolvedMismatchKeysRef.current.has("age") || !nextLastDay) return;
+    if (!nextLastDay) return;
     const snap = reviewContextRef.current;
     if (!snap) return;
     const updatedFacts = Array.isArray(snap.facts) ? [...snap.facts] : [];
-    const docAgeNext = extractDocAge(updatedFacts, true, nextLastDay);
-    const updatedRows = {
+    const updatedRows: Record<string, { status?: string | null; value?: unknown; user_value?: unknown; doc_value?: unknown }> = {
       ...(snap.checkRows || {}),
-      last_day: { ...(snap.checkRows?.last_day || {}), value: nextLastDay },
+      last_day: { ...(snap.checkRows?.last_day || {}), status: "confirmed", value: nextLastDay },
     };
-    const updatedMm = buildMismatchRows({
-      answers: snap.answers,
-      data: snap.data,
-      facts: updatedFacts,
-      checkRows: updatedRows,
-      conflicts: snap.conflicts,
-      isUS: true,
-    });
-    setMismatchRows((prev) => {
-      const next = { ...prev };
-      if (updatedMm.age) next.age = updatedMm.age;
-      else delete next.age;
-      return next;
-    });
-    if (docAgeNext) {
-      const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === "age"
-            ? {
-                ...it,
-                originalDocumentValue: String(docAgeNext.value),
-                ...(hasAgeMm ? { confirmed: false } : {}),
-              }
-            : it
-        )
-      );
+
+    if (!resolvedMismatchKeysRef.current.has("age")) {
+      const docAgeNext = extractDocAge(updatedFacts, true, nextLastDay);
+      const updatedMm = buildMismatchRows({
+        answers: snap.answers,
+        data: snap.data,
+        facts: updatedFacts,
+        checkRows: updatedRows,
+        conflicts: snap.conflicts,
+        isUS: true,
+      });
+      setMismatchRows((prev) => {
+        const next = { ...prev };
+        if (updatedMm.age) next.age = updatedMm.age;
+        else delete next.age;
+        return next;
+      });
+      if (docAgeNext) {
+        const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === "age"
+              ? {
+                  ...it,
+                  originalDocumentValue: String(docAgeNext.value),
+                  ...(hasAgeMm ? { confirmed: false } : {}),
+                }
+              : it
+          )
+        );
+      }
+    }
+
+    if (!serviceResolvedLocallyRef.current && !updatedRows.years?.status) {
+      const nextSvc = extractDocYearsOfService({
+        facts: updatedFacts,
+        checkRows: updatedRows,
+        answers: snap.answers,
+        isUS: true,
+      });
+      if (nextSvc) {
+        setHasServiceConflict(true);
+        setDocYearsValue(String(nextSvc.docYears));
+        setDocServiceDisplay(nextSvc.docDisplay);
+        setDocServiceQuote(nextSvc.quote || "");
+        setDocServiceWhere(nextSvc.where || "");
+        setDocServiceSourceLabel(nextSvc.source === "contract" ? "Your contract says" : "Your agreement says");
+        setIntakeServiceDisplay(nextSvc.userDisplay);
+        setServiceConflictChoice(null);
+        setItems((prev) =>
+          prev.map((it) => (it.id === "years" ? { ...it, confirmed: false } : it))
+        );
+      } else {
+        setHasServiceConflict(false);
+      }
     }
   };
 
@@ -2289,7 +2491,7 @@ export default function USReviewPage({
                         </p>
                       )}
                       <span className="font-sans text-[12px] text-[#5A6B78] block">
-                        {docServiceWhere ? `Your contract, ${docServiceWhere}` : "Your contract"}
+                        {docServiceSourceLabel.replace(/\s+says$/i, "")}{docServiceWhere ? `, ${docServiceWhere}` : ""}
                       </span>
                     </div>
                     <button
@@ -2571,6 +2773,130 @@ export default function USReviewPage({
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {hasNonCompeteConflict && (
+            <div className="mb-8">
+              <div className="flex items-baseline gap-2 mb-3">
+                <h2 className="font-sans font-[700] text-[17px] text-[#062C55]">
+                  Check these first
+                </h2>
+                <span className="font-sans font-normal text-[12.5px] text-[#5A6B78]">
+                  your answers and your documents don&apos;t match
+                </span>
+              </div>
+
+              <div
+                data-testid="noncompete-conflict-card"
+                data-unresolved-mismatch={nonCompeteConflictChoice === null ? "true" : undefined}
+                className={
+                  nonCompeteConflictChoice === null
+                    ? "needs-pick bg-[#FFF8F8] border-2 border-[#D42E2B] border-l-4 border-l-[#D42E2B] rounded-[14px] p-5 sm:p-6 shadow-xs"
+                    : "bg-white border border-[#E7E4DD] border-l-4 border-l-[#0C8F72] rounded-[14px] p-5 sm:p-6 shadow-xs"
+                }
+              >
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span
+                    className={
+                      nonCompeteConflictChoice === null
+                        ? "inline-flex items-center px-2 py-0.5 rounded bg-[#D42E2B] text-white text-[11px] font-[700] uppercase tracking-wider"
+                        : "font-sans font-[800] text-[11.5px] tracking-[1px] text-[#0C8F72] uppercase"
+                    }
+                  >
+                    {nonCompeteConflictChoice === null ? "Mismatch" : "Resolved"}
+                  </span>
+                  <span className="font-sans font-[700] text-[12px] tracking-[0.5px] text-[#5A6B78] uppercase">
+                    NON-COMPETE CLAUSE
+                  </span>
+                </div>
+                <h3 className="font-sans font-[700] text-[16px] leading-[24px] text-[#062C55] mb-3.5">
+                  Please choose which value is correct. Which is right?
+                </h3>
+                {nonCompeteConflictError && (
+                  <div role="alert" className="mb-3 rounded-[8px] bg-[#FBECEB] border border-[#F5C6C5] px-3 py-2 text-[13px] font-[600] text-[#A3231F]">
+                    {nonCompeteConflictError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div
+                    className={`rounded-[12px] p-4 flex flex-col justify-between transition border ${
+                      nonCompeteConflictChoice === "document"
+                        ? "bg-[#EEF8F3] border-[#0C8F72] ring-1 ring-[#0C8F72]"
+                        : "bg-white border-[#D9DEE2]"
+                    }`}
+                  >
+                    <div>
+                      <span className="font-sans text-[12.5px] font-[600] text-[#5A6B78] block">
+                        Document says
+                      </span>
+                      <span className="font-sans font-bold text-[18px] text-[#062C55] block mt-0.5">
+                        {docNonCompeteDisplay}
+                      </span>
+                      {docNonCompeteQuote && (
+                        <p className="font-serif italic text-[14.5px] text-[#17242F] mt-2 mb-3 leading-[20px]">
+                          &ldquo;{docNonCompeteQuote}&rdquo;
+                        </p>
+                      )}
+                      <span className="font-sans text-[12px] text-[#5A6B78] block">
+                        {docNonCompeteSourceLabel.replace(/\s+says$/i, "")}{docNonCompeteWhere ? `, ${docNonCompeteWhere}` : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={nonCompeteConflictBusy}
+                      onClick={() => handleChooseNonCompeteConflict("document")}
+                      className={`w-full h-[38px] mt-4 rounded-[8px] font-sans font-[700] text-[13px] transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                        nonCompeteConflictChoice === "document"
+                          ? "bg-[#0C8F72] text-white"
+                          : "border border-[#0C8F72] text-[#0C8F72] bg-white hover:bg-[#0C8F72]/5"
+                      }`}
+                    >
+                      {nonCompeteConflictChoice === "document"
+                        ? "✓ Selected (document)"
+                        : `Use document — ${docNonCompeteDisplay}`}
+                    </button>
+                  </div>
+
+                  <div
+                    className={`rounded-[12px] p-4 flex flex-col justify-between transition border ${
+                      nonCompeteConflictChoice === "told"
+                        ? "bg-[#EEF8F3] border-[#0C8F72] ring-1 ring-[#0C8F72]"
+                        : "bg-white border-[#D9DEE2]"
+                    }`}
+                  >
+                    <div>
+                      <span className="font-sans text-[12.5px] font-[600] text-[#5A6B78] block">
+                        Your answer
+                      </span>
+                      <span className="font-sans font-bold text-[18px] text-[#062C55] block mt-0.5">
+                        {intakeNonCompeteDisplay}
+                      </span>
+                      <p className="font-sans text-[12.5px] text-[#5A6B78] mt-2 mb-3 leading-[18px]">
+                        Based on your initial intake answers.
+                      </p>
+                      <span className="font-sans text-[12px] text-[#5A6B78] block">
+                        From your answers
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={nonCompeteConflictBusy}
+                      onClick={() => handleChooseNonCompeteConflict("told")}
+                      className={`w-full h-[38px] mt-4 rounded-[8px] font-sans font-[700] text-[13px] transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                        nonCompeteConflictChoice === "told"
+                          ? "bg-[#0C8F72] text-white"
+                          : "border border-[#0C8F72] text-[#0C8F72] bg-white hover:bg-[#0C8F72]/5"
+                      }`}
+                    >
+                      {nonCompeteConflictChoice === "told"
+                        ? "✓ Selected (my answer)"
+                        : `Use my answer — ${intakeNonCompeteDisplay}`}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

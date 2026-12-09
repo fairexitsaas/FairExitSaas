@@ -26,6 +26,7 @@ import { useAccessibility } from "@/context/AccessibilityContext";
 import { ROLE_OPTIONS as OCCUPATIONS, DEFAULT_ROLE_KEY, resolveRoleOption } from "@/lib/roles";
 import {
   formatThingsToCheckLabel,
+  getUsVerdict,
   normalizeUSGroupLayoffAnswer,
   resolveUSFreeResultCopy,
   resolveUSNextStep,
@@ -33,6 +34,7 @@ import {
   shouldShowNewYorkWarnNotice,
   shouldSkipUSGroupLayoffQuestions,
 } from "@/lib/free-check-verdict";
+export { getUsVerdict };
 
 const US_STATES = [
   "Alabama",
@@ -107,219 +109,7 @@ function money(n: number): string {
   return "$" + Math.round(n).toLocaleString("en-US");
 }
 
-export function getUsVerdict(s: {
-  state?: string;
-  age?: number;
-  ended?: string;
-  others?: string;
-  release?: string;
-  deadline?: string;
-  advise?: string;
-  list?: string;
-  revoke?: string;
-  empsize?: string;
-  notice?: string;
-  promise?: string;
-  redflag?: string;
-  union?: string;
-  comp?: Record<string, boolean>;
-  nc?: string;
-  signed?: string;
-}): {
-  score: number;
-  level: "strong" | "medium" | "low";
-  reasons: [string, number][];
-  warn: boolean;
-  warnAmt: number;
-  owbpa: boolean;
-} {
-  const reasons: [string, number][] = [];
-  let score = 100;
-  let warn = false;
-  const warnAmt = 0;
-  let unmet = 0;
-
-  const age40 = (s.age ?? 0) >= 40;
-  const group = s.ended === "closure" || s.ended === "mass" || s.others === "50";
-  const owbpa = age40 && s.release === "yes";
-
-  if (owbpa) {
-    if (s.deadline === "short" || (group && s.deadline === "mid")) {
-      score -= 18;
-      unmet++;
-      reasons.push([
-        `Time to consider looks short — for an age-40+ ${
-          group
-            ? "group program the law sets a 45-day minimum to offer"
-            : "individual release the law sets a 21-day minimum to offer"
-        } (you may still sign earlier)`,
-        -1,
-      ]);
-    }
-    if (s.advise === "no") {
-      score -= 12;
-      unmet++;
-      reasons.push([
-        "An age-40+ release must advise you in writing to consult an attorney — yours may not. Worth confirming",
-        -1,
-      ]);
-    }
-    if (group && s.list === "no") {
-      score -= 12;
-      unmet++;
-      reasons.push([
-        "You say you didn't get the ages-and-titles disclosure — for an age-40+ group program the law requires it",
-        -1,
-      ]);
-    }
-    if (s.revoke === "no") {
-      score -= 18;
-      unmet++;
-      reasons.push([
-        "A 7-day period to change your mind is a common requirement for age-40+ releases — worth confirming yours has one",
-        -1,
-      ]);
-    }
-    if (s.deadline === "unsure" || s.revoke === "unsure") {
-      reasons.push([
-        "Some release terms need a closer read (an attorney can check)",
-        -1,
-      ]);
-    }
-    if (group && s.list !== "no") {
-      score -= 6;
-      reasons.push([
-        "For an age-40+ group program, the law requires a disclosure of the ages & job titles selected — keep your copy for the attorney",
-        -1,
-      ]);
-    }
-  }
-
-  const big = s.empsize === "big";
-  const mass = s.others === "50";
-  const days = { none: 0, wk: 10, mid: 35, full: 60 }[s.notice || "none"] ?? 0;
-
-  if (big && mass && days < 60) {
-    warn = true;
-    score -= 25;
-    reasons.push([
-      "50+ people lost their job at your site (for a layoff, also at least a third of the site) and the employer has 100+ staff — that's the fact pattern where WARN's advance-notice rules can apply. Confirm the notice you got with an attorney",
-      -1,
-    ]);
-  } else if (
-    big &&
-    (s.ended === "mass" || s.ended === "closure") &&
-    s.others !== "50" &&
-    s.others !== "me"
-  ) {
-    reasons.push([
-      "WARN only applies above specific single-site thresholds (generally 50+ at one location). Whether yours met them is worth confirming with an attorney",
-      -1,
-    ]);
-  }
-
-  if (s.promise === "yes") {
-    score -= 8;
-    reasons.push([
-      "Your offer letter, contract or handbook may promise severance — no law requires it, but a written promise can. Worth an attorney's read against what you were offered",
-      -1,
-    ]);
-  }
-  if (s.redflag === "discrim") {
-    score -= 12;
-    reasons.push([
-      "Possible discrimination / retaliation — a serious, separate claim",
-      -1,
-    ]);
-  }
-  if (s.redflag === "unpaid") {
-    reasons.push(["Unpaid wages / bonus / PTO may be owed", 1]);
-  }
-  if (s.union === "yes") {
-    reasons.push([
-      "You're under a union contract — severance and grievances usually run through the CBA and your union rep, not a private agreement. Talk to your rep before signing anything",
-      -1,
-    ]);
-  }
-
-  const cxk = Object.keys(s.comp || {}).filter((k) => s.comp?.[k]);
-  if (cxk.length) {
-    reasons.push([
-      "Bonus, equity or PTO on top of base — check the release doesn't waive what's already earned, and ask what happens to unvested equity",
-      -1,
-    ]);
-  }
-  if (s.nc === "yes") {
-    reasons.push([
-      "There's a non-compete — whether it's enforceable depends heavily on your state (in some states these are void). Worth asking an attorney",
-      1,
-    ]);
-  }
-
-  const STATE_NOTES: Record<string, string> = {
-    California:
-      "California has its own Cal-WARN Act (often broader than federal) and generally voids non-competes — a state-specific attorney should check both.",
-    "New York":
-      "New York's WARN Act is broader than federal (it covers 50+ employees and generally requires 90 days' notice) — worth confirming with a New York attorney.",
-    "New Jersey":
-      "New Jersey requires statutory severance for covered mass layoffs (roughly one week's pay per year of service) plus 90 days' notice — a New Jersey attorney can confirm whether it applies to you.",
-    Illinois:
-      "Illinois has its own WARN Act with a lower threshold (75+ employees) than the federal Act — worth confirming with an Illinois attorney.",
-  };
-
-  const STATE_PAGES = [
-    "California",
-    "New Jersey",
-    "New York",
-    "Illinois",
-    "Texas",
-    "Florida",
-    "Pennsylvania",
-    "Ohio",
-    "North Carolina",
-    "Michigan",
-    "Washington",
-    "Massachusetts",
-    "Arizona",
-    "Tennessee",
-    "Maryland",
-    "Wisconsin",
-    "Minnesota",
-    "Maine",
-    "Iowa",
-    "Vermont",
-    "New Hampshire",
-    "Delaware",
-  ];
-
-  if (s.state && !STATE_PAGES.includes(s.state)) {
-    reasons.unshift([
-      `We've checked the federal rules. ${s.state}'s own rules aren't in FairExit yet, so ask an attorney about state-specific items.`,
-      -1,
-    ]);
-  }
-
-  const stateExtra = Boolean(s.state && STATE_NOTES[s.state]);
-  if (stateExtra && s.state) {
-    reasons.push([STATE_NOTES[s.state], -1]);
-  }
-
-  if (score < 0) score = 0;
-  if (owbpa && unmet === 0 && !warn && s.redflag === "none") {
-    reasons.push(["The release appears to check the main required boxes", 1]);
-  }
-
-  let level: "strong" | "medium" | "low" =
-    score < 55 || warn || s.redflag === "discrim"
-      ? "strong"
-      : score < 82
-        ? "medium"
-        : "low";
-
-  if (level === "low" && stateExtra) level = "medium";
-
-  return { score, level, reasons, warn, warnAmt, owbpa };
-}
+// Verdict logic is shared via @/lib/free-check-verdict (re-exported above as getUsVerdict).
 
 export default function USFlow() {
   const searchParams = useSearchParams();
@@ -511,6 +301,7 @@ export default function USFlow() {
       age: parseInt(state.age, 10) || 0,
       ended: state.ended,
       others: state.others,
+      groupLayoff: state.groupLayoff,
       release: state.release,
       deadline: state.deadline,
       advise: state.advise,

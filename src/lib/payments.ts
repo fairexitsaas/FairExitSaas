@@ -40,6 +40,8 @@ export interface ComputedPaymentsSummary {
   hasOfferPayments: boolean;
   hasOwedAnyway: boolean;
   hasAnyPayments: boolean;
+  hasExpiredConditional?: boolean;
+  expiredTotal?: number;
 }
 
 const OWED_ANYWAY_RE =
@@ -94,7 +96,7 @@ export function isOwedAnywayItem(text: string, hintCategory?: string | null): bo
 
 export function classifyPaymentCategory(
   labelAndText: string,
-  opts?: { bucket?: PaymentCategory; when?: string | null; condition?: string | null },
+  opts?: { bucket?: PaymentCategory; when?: string | null; condition?: string | null; note?: string | null },
 ): PaymentCategory {
   const combined = `${labelAndText} ${opts?.condition || ""} ${opts?.when || ""}`.trim();
   const explicitWhen = (opts?.when || opts?.condition || "").trim().toLowerCase();
@@ -108,6 +110,13 @@ export function classifyPaymentCategory(
     return "owed_anyway";
   }
 
+  if (
+    /\b(stay\s*bonus|retention\s*bonus)\b/i.test(labelAndText) &&
+    !/\b(only\s*if\s*you\s*sign|unless\s*you\s*sign|sign(?:ing)?\s*(?:the\s*)?(?:release|agreement))\b/i.test(combined)
+  ) {
+    return "either_way";
+  }
+
   if (explicitWhen === "either_way" || explicitWhen === "unconditional" || /paid\s*either\s*way|either\s*way|unconditional/i.test(explicitWhen)) {
     return "either_way";
   }
@@ -115,13 +124,16 @@ export function classifyPaymentCategory(
     return "if_signed";
   }
 
+  if (
+    /\bheld\s*(?:until|unless)\s*(?:you\s*)?sign\b/i.test(`${explicitWhen} ${opts?.note || ""}`) &&
+    !/\b(forfeit|cut\s*off|lost)\b/i.test(combined)
+  ) {
+    return "if_signed";
+  }
+
   if (opts?.bucket === "either_way") return "either_way";
   if (opts?.bucket === "if_signed") return "if_signed";
   if (opts?.bucket === "held_or_forfeited") return "held_or_forfeited";
-
-  if (/held\s*until\s*you\s*sign/i.test(explicitWhen)) {
-    return isOwedAnywayItem(labelAndText) ? "owed_anyway" : "if_signed";
-  }
 
   if (IF_SIGNED_RE.test(combined)) return "if_signed";
   if (EITHER_WAY_RE.test(combined)) return "either_way";
@@ -182,29 +194,54 @@ export function summarizePayments(
   const owedAnyway: NormalizedPaymentItem[] = [];
   const heldOrForfeited: NormalizedPaymentItem[] = [];
 
+  const callBItems: NormalizedPaymentItem[] = [];
+  const pushToBucket = (normalized: NormalizedPaymentItem, trackCallB = false) => {
+    if (trackCallB) callBItems.push(normalized);
+    if (normalized.category === "owed_anyway") owedAnyway.push(normalized);
+    else if (normalized.category === "either_way") eitherWay.push(normalized);
+    else if (normalized.category === "if_signed") ifSignedItems.push(normalized);
+    else heldOrForfeited.push(normalized);
+  };
+
   const pushEntry = (
-    entry: { label?: string; amount?: number | string | null; quote?: string | null; note?: string | null; expired?: boolean; when?: string; category?: string },
+    entry: unknown,
     defaultBucket?: PaymentCategory,
   ) => {
-    const label = String(entry?.label || "").trim();
-    const amount = parsePaymentAmount(entry?.amount);
+    if (entry == null) return;
+    if (typeof entry === "string" || typeof entry === "number") {
+      const parsed = parseCallAPaymentFact({ value: entry });
+      if (!parsed) return;
+      const cat = defaultBucket && parsed.category === "either_way" ? defaultBucket : parsed.category;
+      pushToBucket({ ...parsed, category: cat }, true);
+      return;
+    }
+    if (typeof entry !== "object") return;
+    const rec = entry as {
+      label?: unknown;
+      amount?: number | string | null;
+      quote?: string | null;
+      note?: string | null;
+      expired?: boolean;
+      when?: string;
+      category?: string;
+    };
+    const label = String(rec.label ?? "").trim();
+    const amount = parsePaymentAmount(rec.amount);
     if (!label && amount === null) return;
-    const cat = classifyPaymentCategory(`${label} ${entry?.note || ""} ${entry?.quote || ""}`, {
+    const cat = classifyPaymentCategory(`${label} ${rec.note || ""} ${rec.quote || ""}`, {
       bucket: defaultBucket,
-      when: entry?.when || entry?.category || null,
+      when: rec.when || rec.category || null,
+      note: rec.note || null,
     });
     const normalized: NormalizedPaymentItem = {
       label: label || "Payment",
       amount,
-      quote: entry?.quote ?? null,
-      note: entry?.note ?? null,
-      expired: entry?.expired,
+      quote: rec.quote ?? null,
+      note: rec.note ?? null,
+      expired: Boolean(rec.expired) || undefined,
       category: cat,
     };
-    if (cat === "owed_anyway") owedAnyway.push(normalized);
-    else if (cat === "either_way") eitherWay.push(normalized);
-    else if (cat === "if_signed") ifSignedItems.push(normalized);
-    else heldOrForfeited.push(normalized);
+    pushToBucket(normalized, true);
   };
 
   const p = payments && typeof payments === "object" ? payments : null;
@@ -218,34 +255,101 @@ export function summarizePayments(
   );
 
   if (hasStructuredItems && p) {
-    for (const item of p.unconditional || []) pushEntry(item, "either_way");
-    for (const item of p.conditional || []) pushEntry(item, "if_signed");
-    for (const item of p.owed_anyway || []) pushEntry(item, "owed_anyway");
-    for (const item of p.held_or_forfeited || []) pushEntry(item, "held_or_forfeited");
-    for (const item of p.items || []) pushEntry(item);
-  } else if (Array.isArray(callAPaymentFacts) && callAPaymentFacts.length > 0) {
+    if (Array.isArray(p.unconditional)) for (const item of p.unconditional) pushEntry(item, "either_way");
+    if (Array.isArray(p.conditional)) for (const item of p.conditional) pushEntry(item, "if_signed");
+    if (Array.isArray(p.owed_anyway)) for (const item of p.owed_anyway) pushEntry(item, "owed_anyway");
+    if (Array.isArray(p.held_or_forfeited)) for (const item of p.held_or_forfeited) pushEntry(item, "held_or_forfeited");
+    if (Array.isArray(p.items)) for (const item of p.items) pushEntry(item);
+  }
+
+  if (Array.isArray(callAPaymentFacts) && callAPaymentFacts.length > 0) {
+    const PAY_STOP_WORDS = new Set([
+      "pay", "payment", "payments", "the", "and", "for", "of", "in", "to", "a", "an",
+      "you", "your", "if", "sign", "signed", "signing", "only", "paid", "either", "way",
+      "unconditional", "conditional", "lump", "sum", "additional", "extra", "amount", "total",
+      "weeks", "week",
+    ]);
+    const normTokens = (s: string): Set<string> => {
+      const tokens = s.toLowerCase().match(/[a-z]+/g) || [];
+      return new Set(tokens.filter((t) => t.length >= 3 && !PAY_STOP_WORDS.has(t)));
+    };
+    const sharesTokens = (aLabel: string, bLabel: string): boolean => {
+      const ta = normTokens(aLabel);
+      const tb = normTokens(bLabel);
+      for (const t of ta) {
+        if (tb.has(t)) return true;
+      }
+      return false;
+    };
+
+    const parsedCallA: NormalizedPaymentItem[] = [];
     for (const f of callAPaymentFacts) {
-      if (f?.key && f.key !== "payment_items" && !/^payment_items_\d+$/.test(f.key)) continue;
+      if (!f || (f.key && f.key !== "payment_items" && !/^payment_items_\d+$/.test(f.key))) continue;
       const parsed = parseCallAPaymentFact(f);
       if (!parsed) continue;
-      if (parsed.category === "owed_anyway") owedAnyway.push(parsed);
-      else if (parsed.category === "either_way") eitherWay.push(parsed);
-      else if (parsed.category === "if_signed") ifSignedItems.push(parsed);
-      else heldOrForfeited.push(parsed);
+      parsedCallA.push(parsed);
+    }
+
+    if (!hasStructuredItems) {
+      for (const parsed of parsedCallA) pushToBucket(parsed, false);
+    } else if (parsedCallA.length > 0) {
+      const matchedCallBIndices = new Set<number>();
+      const unmatchedCallA: NormalizedPaymentItem[] = [];
+
+      for (const caItem of parsedCallA) {
+        if (caItem.amount === null) continue;
+        let matchIdx = -1;
+        for (let i = 0; i < callBItems.length; i++) {
+          if (matchedCallBIndices.has(i)) continue;
+          const cbItem = callBItems[i];
+          if (cbItem.amount === null) continue;
+          if (Math.abs(caItem.amount - cbItem.amount) <= 1) {
+            if (cbItem.category === caItem.category || sharesTokens(caItem.label, cbItem.label)) {
+              matchIdx = i;
+              break;
+            }
+          }
+        }
+        if (matchIdx >= 0) {
+          matchedCallBIndices.add(matchIdx);
+        } else {
+          unmatchedCallA.push(caItem);
+        }
+      }
+
+      if (unmatchedCallA.length > 0) {
+        const categories: PaymentCategory[] = ["either_way", "if_signed", "owed_anyway", "held_or_forfeited"];
+        for (const cat of categories) {
+          const inCat = unmatchedCallA.filter((u) => u.category === cat);
+          if (!inCat.length) continue;
+          const unmatchedSum = inCat.reduce((acc, it) => acc + (it.amount ?? 0), 0);
+          const callBCatSum = callBItems
+            .filter((b) => b.category === cat && typeof b.amount === "number" && Number.isFinite(b.amount))
+            .reduce((acc, it) => acc + (it.amount as number), 0);
+          if (callBCatSum > 0 && Math.abs(callBCatSum - unmatchedSum) <= 1) continue;
+          for (const it of inCat) pushToBucket(it, false);
+        }
+      }
     }
   }
 
   const sumAmounts = (arr: NormalizedPaymentItem[]): number =>
     arr.reduce((acc, item) => acc + (typeof item.amount === "number" && Number.isFinite(item.amount) ? item.amount : 0), 0);
 
+  const activeIfSignedItems = ifSignedItems.filter((item) => !item.expired);
+  const expiredIfSignedItems = ifSignedItems.filter((item) => Boolean(item.expired));
+
   const eitherSumRaw = sumAmounts(eitherWay);
-  const condSumRaw = sumAmounts(ifSignedItems);
+  const condSumRaw = sumAmounts(activeIfSignedItems);
   const owedSumRaw = sumAmounts(owedAnyway);
+  const expiredSumRaw = sumAmounts(expiredIfSignedItems);
 
   let paidEitherWay = Math.round(eitherSumRaw);
   let conditionalAdded = Math.round(condSumRaw);
   let ifSigned = Math.round(eitherSumRaw + condSumRaw);
   const owedAnywayTotal = Math.round(owedSumRaw);
+  const hasExpiredConditional = expiredIfSignedItems.length > 0;
+  const expiredTotal = Math.round(expiredSumRaw);
 
   const hasAnyItemRows = eitherWay.length > 0 || ifSignedItems.length > 0 || owedAnyway.length > 0 || heldOrForfeited.length > 0;
   if (!hasAnyItemRows && p) {
@@ -265,9 +369,9 @@ export function summarizePayments(
     }
   }
 
-  const hasOfferPayments = eitherWay.length > 0 || ifSignedItems.length > 0 || (!hasAnyItemRows && p != null && (p.total_unconditional != null || p.total_if_signed != null));
+  const hasOfferPayments = eitherWay.length > 0 || activeIfSignedItems.length > 0 || (!hasAnyItemRows && p != null && (p.total_unconditional != null || p.total_if_signed != null));
   const hasOwedAnyway = owedAnyway.length > 0;
-  const hasAnyPayments = hasOfferPayments || hasOwedAnyway || heldOrForfeited.length > 0;
+  const hasAnyPayments = hasOfferPayments || hasOwedAnyway || heldOrForfeited.length > 0 || hasExpiredConditional;
 
   return {
     eitherWay,
@@ -281,6 +385,7 @@ export function summarizePayments(
     hasOfferPayments,
     hasOwedAnyway,
     hasAnyPayments,
+    ...(hasExpiredConditional ? { hasExpiredConditional: true, expiredTotal } : {}),
   };
 }
 

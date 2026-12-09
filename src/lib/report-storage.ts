@@ -26,6 +26,7 @@ export interface ReportInputs {
   howEnded?: string;
   market?: string;
   flagged?: string;
+  nc?: string;
   statutoryMin?: number;
   courtAwardLow?: number;
   courtAwardHigh?: number;

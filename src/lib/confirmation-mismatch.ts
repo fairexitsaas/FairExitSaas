@@ -1,4 +1,14 @@
 import type { Rows, RowSource } from "@/components/report/mismatch-row";
+import {
+  decimalToYearsAndMonths,
+  formatDuration,
+  formatDurationForMeta,
+  formatDurationValue,
+  hasExplicitYearsMonthsMeta,
+  parseDurationInput,
+  parseValidWholeInt,
+  toDecimalYears,
+} from "./duration";
 
 export interface ExtractedDocValue {
   value: number;
@@ -34,37 +44,35 @@ function parsePositiveNum(v: unknown): number | null {
 
 const CALENDAR_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
+function validIsoCalendar(y: number, m: number, d: number): string | null {
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 export function parseCalendarDate(v: unknown): string | null {
   const s = String(v ?? "").trim();
   if (!s) return null;
   const isoMatch = s.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  if (isoMatch) return validIsoCalendar(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   const mdyText = s.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
   if (mdyText) {
     const mi = CALENDAR_MONTHS.indexOf(mdyText[1].slice(0, 3).toLowerCase());
     if (mi >= 0) {
-      const y = Number(mdyText[3]);
-      const d = Number(mdyText[2]);
-      if (d >= 1 && d <= 31) return `${y}-${String(mi + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      return validIsoCalendar(Number(mdyText[3]), mi + 1, Number(mdyText[2]));
     }
   }
   const dmyText = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/);
   if (dmyText) {
     const mi = CALENDAR_MONTHS.indexOf(dmyText[2].slice(0, 3).toLowerCase());
     if (mi >= 0) {
-      const y = Number(dmyText[3]);
-      const d = Number(dmyText[1]);
-      if (d >= 1 && d <= 31) return `${y}-${String(mi + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      return validIsoCalendar(Number(dmyText[3]), mi + 1, Number(dmyText[1]));
     }
   }
   const slash = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (slash) {
-    const m = Number(slash[1]);
-    const d = Number(slash[2]);
-    const y = Number(slash[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    }
+    return validIsoCalendar(Number(slash[3]), Number(slash[1]), Number(slash[2]));
   }
   return null;
 }
@@ -349,6 +357,242 @@ export function buildMismatchRows(params: {
   }
 
   return rows;
+}
+
+export interface ExtractedDocYearsResult {
+  docYears: number;
+  docDisplay: string;
+  userYears: number;
+  userDisplay: string;
+  startIso: string;
+  endIso: string;
+  source: RowSource;
+  quote?: string;
+  where?: string;
+}
+
+/**
+ * Computes document service duration from valid hire/contract start date + last working day
+ * and detects a mismatch of >= 0.5 years against the user's entered duration.
+ * Never invents missing dates or defaults to today's clock.
+ */
+export function extractDocYearsOfService(params: {
+  facts?: RawFact[] | null;
+  checkRows?: Record<string, { status?: string | null; value?: unknown; user_value?: unknown; doc_value?: unknown; quote?: string | null; where?: string | null }> | null;
+  answers?: Record<string, unknown> | null;
+  isUS?: boolean;
+}): ExtractedDocYearsResult | null {
+  const { facts, checkRows, answers, isUS } = params;
+  const list = Array.isArray(facts) ? facts : [];
+  const a = answers || {};
+
+  let userYears: number | null = null;
+  if (hasExplicitYearsMonthsMeta(a)) {
+    const yInt = parseValidWholeInt(a.yearsWhole);
+    const mEmpty = a.months === "" || a.months === null || a.months === undefined;
+    const mInt = mEmpty ? (yInt !== null ? 0 : null) : parseValidWholeInt(a.months);
+    if (yInt !== null || (mInt !== null && mInt >= 0 && mInt <= 11)) {
+      userYears = toDecimalYears(yInt ?? 0, mInt ?? 0);
+    }
+  }
+  if (userYears === null && a.years !== undefined && a.years !== null && a.years !== "") {
+    userYears = parseDurationInput(a.years, { preserveLegacyDecimal: true })?.decimalYears ?? parsePositiveNum(a.years);
+  }
+  if (userYears === null || !Number.isFinite(userYears) || userYears < 0) return null;
+
+  const startPriority = (doc?: string) => (doc === "contract" ? 0 : doc === "agreement" ? 1 : doc === "letter" ? 2 : 3);
+  const startFacts = list
+    .filter((f) => f && (f.key === "contract_start" || f.key === "hire_date") && f.value != null && String(f.value).trim() !== "")
+    .sort((x, y) => startPriority(x.document) - startPriority(y.document));
+  const bestStartFact = startFacts.find((f) => Boolean(parseCalendarDate(f.value)));
+
+  const startCandidates = [
+    checkRows?.contract_start?.status ? checkRows.contract_start.value : checkRows?.contract_start?.doc_value,
+    checkRows?.hire_date?.status ? checkRows.hire_date.value : checkRows?.hire_date?.doc_value,
+    bestStartFact?.value,
+  ];
+  let startIso: string | null = null;
+  for (const c of startCandidates) {
+    const parsed = parseCalendarDate(c);
+    if (parsed) {
+      startIso = parsed;
+      break;
+    }
+  }
+
+  const endFacts = list
+    .filter((f) => f && f.key === "last_day" && f.value != null && String(f.value).trim() !== "")
+    .sort((x, y) => docPriority(x.document) - docPriority(y.document));
+  const bestEndFact = endFacts.find((f) => Boolean(parseCalendarDate(f.value)));
+
+  const endCandidates = [
+    checkRows?.last_day?.status ? checkRows.last_day.value : checkRows?.last_day?.doc_value,
+    bestEndFact?.value,
+  ];
+  let endIso: string | null = null;
+  for (const c of endCandidates) {
+    const parsed = parseCalendarDate(c);
+    if (parsed) {
+      endIso = parsed;
+      break;
+    }
+  }
+
+  if (!startIso || !endIso) return null;
+  const startMs = new Date(`${startIso}T12:00:00Z`).getTime();
+  const endMs = new Date(`${endIso}T12:00:00Z`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null;
+
+  const dy = (endMs - startMs) / (365.25 * 864e5);
+  if (Math.abs(userYears - dy) < 0.5) return null;
+
+  const docYears = Math.round(dy * 10) / 10;
+  const docParts = decimalToYearsAndMonths(dy);
+  const docDisplay = `About ${formatDuration(docParts.years, docParts.months)}`;
+  const isAns = a.years !== undefined && Math.abs(userYears - Number(a.years)) < 0.0005;
+  const userDisplay = isAns
+    ? formatDurationForMeta(userYears, a, "long") || `About ${userYears} years`
+    : formatDurationValue(userYears, undefined, undefined, "long") || `About ${userYears} years`;
+
+  return {
+    docYears,
+    docDisplay,
+    userYears,
+    userDisplay,
+    startIso,
+    endIso,
+    source: bestStartFact ? normalizeDocSource(bestStartFact.document, isUS) : ("contract" as RowSource),
+    quote: checkRows?.contract_start?.quote || bestStartFact?.quote || undefined,
+    where: checkRows?.contract_start?.where || bestStartFact?.where || undefined,
+  };
+}
+
+export interface ExtractedDocNonCompeteResult {
+  value: "yes" | "no";
+  display: string;
+  source: RowSource;
+  quote?: string;
+  where?: string;
+}
+
+const NC_KEYWORD_RE = /\b(?:non-?compet(?:e|ing|ition)?|covenant\s+not\s+to\s+compete)\b/i;
+const NC_WAIVED_RE =
+  /(?:\b(?:waiv|releas|terminat|supersed|extinguish|void|cancel|eliminat|nullif)(?:e|es|ed|ing)?\b[^.]{0,60}\b(?:non-?compet\w*|covenant\s+not\s+to\s+compete)\b|\b(?:non-?compet\w*|covenant\s+not\s+to\s+compete)\b[^.]{0,60}\b(?:waived|released|void|terminated|extinguished|superseded|cancelled|no\s+longer\s+(?:in\s+effect|apply|applies))\b)/i;
+const NC_AMBIGUOUS_RE = /\b(unclear|ambiguous|unknown|not\s+sure|unsure|cannot\s+tell|insufficient|maybe|uncertain|incomplete)\b/i;
+const NC_NEG_VAL_RE = /^(?:no|none|not|absent|missing)\b|not\s+mentioned|no\s+non-?compet|does\s+not\s+(?:contain|include|have)\b/i;
+const NC_POS_RE =
+  /(?:^yes\b|\b\d+\s*(?:month|mo|year|yr|week)s?\b|\b(?:reaffirm\w*|surviv\w*|remain(?:s|ing)?\s+in\s+(?:full\s+force|effect)|continues?\s+to\s+apply|bound\s+by|shall\s+not\s+compete|prohibit\w*|restrictive\s+covenant)\b)/i;
+
+function classifyNonCompeteFactClient(
+  f: RawFact,
+  requireKeyword: boolean,
+): "yes" | "no" | "waived" | "uncertain" | null {
+  if (!f || f.value === null || f.value === undefined) return null;
+  const valStr = String(f.value).trim();
+  if (!valStr) return null;
+  const quoteStr = String(f.quote || "").trim();
+  const combined = quoteStr ? `${valStr} ${quoteStr}` : valStr;
+
+  if (requireKeyword && !NC_KEYWORD_RE.test(combined)) return null;
+  if (NC_WAIVED_RE.test(combined)) return "waived";
+  if (NC_AMBIGUOUS_RE.test(valStr.toLowerCase())) return "uncertain";
+
+  const lowerVal = valStr.toLowerCase();
+  if (NC_NEG_VAL_RE.test(lowerVal)) {
+    if (
+      quoteStr &&
+      NC_KEYWORD_RE.test(quoteStr) &&
+      NC_POS_RE.test(quoteStr) &&
+      !NC_NEG_VAL_RE.test(quoteStr.toLowerCase()) &&
+      !NC_WAIVED_RE.test(quoteStr)
+    ) {
+      return "yes";
+    }
+    return "no";
+  }
+
+  if (
+    /^yes\b/i.test(lowerVal) ||
+    /\b\d+\s*(?:month|mo|year|yr|week)s?\b/i.test(valStr) ||
+    (!requireKeyword && /\b(reaffirm|remain\w*\s+in\s+(?:full\s+force|effect)|surviv|continues?\s+to\s+apply|prohibit)\b/i.test(valStr)) ||
+    (NC_KEYWORD_RE.test(combined) && NC_POS_RE.test(combined))
+  ) {
+    return "yes";
+  }
+
+  return "uncertain";
+}
+
+/**
+ * Combines non-compete evidence across contract / offer letter, separation agreement,
+ * and explicit non-compete reaffirmations without duplicating or inventing clauses.
+ */
+export function extractDocNonCompete(
+  facts: RawFact[] | undefined | null,
+  isUS?: boolean,
+): ExtractedDocNonCompeteResult | null {
+  const list = Array.isArray(facts) ? facts : [];
+  if (list.length === 0) return null;
+
+  const primary = list.filter((f) => f && f.key === "non_compete" && f.value != null && String(f.value).trim() !== "");
+  const secondary = list.filter(
+    (f) => f && (f.key === "other" || f.key === "contract_mentioned" || f.key === "promotion_terms") && f.value != null && String(f.value).trim() !== "",
+  );
+
+  const docOrder = (doc?: string) => (doc === "contract" ? 0 : doc === "agreement" ? 1 : doc === "letter" ? 2 : 3);
+  const sortFacts = (items: RawFact[]) => [...items].sort((a, b) => docOrder(a.document) - docOrder(b.document));
+
+  for (const f of sortFacts(primary)) {
+    if ((f.document === "agreement" || f.document === "letter") && classifyNonCompeteFactClient(f, false) === "waived") {
+      return {
+        value: "no",
+        display: "No",
+        source: normalizeDocSource(f.document, isUS),
+        quote: f.quote || undefined,
+        where: f.where || undefined,
+      };
+    }
+  }
+
+  const positives: RawFact[] = [];
+  const negatives: RawFact[] = [];
+
+  for (const f of sortFacts(primary)) {
+    const cls = classifyNonCompeteFactClient(f, false);
+    if (cls === "yes") positives.push(f);
+    else if (cls === "no") negatives.push(f);
+  }
+  for (const f of sortFacts(secondary)) {
+    if (classifyNonCompeteFactClient(f, true) === "yes") positives.push(f);
+  }
+
+  if (positives.length > 0) {
+    const lead = positives[0];
+    const bestQuoteFact = positives.find((p) => p.quote && String(p.quote).trim()) || lead;
+    const wheres = Array.from(new Set(positives.map((p) => String(p.where || "").trim()).filter(Boolean)));
+    const rawValStr = String(lead.value ?? "").trim();
+    const durationMatch = `${rawValStr} ${bestQuoteFact.quote || ""}`.match(/\b(\d+|eighteen|twelve|twenty[- ]?four|six)\s*(?:-\s*)?(month|year|week)s?\b/i);
+    return {
+      value: "yes",
+      display: durationMatch ? `Yes (${durationMatch[0]})` : "Yes",
+      source: normalizeDocSource(lead.document, isUS),
+      quote: bestQuoteFact.quote || undefined,
+      where: wheres.join(" · ") || lead.where || undefined,
+    };
+  }
+
+  if (negatives.length > 0 && primary.every((f) => classifyNonCompeteFactClient(f, false) === "no")) {
+    const neg = negatives[0];
+    return {
+      value: "no",
+      display: "No",
+      source: normalizeDocSource(neg.document, isUS),
+      quote: neg.quote || undefined,
+      where: neg.where || undefined,
+    };
+  }
+
+  return null;
 }
 
 export function parseOfferNumber(v: unknown): number | null {

@@ -1250,7 +1250,13 @@ function ReadyStep({ cs, caseId, words, onLawyer }: { cs: any; caseId: string; w
                 {(nb?.payments?.ifSigned != null || r.payments.total_if_signed != null) && (
                   <div className="flex justify-between gap-2 pt-1 font-bold text-[#062c55]">
                     <span>Total if you sign</span>
-                    <span>{money(Number(nb?.payments ? nb.payments.ifSigned : r.payments.total_if_signed), country)}</span>
+                    <span>
+                      {(r.payments.conditional || []).length > 0 &&
+                      (r.payments.conditional || []).every((item: any) => Boolean(item?.expired)) &&
+                      Number(nb?.payments ? nb.payments.paidEitherWay : r.payments.total_unconditional ?? 0) === 0
+                        ? "Offer expired (deadline passed)"
+                        : money(Number(nb?.payments ? nb.payments.ifSigned : r.payments.total_if_signed), country)}
+                    </span>
                   </div>
                 )}
               </div>

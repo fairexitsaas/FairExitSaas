@@ -30,6 +30,7 @@ import {
   buildMismatchRows,
   extractDocAge,
   extractDocAnnualPay,
+  extractDocYearsOfService,
   findUnresolvedMismatches,
   applySingleMismatchChoice,
   parseOfferNumber,
@@ -764,21 +765,34 @@ export default function CanadaReviewPage({
         setHasContractConflict(false);
       }
 
-      // 2b. Process Years of Service Conflict (contract start date vs typed years)
+      // 2b. Process Years of Service Conflict (hire / contract start date vs typed years)
+      const activeAnsYears = res?.answers || answers;
       const confYears = conflicts.find((c: any) => c.key === 'years');
+      const localYearsConflict = !confYears
+        ? extractDocYearsOfService({ facts, checkRows, answers: activeAnsYears, isUS: false })
+        : null;
       const yearsAlreadyResolved =
         yearsResolvedLocallyRef.current ||
         Boolean(checkRows.years?.status) ||
         Boolean(corrections.years);
-      if (confYears && !yearsAlreadyResolved) {
-        const activeAnsYears = res?.answers || answers;
-        setHasYearsConflict(true);
-        const dv = typeof confYears.document?.value === 'number' ? confYears.document.value : Number(confYears.document?.value);
-        setDocYearsValue(Number.isFinite(dv) ? dv : null);
-        setDocYearsDisplay(confYears.document?.display || (Number.isFinite(dv) ? formatDurationValue(dv, undefined, undefined, "long") : ""));
-        setDocYearsQuote(confYears.document?.quote || "");
-        setDocYearsWhere(confYears.document?.where || "");
-        setIntakeYearsDisplay(confYears.answers?.display || (activeAnsYears?.years != null ? formatDurationForMeta(activeAnsYears.years, activeAnsYears, "long") : ""));
+      const yearsConflictDetected = Boolean((confYears || localYearsConflict) && !yearsAlreadyResolved);
+      if (yearsConflictDetected) {
+        if (confYears) {
+          setHasYearsConflict(true);
+          const dv = typeof confYears.document?.value === 'number' ? confYears.document.value : Number(confYears.document?.value);
+          setDocYearsValue(Number.isFinite(dv) ? dv : null);
+          setDocYearsDisplay(confYears.document?.display || (Number.isFinite(dv) ? formatDurationValue(dv, undefined, undefined, "long") : ""));
+          setDocYearsQuote(confYears.document?.quote || "");
+          setDocYearsWhere(confYears.document?.where || "");
+          setIntakeYearsDisplay(confYears.answers?.display || (activeAnsYears?.years != null ? formatDurationForMeta(activeAnsYears.years, activeAnsYears, "long") : ""));
+        } else if (localYearsConflict) {
+          setHasYearsConflict(true);
+          setDocYearsValue(localYearsConflict.docYears);
+          setDocYearsDisplay(localYearsConflict.docDisplay);
+          setDocYearsQuote(localYearsConflict.quote || "");
+          setDocYearsWhere(localYearsConflict.where || "");
+          setIntakeYearsDisplay(localYearsConflict.userDisplay);
+        }
       } else {
         setHasYearsConflict(false);
       }
@@ -990,6 +1004,9 @@ export default function CanadaReviewPage({
             if (docOffVal) origVal = docOffVal;
             confirmed = false;
             userChanged = false;
+          }
+          if (item.id === 'years' && yearsConflictDetected) {
+            confirmed = false;
           }
           if (item.id === 'age' && mmRows.age && !resolvedMismatchKeysRef.current.has('age') && findMismatches({ age: mmRows.age }).length > 0) {
             confirmed = false;
@@ -1361,23 +1378,24 @@ export default function CanadaReviewPage({
         ((hasExplicitYearsMonthsMeta(answers) || hasExplicitYearsMonthsMeta(getReportInputs())) &&
           !String(rawChosen).includes(".")));
     const activeCaseId = caseId || cs?.id;
+    const numericYears = choice === "contract" && docYearsValue !== null
+      ? docYearsValue
+      : (parsedChosen?.decimalYears ?? NaN);
+    const payloadVal = parsedChosen?.hasExplicitMonths
+      ? String(rawChosen).trim()
+      : (Number.isFinite(numericYears) && numericYears >= 0 ? numericYears : chosenVal);
     if (activeCaseId) {
       setYearsConflictBusy(true);
       setYearsConflictError("");
       try {
         try {
-          await fairexit.resolveConflict(activeCaseId, 'years', choice === "contract" ? 'document' : 'answers');
+          await fairexit.resolveConflict(activeCaseId, 'years', choice === "contract" ? 'document' : 'answers', payloadVal);
         } catch (apiErr) {
           if (apiErr instanceof FairExitApiError && apiErr.status === 404) {
-            const numericYears = choice === "contract" && docYearsValue !== null
-              ? docYearsValue
-              : (parsedChosen?.decimalYears ?? NaN);
             await fairexit.saveReviewData(activeCaseId, {
               key: 'years',
               action: choice === 'contract' ? 'confirm' : 'change',
-              value: parsedChosen?.hasExplicitMonths
-                ? String(rawChosen).trim()
-                : (Number.isFinite(numericYears) && numericYears >= 0 ? numericYears : chosenVal),
+              value: payloadVal,
             });
           } else {
             throw apiErr;
@@ -1653,42 +1671,68 @@ export default function CanadaReviewPage({
   };
 
   const refreshAgeMismatchFromLastDay = (nextLastDay: string) => {
-    if (resolvedMismatchKeysRef.current.has("age") || !nextLastDay) return;
+    if (!nextLastDay) return;
     const snap = reviewContextRef.current;
     if (!snap) return;
     const updatedFacts = Array.isArray(snap.facts) ? [...snap.facts] : [];
-    const docAgeNext = extractDocAge(updatedFacts, false, nextLastDay);
-    const updatedRows = {
+    const updatedRows: Record<string, { status?: string | null; value?: unknown; user_value?: unknown; doc_value?: unknown }> = {
       ...(snap.checkRows || {}),
-      last_day: { ...(snap.checkRows?.last_day || {}), value: nextLastDay },
+      last_day: { ...(snap.checkRows?.last_day || {}), status: "confirmed", value: nextLastDay },
     };
-    const updatedMm = buildMismatchRows({
-      answers: snap.answers,
-      data: snap.data,
-      facts: updatedFacts,
-      checkRows: updatedRows,
-      conflicts: snap.conflicts,
-      isUS: false,
-    });
-    setMismatchRows((prev) => {
-      const next = { ...prev };
-      if (updatedMm.age) next.age = updatedMm.age;
-      else delete next.age;
-      return next;
-    });
-    if (docAgeNext) {
-      const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === "age"
-            ? {
-                ...it,
-                originalDocumentValue: String(docAgeNext.value),
-                ...(hasAgeMm ? { confirmed: false } : {}),
-              }
-            : it
-        )
-      );
+
+    if (!resolvedMismatchKeysRef.current.has("age")) {
+      const docAgeNext = extractDocAge(updatedFacts, false, nextLastDay);
+      const updatedMm = buildMismatchRows({
+        answers: snap.answers,
+        data: snap.data,
+        facts: updatedFacts,
+        checkRows: updatedRows,
+        conflicts: snap.conflicts,
+        isUS: false,
+      });
+      setMismatchRows((prev) => {
+        const next = { ...prev };
+        if (updatedMm.age) next.age = updatedMm.age;
+        else delete next.age;
+        return next;
+      });
+      if (docAgeNext) {
+        const hasAgeMm = Boolean(updatedMm.age && findMismatches({ age: updatedMm.age }).length > 0);
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === "age"
+              ? {
+                  ...it,
+                  originalDocumentValue: String(docAgeNext.value),
+                  ...(hasAgeMm ? { confirmed: false } : {}),
+                }
+              : it
+          )
+        );
+      }
+    }
+
+    if (!yearsResolvedLocallyRef.current && !updatedRows.years?.status) {
+      const nextYrs = extractDocYearsOfService({
+        facts: updatedFacts,
+        checkRows: updatedRows,
+        answers: snap.answers,
+        isUS: false,
+      });
+      if (nextYrs) {
+        setHasYearsConflict(true);
+        setDocYearsValue(nextYrs.docYears);
+        setDocYearsDisplay(nextYrs.docDisplay);
+        setDocYearsQuote(nextYrs.quote || "");
+        setDocYearsWhere(nextYrs.where || "");
+        setIntakeYearsDisplay(nextYrs.userDisplay);
+        setYearsConflictChoice(null);
+        setItems((prev) =>
+          prev.map((it) => (it.id === "years" ? { ...it, confirmed: false } : it))
+        );
+      } else {
+        setHasYearsConflict(false);
+      }
     }
   };
 
