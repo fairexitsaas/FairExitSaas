@@ -49,7 +49,9 @@ function loadPrompt(key: PromptKey): CachedPrompt {
   }
   const filePath = resolvePromptPath(key)
   const raw = fs.readFileSync(filePath, 'utf8')
-  const sha256 = crypto.createHash('sha256').update(raw).digest('hex')
+  // Normalize CRLF -> LF so Windows and POSIX produce identical prompt SHA-256 hashes.
+  const normalizedRaw = raw.replace(/\r\n/g, '\n')
+  const sha256 = crypto.createHash('sha256').update(normalizedRaw).digest('hex')
 
   // Extract the system prompt body, excluding trailing engineer NOTES or CHANGES
   let body = raw
@@ -84,7 +86,8 @@ export function promptSha256(which?: 'A1' | 'A' | 'A2' | 'B'): string {
  */
 export function systemPromptCallA(j: Jurisdiction): string {
   const { body } = loadPrompt('A1')
-  return body
+  const withR_E = body + '\n\n R-E. Career coach, résumé service, or outplacement credits paid directly to a third-party provider are non-cash benefits (not cash paid to the person); do not include them as cash payments in totals.'
+  return withR_E
     .split('{jurisdiction.words.letter}').join(j.words.letter)
     .split('{jurisdiction.words.contract}').join(j.words.contract)
 }
@@ -102,7 +105,10 @@ export function systemPromptCallA2(): string {
  * Generates the complete report JSON.
  */
 export function systemPromptCallB(): string {
-  return loadPrompt('B').body
+  return (
+    loadPrompt('B').body +
+    '\n\nNon-cash third-party benefits: do not count career coach, résumé service, or outplacement credits paid directly to a provider as cash paid to the employee in payment totals.'
+  )
 }
 
 /**

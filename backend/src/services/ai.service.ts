@@ -12,6 +12,7 @@ import { documentService } from './document.service'
 import { caseService } from './case.service'
 import { systemPromptCallA, systemPromptCallA2, systemPromptCallB, promptSha256 } from '../fairexit/prompts'
 import { mockCallA, mockCallA2, mockCallB } from '../fairexit/mocks'
+import { parseDate, parseDays } from '../fairexit/values'
 import type { CaseRow, CaseDocumentRow, CallAOutput, CallA2Output, DocKind } from '../fairexit/types'
 import type { Jurisdiction } from '../fairexit/jurisdictions'
 
@@ -184,10 +185,10 @@ export const aiService = {
         })
         out = r.json
         await record(c.id, 'A2', { status: 'ok', model: r.model, usage: r.usage, durationMs: r.durationMs, output: { key: input.key, ...out } })
-        return sanitizeA2(out, input.person_value)
+        return sanitizeA2(out, input.person_value, input.key)
       }
       await record(c.id, 'A2', { status: 'ok', model: 'mock', durationMs: Date.now() - started, output: { key: input.key, ...out } })
-      return sanitizeA2(out, input.person_value)
+      return sanitizeA2(out, input.person_value, input.key)
     } catch (err) {
       await record(c.id, 'A2', { status: 'error', error: (err as Error).message, durationMs: Date.now() - started })
       throw err
@@ -227,25 +228,78 @@ export const aiService = {
   },
 }
 
-function sanitizeA2(o: Partial<CallA2Output>, personValue?: unknown): CallA2Output {
+const A2_MONEY_KEYS = new Set(['offer_amount', 'bonus_amount', 'pay', 'annual_pay', 'base_salary', 'pay_rate'])
+const A2_PERIODIC_PAY_RE = /\b(per\s*hour|\/\s*h(?:ou)?r|hourly|per\s*week|\/\s*wk|weekly|per\s*month|\/\s*mo|monthly|bi-?weekly|semi-?monthly|per\s*day|daily)\b/i
+
+function sanitizeA2(o: Partial<CallA2Output>, personValue?: unknown, key?: string): CallA2Output {
   let found: unknown = o.found_value ?? null
   let matches = !!o.matches_person
   let confidence: 'high' | 'low' = o.confidence === 'high' ? 'high' : 'low'
-  // Round 5 #9: "Look again" must agree with its own quote. If the quote contains exactly one dollar
-  // amount and the stated value is a different number, trust the quote; if it has several, lower confidence.
-  const quote = typeof o.quote === 'string' ? o.quote : ''
-  const foundNum = typeof found === 'number' ? found : typeof found === 'string' && /^\s*\$?\s*[0-9][0-9,]*(\.\d+)?\s*$/.test(found) ? parseFloat(found.replace(/[$,\s]/g, '')) : null
+  const quote = typeof o.quote === 'string' ? o.quote.trim() : ''
+  const normKey = String(key || '').trim()
+  const isPayKey = normKey === 'pay' || normKey === 'annual_pay' || normKey === 'base_salary' || normKey === 'pay_rate'
+  const isMoneyKey = !normKey || A2_MONEY_KEYS.has(normKey) || /^payment_items(_\d+)?$/.test(normKey)
+  const isDayKey = normKey === 'days_to_decide' || normKey === 'advance_notice' || normKey === 'take_back'
+
+  // Round 5 #9: "Look again" must agree with its own quote. Never return an unquoted assertion as high-confidence match.
+  if (matches && !quote && found !== null) {
+    confidence = 'low'
+    matches = false
+  }
+
+  // Round 5 #9 (Pay period): never let periodic quote (e.g. $1,500/wk) overwrite converted annual pay ($78,000),
+  // and only use dollar-quote substitution on actual monetary keys.
+  const foundNum = typeof found === 'number'
+    ? found
+    : typeof found === 'string' && /^\s*\$?\s*[0-9][0-9,]*(\.\d+)?\s*$/.test(found)
+      ? parseFloat(found.replace(/[$,\s]/g, ''))
+      : null
   const quoted = Array.from(new Set(Array.from(quote.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d+)?)/g)).map((m) => parseFloat(m[1].replace(/,/g, '')))))
-  if (foundNum !== null && quoted.length > 0 && !quoted.some((q) => Math.abs(q - foundNum) < 0.5)) {
-    if (quoted.length === 1) {
+  if (isMoneyKey && foundNum !== null && quoted.length > 0 && !quoted.some((q) => Math.abs(q - foundNum) < 0.5)) {
+    const quoteIsPeriodicPay = isPayKey && A2_PERIODIC_PAY_RE.test(quote)
+    const periodicFactor = quoteIsPeriodicPay && quoted.length === 1
+      ? (/bi-?weekly/i.test(quote) ? 26 : /semi-?monthly/i.test(quote) ? 24 : /week|wk/i.test(quote) ? 52 : /month|mo\b/i.test(quote) ? 12 : /hour|hr/i.test(quote) ? 2080 : /day|daily/i.test(quote) ? 260 : 1)
+      : 1
+    const annualizedFromQuote = quoteIsPeriodicPay && quoted.length === 1 ? Math.round(quoted[0] * periodicFactor) : null
+    if (annualizedFromQuote && Math.abs(annualizedFromQuote - foundNum) <= 2) {
+      const pv = typeof personValue === 'number' ? personValue : typeof personValue === 'string' ? parseFloat(personValue.replace(/[$,\s]/g, '')) : NaN
+      if (Number.isFinite(pv)) matches = Math.abs(pv - foundNum) <= 2 || Math.abs(pv - quoted[0]) <= 2
+    } else if (quoted.length === 1 && !quoteIsPeriodicPay) {
       found = quoted[0]
       const pv = typeof personValue === 'number' ? personValue : typeof personValue === 'string' ? parseFloat(personValue.replace(/[$,\s]/g, '')) : NaN
       if (Number.isFinite(pv)) matches = Math.abs(pv - quoted[0]) < 0.5
+    } else if (quoteIsPeriodicPay && annualizedFromQuote && foundNum === quoted[0]) {
+      if (normKey !== 'pay_rate') found = annualizedFromQuote
     } else {
       confidence = 'low'
       matches = false
     }
   }
+
+  // Round 5 #9 (Days vs Date & Take-back consistency): never read a calendar date ("October 28, 2026") as days;
+  // flag if found_value and quoted day count contradict.
+  if (isDayKey && found !== null && found !== undefined && quote) {
+    const dayMatches = Array.from(quote.matchAll(/\b(\d+|seven|twenty[- ]one|forty[- ]five)\s*(?:calendar\s+|business\s+|working\s+)?days?\b/gi))
+    if (normKey !== 'take_back' && typeof found === 'string' && parseDays(found) === null && parseDate(found) !== null && dayMatches.length === 0) {
+      found = null
+      confidence = 'low'
+      matches = false
+    } else if (dayMatches.length === 1) {
+      const qDays = parseDays(dayMatches[0][0])
+      const fDays = parseDays(found)
+      if (qDays !== null && fDays !== null && qDays !== fDays) {
+        if (!A2_PERIODIC_PAY_RE.test(quote)) {
+          found = normKey === 'take_back' ? `${qDays} days` : qDays
+          const pv = parseDays(personValue)
+          matches = pv !== null ? pv === qDays : false
+        } else {
+          confidence = 'low'
+          matches = false
+        }
+      }
+    }
+  }
+
   return {
     found_value: found as CallA2Output['found_value'],
     quote: o.quote ?? null,

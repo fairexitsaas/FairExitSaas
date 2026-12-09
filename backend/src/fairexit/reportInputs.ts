@@ -9,7 +9,7 @@
 import { buildJurisdiction, codeFromAnswers, normalizeCode, Jurisdiction } from './jurisdictions'
 import { estimate, marketAdjust, getRule, RULES_VERSION, TableRow } from './severanceRules'
 import { regionRulesFor, sourcesFor, latestCheckedDate } from './regionData'
-import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS, resolveRoleOption } from './checkPage'
+import { CheckCtx, confirmedValue, exportConfirmedFacts, isGroupLayoff, ROLE_OPTIONS, resolveRoleOption } from './checkPage'
 import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
 import { fmtMoney, parseDate, parseWeeks, resolveValidTimeZone, yearsBetween } from './values'
@@ -78,10 +78,13 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
   const confirmedAge = ctx ? num(confirmedValue(ctx, 'age')) : null
   const confirmedPay = ctx ? num(confirmedValue(ctx, 'pay')) : null
   const confirmedYears = ctx ? (num(confirmedValue(ctx, 'years')) ?? confirmedDocYears(ctx)) : null
-  const resolvedRole = resolveRoleOption(a)
-  const role = a.roleLabel || resolvedRole?.label || null
-  const roleKey = a.roleKey || resolvedRole?.key || null
-  const roleFactor = num(a.roleFactor ?? a.roleF) ?? resolvedRole?.factor ?? null
+  const confirmedRoleRaw = ctx ? confirmedValue(ctx, 'role') : null
+  const resolvedRole = confirmedRoleRaw
+    ? resolveRoleOption({ roleLabel: confirmedRoleRaw, role: confirmedRoleRaw }) || resolveRoleOption(a)
+    : resolveRoleOption(a)
+  const role = resolvedRole?.label || a.roleLabel || null
+  const roleKey = resolvedRole?.key || a.roleKey || null
+  const roleFactor = resolvedRole?.factor ?? num(a.roleFactor ?? a.roleF) ?? null
   const extras = Object.entries((c.country === 'US' ? a.comp : a.pay) || {}).filter(([, v]) => !!v).map(([k]) => k)
   const confirmedRows = ctx ? exportConfirmedFacts(ctx).rows : {}
   const allFacts = (ctx?.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
@@ -95,6 +98,15 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
   const yearsText = yearsVal != null
     ? (matchesAnswersYears ? formatDurationForMeta(yearsVal, a, 'long') : formatDurationValue(yearsVal, undefined, undefined, 'long'))
     : null
+  const confStr = (k: string) => {
+    if (!ctx) return null
+    const v = confirmedValue(ctx, k)
+    return v != null && String(v).trim() !== '' ? String(v).trim() : null
+  }
+  const confEnded = confStr('ended') || a.reason || a.ended
+  const confSignBy = confStr('sign_by') || a.sign_by || null
+  const confLastDay = confStr('last_day') || a.last_day || null
+  const usGroupOk = isGroupLayoff(a)
   return {
     [j.words.region]: j.name,
     age: confirmedAge ?? num(a.age),
@@ -115,13 +127,32 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
     ...(roleFactor != null ? { role_factor: roleFactor } : {}),
     union: a.union || null,
     employer_size: c.country === 'US' ? a.empsize || null : a.payroll ? `payroll over $2.5M: ${a.payroll}` : null,
-    how_it_ended: ENDED[String(a.reason || a.ended)] || a.reason || a.ended || null,
+    how_it_ended: ENDED[String(confEnded)] || confEnded || null,
     signed_yet: normalizeSignedYet(a),
     similar_jobs: SIMILAR_JOBS[String(a.market)] || a.market || null,
     federal: c.country === 'CA' ? a.federal || 'no' : undefined,
+    ...(confSignBy ? { sign_by: confSignBy } : {}),
+    ...(confLastDay ? { last_day: confLastDay } : {}),
     ...(c.country === 'US'
-      ? { others_laid_off: a.others || null, advance_notice: a.notice || null, release: a.release || null, days_to_decide: a.deadline || null, told_to_see_attorney: a.advise || null, age_list: a.list || null, take_back: a.revoke || null, non_compete: a.nc || null, promised_in_writing: a.promise || null }
-      : { contract_clause: a.clause || null, contract_history: a.contract || null, reemployed: a.reemployed || null, red_flag: a.redflag || null }),
+      ? {
+          others_laid_off: usGroupOk ? (a.others || null) : (a.others === 'me' ? 'me' : null),
+          advance_notice: confStr('advance_notice') ?? a.notice ?? null,
+          release: confStr('release_required') ?? a.release ?? null,
+          days_to_decide: confStr('days_to_decide') ?? a.deadline ?? null,
+          told_to_see_attorney: confStr('attorney_line') ?? a.advise ?? null,
+          age_list: usGroupOk ? (confStr('age_list') ?? a.list ?? null) : null,
+          take_back: confStr('take_back') ?? a.revoke ?? null,
+          non_compete: confStr('non_compete') ?? a.nc ?? null,
+          promised_in_writing: a.promise || null,
+        }
+      : {
+          contract_clause: confStr('min_only_clause') ?? a.clause ?? null,
+          contract_history: a.contract || null,
+          reemployed: a.reemployed || null,
+          red_flag: a.redflag || null,
+          ...(confStr('working_notice_weeks') ? { working_notice_weeks: num(confStr('working_notice_weeks')) } : {}),
+          ...(confStr('notice_weeks') ? { notice_weeks: num(confStr('notice_weeks')) } : {}),
+        }),
     raw: a,
   }
 }
@@ -131,6 +162,9 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
   const years = num(confirmedValue(ctx, 'years')) ?? confirmedDocYears(ctx) ?? base.years
   const age = num(confirmedValue(ctx, 'age')) ?? base.age
   const salary = num(confirmedValue(ctx, 'pay')) ?? base.salary
+  const confirmedRoleRaw = confirmedValue(ctx, 'role')
+  const confirmedRoleOpt = confirmedRoleRaw ? resolveRoleOption({ roleLabel: confirmedRoleRaw, role: confirmedRoleRaw }) : undefined
+  const roleFactor = confirmedRoleOpt?.factor ?? base.roleFactor
   const allFacts = [...(c.call_a?.facts || []), ...(ctx.callA?.facts || [])]
   const letterPaysEsaSeverance = allFacts.some((f) => {
     if (f.key !== 'severance_weeks' || f.value == null) return false
@@ -142,7 +176,7 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
   })
   const payrollGlobal = letterPaysEsaSeverance ? Math.max(base.payrollGlobal || 0, 2500000) : base.payrollGlobal
   const payrollUnknown = !letterPaysEsaSeverance && base.payrollUnknown
-  const inp = { ...base, years, age, salary, payrollGlobal, payrollUnknown }
+  const inp = { ...base, years, age, salary, roleFactor, payrollGlobal, payrollUnknown }
   const rule = getRule(j.code)
   const est = estimate(j.code, inp)
   const calcInputs = { years, pay: salary, age }
@@ -162,11 +196,18 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
       }
     }
     // New Jersey only: +4 weeks when the employer gave less than 90 days' notice (NJ WARN).
+    // Includes confirmed advance_notice days as well as working_notice_weeks when notice is worked.
     let njShortNoticeWeeks = 0
     let noticeDays: number | null = null
     if (j.code === 'US-NJ') {
       const confirmedNotice = num(confirmedValue(ctx, 'advance_notice'))
-      noticeDays = confirmedNotice ?? ({ none: 0, wk: 10, mid: 35, full: 60 } as Record<string, number>)[String(c.answers?.notice)] ?? null
+      const rawWorkedNJ = num(confirmedValue(ctx, 'working_notice_weeks')) ?? num(c.answers?.working_notice_weeks)
+      const workedDaysNJ = rawWorkedNJ !== null && rawWorkedNJ >= 0 ? Math.round(rawWorkedNJ * 7) : null
+      noticeDays =
+        confirmedNotice ??
+        workedDaysNJ ??
+        ({ none: 0, wk: 10, mid: 35, full: 60 } as Record<string, number>)[String(c.answers?.notice)] ??
+        null
       if (noticeDays !== null && noticeDays < 90) njShortNoticeWeeks = 4
     }
     const totalWeeks = st.weeks + njShortNoticeWeeks
@@ -203,16 +244,22 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
     arithmetic = `${j.statute_short} notice ${fmtW(st.terminationWeeks)} weeks − ${fmtW(sub)} weeks you worked = ${fmtW(terminationWeeks)} weeks still due as pay.`
   }
   const stillDueWeeks = terminationWeeks + st.severanceWeeks
-  // Working notice counts toward the legal minimum (it is how the minimum was met), so the stated
-  // minimum is the full entitlement, never $0. What is still due as pay is kept separately.
-  const weeks = st.terminationWeeks + st.severanceWeeks
+  const isNovaScotia = j.code === 'CA-NS'
+  // Round 5 #8: Nova Scotia ONLY — working notice counts toward meeting the statutory minimum,
+  // so the statutory minimum never becomes $0; keep still-due amount separate. Preserve all other
+  // Canadian jurisdictions' existing calculation unchanged.
+  const weeks = isNovaScotia ? (st.terminationWeeks + st.severanceWeeks) : stillDueWeeks
+  if (isNovaScotia && worked && worked > 0) {
+    const sub = Math.min(worked, st.terminationWeeks)
+    const fmtW = (n: number) => String(Number(n.toFixed(2)))
+    arithmetic = `${j.statute_short} statutory minimum: ${fmtW(weeks)} weeks (${fmtMoney(Math.round(weekly * weeks), 'CA')}). You worked ${fmtW(sub)} weeks' notice; ${fmtW(stillDueWeeks)} weeks (${fmtMoney(Math.round(weekly * stillDueWeeks), 'CA')}) still due as pay.`
+  }
   const minimum = {
     weeks,
     terminationWeeks,
     severanceWeeks: st.severanceWeeks,
     amount: Math.round(weekly * weeks),
-    still_due_weeks: stillDueWeeks,
-    still_due_amount: Math.round(weekly * stillDueWeeks),
+    ...(isNovaScotia ? { still_due_weeks: stillDueWeeks, still_due_amount: Math.round(weekly * stillDueWeeks) } : {}),
     statute_short: j.statute_short,
     table: tableText(rule.terminationTable) + (rule.severance ? `; severance pay: ${rule.severance.perYearWeeks} week per year, max ${rule.severance.maxWeeks} weeks, if ${rule.severance.minYears}+ years and payroll of $2.5 million or more` : '') + (rule.strategy === 'federalCA' ? '; severance pay: greater of 2 days per completed year or 5 days, after 12 months' : ''),
     notice_before_worked_weeks: worked && worked > 0 ? st.terminationWeeks : undefined,
@@ -313,9 +360,10 @@ export function buildCallBInput(c: CaseRow, ctx: CheckCtx) {
   const { minimum, range, engine } = buildMinimumAndRange(c, ctx, j)
   const confirmedFacts = exportConfirmedFacts(ctx)
   const allFacts = (ctx.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
+  const overlaidCallAFacts = overlayConfirmedPaymentRows(allFacts, confirmedFacts.rows as Record<string, any>)
   const resolvedOffer = resolveOfferAndPayments({
     confirmedOfferRow: (confirmedFacts.rows as Record<string, any>).offer_amount,
-    callAFacts: overlayConfirmedPaymentRows(allFacts, confirmedFacts.rows as Record<string, any>),
+    callAFacts: overlaidCallAFacts,
     fallbackAnswerOffer: c.answers?.offer,
   })
   if (!resolvedOffer.isUserOverride && resolvedOffer.offerAmount !== null && resolvedOffer.payments.hasOfferPayments) {
@@ -344,7 +392,7 @@ export function buildCallBInput(c: CaseRow, ctx: CheckCtx) {
     answers: answersForPrompt(c, j, ctx),
     ...(customerTimezone ? { timezone: customerTimezone } : {}),
     contract: c.contract_status || 'missing',
-    call_a: c.call_a,
+    call_a: c.call_a ? { ...c.call_a, facts: overlaidCallAFacts } : { facts: overlaidCallAFacts, missing: [] },
     confirmed_facts: confirmedFacts,
     minimum,
     ...(j.country === 'CA' && range ? { range } : {}),

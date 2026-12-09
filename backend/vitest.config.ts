@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     env: {
       AI_MODE: 'mock',
+      EMAIL_MODE: 'mock',
       NODE_ENV: 'test',
     },
   },

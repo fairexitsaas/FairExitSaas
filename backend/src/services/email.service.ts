@@ -285,6 +285,19 @@ async function send(
   }
 }
 
+export function resolveReportEmailBaseUrl(): string {
+  const candidates = [env.APP_WEB_URL, env.PUBLIC_SITE_URL]
+    .map((u) => String(u || '').trim())
+    .filter(Boolean)
+  const isProd = env.NODE_ENV === 'production'
+  const chosen = candidates.find((u) => {
+    if (/vercel\.app|fairexit\.com/i.test(u)) return false
+    if (isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(u)) return false
+    return true
+  })
+  return (chosen || 'https://fairexit.io').replace(/\/$/, '')
+}
+
 export const emailService = {
   send,
   setMockTransport(fn: typeof mockTransport) {
@@ -364,9 +377,8 @@ export const emailService = {
     const lawyerToken = dedicatedLawyerToken || (token && token.startsWith('fxl_') ? token : '') || token
 
     // Secure case-specific CTA link to /lawyer-request using URL fragment (#t=...) to prevent URL leakage
-    // Round 5 #10: email links always use the public site (fairexit.io), never a Vercel preview URL.
-    const candidates = [env.APP_WEB_URL, env.PUBLIC_SITE_URL].map((u) => String(u || '').trim()).filter(Boolean)
-    const appUrl = (candidates.find((u) => !/vercel\.app/i.test(u)) || 'https://fairexit.io').replace(/\/$/, '')
+    // Round 5 #10: email links always use the public site (fairexit.io), never a Vercel preview URL or legacy .com domain.
+    const appUrl = resolveReportEmailBaseUrl()
     const ctaUrl = lawyerToken
       ? `${appUrl}/lawyer-request?case=${c.id}#t=${encodeURIComponent(lawyerToken)}`
       : `${appUrl}/lawyer-request?case=${c.id}`
@@ -416,7 +428,17 @@ export const emailService = {
    * NEXT_STEPS_NOTIFY_EMAIL may hold several comma-separated addresses.
    */
   async nextStepsSignupAlert(params: { subject: string; text: string }): Promise<{ sent: boolean; reason?: string; error?: string }> {
-    const to = (env.NEXT_STEPS_NOTIFY_EMAIL || '').split(',').map((x) => x.trim()).filter(Boolean)
+    const seen = new Set<string>()
+    const to = (env.NEXT_STEPS_NOTIFY_EMAIL || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((addr) => {
+        if (!addr) return false
+        const key = addr.toLowerCase()
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
     if (!to.length) return { sent: false, reason: 'no_notify_email' }
     if (env.EMAIL_MODE !== 'live' && !mockTransport) return { sent: false, reason: 'email_mode_mock' }
     let failure: string | undefined

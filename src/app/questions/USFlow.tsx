@@ -156,6 +156,9 @@ export default function USFlow() {
       const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
       const yearsTextVal = formatDurationValue(yrsNum, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
       const selectedRole = resolveRoleOption(latest || state);
+      const effGroup = (latest?.groupLayoff ?? state.groupLayoff) as unknown;
+      const effOthers = (latest?.others ?? state.others) as unknown;
+      const skipGrpSave = shouldSkipUSGroupLayoffQuestions(effGroup, effOthers);
       const payload: Record<string, unknown> = {
         ...state,
         years: yrsNum,
@@ -168,6 +171,7 @@ export default function USFlow() {
         usState: state.usState || "California",
         state: state.usState || "California",
         ...(latest || {}),
+        ...(skipGrpSave ? { list: "" } : {}),
       };
       caseSaving.current = saveFreeCheck("US", payload)
         .then((id) => { setCaseId(id); return id; })
@@ -192,6 +196,9 @@ export default function USFlow() {
       const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
 
       const selectedRole = resolveRoleOption(state);
+      const cleanFullState = shouldSkipUSGroupLayoffQuestions(state.groupLayoff, state.others)
+        ? { ...state, list: "" }
+        : state;
       saveReportInputs({
         country: "US",
         state: state.usState || "California",
@@ -227,7 +234,7 @@ export default function USFlow() {
         noticeWeeks: 0,
         courtMonths: "—",
         signByDays: undefined,
-        fullState: state,
+        fullState: cleanFullState,
       });
 
       let id = caseId;
@@ -525,8 +532,34 @@ export default function USFlow() {
   }, [currentStep]);
 
   const handleAnswer = (key: string, value: any, extra?: Record<string, any>) => {
-    setState((prev) => ({ ...prev, [key]: value, ...(extra || {}) }));
-    setAnsweredFields((prev) => ({ ...prev, [key]: true }));
+    setState((prev) => {
+      const next = { ...prev, [key]: value, ...(extra || {}) };
+      if (key === "others" && value === "me") {
+        next.groupLayoff = "no";
+        next.list = "";
+      } else if (key === "others" && value !== "me" && prev.groupLayoff === "no") {
+        next.groupLayoff = "";
+      } else if (key === "groupLayoff" && normalizeUSGroupLayoffAnswer(value) === "no") {
+        next.others = "me";
+        next.list = "";
+      } else if (
+        key === "groupLayoff" &&
+        (normalizeUSGroupLayoffAnswer(value) === "yes" || normalizeUSGroupLayoffAnswer(value) === "unsure") &&
+        prev.others === "me"
+      ) {
+        next.others = "";
+      }
+      return next;
+    });
+    setAnsweredFields((prev) => {
+      const next = { ...prev, [key]: true };
+      if ((key === "others" && value === "me") || (key === "groupLayoff" && normalizeUSGroupLayoffAnswer(value) === "no")) {
+        next.list = false;
+      } else if (key === "groupLayoff" && normalizeUSGroupLayoffAnswer(value) !== "no" && state.others === "me") {
+        next.others = false;
+      }
+      return next;
+    });
   };
 
   const skipGroupQuestions = shouldSkipUSGroupLayoffQuestions(state.groupLayoff, state.others);
@@ -541,8 +574,11 @@ export default function USFlow() {
   }, [skipGroupQuestions, currentStep]);
 
   const isFieldVisible = (key: string): boolean => {
-    if (skipGroupQuestions && (key === "others" || key === "list")) {
-      return Boolean((state as Record<string, unknown>)[key]);
+    if (skipGroupQuestions && key === "list") {
+      return false;
+    }
+    if (skipGroupQuestions && key === "others") {
+      return state.others === "me";
     }
     if (currentStep === "step-results" || currentStep === "step-analyzing") {
       return true;
@@ -703,9 +739,11 @@ export default function USFlow() {
       );
     }
 
+    const skipGrp = shouldSkipUSGroupLayoffQuestions(state.groupLayoff, state.others);
+
     // 3. Age 40+ group program disclosure
     if (
-      state.others !== "me" &&
+      !skipGrp &&
       Number(state.age) >= 40 &&
       (isFieldVisible("list") || isFieldVisible("others") || isFieldVisible("ended")) &&
       (state.others === "50" ||
@@ -723,6 +761,7 @@ export default function USFlow() {
 
     // 4. WARN advance notice (site size 50+, employer 100+)
     if (
+      !skipGrp &&
       isFieldVisible("others") &&
       (state.others === "50" || state.ended === "mass" || state.ended === "closure") &&
       state.empsize === "big"
@@ -734,7 +773,7 @@ export default function USFlow() {
 
     // 5. State-specific rules
     if (isFieldVisible("usState") && state.usState) {
-      const justMe = state.others === "me" || shouldSkipUSGroupLayoffQuestions(state.groupLayoff);
+      const justMe = skipGrp;
       if (state.usState === "California") {
         list.push(
           justMe
@@ -817,7 +856,7 @@ export default function USFlow() {
       promise: true,
       deadline: true,
       advise: true,
-      list: !skipGrp || Boolean(s.list),
+      list: !skipGrp && Boolean(s.list),
       revoke: true,
       redflag: true,
       nc: true,

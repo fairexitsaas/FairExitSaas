@@ -21,7 +21,15 @@ export function engineInputs(answers: Record<string, any>) {
   const isPayrollUnknown =
     answers.payrollUnknown ??
     (!isPayrollYes && !isPayrollNo && !hasPayrollGlobal && (payrollStr === 'unsure' || payrollStr === 'not_sure' || payrollStr === 'not sure' || payrollStr === ''))
-  const isGroup = answers.groupLayoff === true || answers.groupLayoff === 'yes' || answers.reason === 'mass'
+  const grpStr = String(answers.groupLayoff ?? '').trim().toLowerCase()
+  const explicitIndividual =
+    answers.others === 'me' ||
+    answers.others_laid_off === 'me' ||
+    answers.groupLayoff === false ||
+    grpStr === 'no' ||
+    /^no\b.*just\s*me/i.test(grpStr) ||
+    answers.layoffType === 'individual'
+  const isGroup = !explicitIndividual && (answers.groupLayoff === true || grpStr === 'yes' || answers.reason === 'mass')
   let groupSize = num(answers.groupSize)
   if (!groupSize && answers.groupBand) {
     const bandMap: Record<string, number> = {
@@ -44,6 +52,11 @@ export function engineInputs(answers: Record<string, any>) {
     payrollGlobal: isPayrollYes ? 3000000 : (hasPayrollGlobal ? answers.payrollGlobal : 0),
     payrollUnknown: isPayrollUnknown,
     groupLayoff: isGroup,
+    individualTermination: explicitIndividual,
+    employerSize: String(answers.empsize ?? answers.employer_size ?? answers.employerSize ?? '').trim() || undefined,
+    others: String(answers.others ?? answers.others_laid_off ?? '').trim() || undefined,
+    ended: String(answers.ended ?? answers.reason ?? '').trim() || undefined,
+    layoffType: String(answers.layoffType ?? answers.layoff_type ?? '').trim() || undefined,
     groupSize,
     workforceQuarter,
     workforce: num(answers.workforce),

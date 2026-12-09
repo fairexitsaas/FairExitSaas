@@ -17,7 +17,7 @@ import * as CP from '../fairexit/checkPage'
 import { computeFreeResult } from '../fairexit/freeCheck'
 import { buildJurisdiction, normalizeCode, type Country } from '../fairexit/jurisdictions'
 import { buildCallBInput } from '../fairexit/reportInputs'
-import { summarizePayments } from '../fairexit/payments'
+import { summarizePayments, overlayConfirmedPaymentRows } from '../fairexit/payments'
 import {
   validateShape,
   ruleWarnings,
@@ -548,6 +548,7 @@ export const flowService = {
         const v = current()
         if (v === null || v === undefined || v === '') throw ApiError.unprocessable('There is no value to confirm. Use "change" (or answer the question) instead.')
         CP.setRow(ctx, key, v, 'confirmed')
+        CP.writeBackToAnswers(ctx, key, v)
         break
       }
       case 'answer': // "We need one more number" card
@@ -600,11 +601,27 @@ export const flowService = {
         break
       }
       case 'keep_mine': {
-        if (!o.pending) throw ApiError.conflict('Nothing to keep: change the value first')
-        const sl = o.pending.second_look
-        const docv = sl?.found_value !== null && sl?.found_value !== undefined ? CP.normalizeFoundValue(ctx, key, sl.found_value) : o.doc_value
-        const mine = o.pending.value
-        CP.setRow(ctx, key, mine, 'corrected', { user: mine, doc: docv })
+        let docv = o.doc_value
+        let mine: unknown
+        if (o.pending) {
+          const sl = o.pending.second_look
+          docv = sl?.found_value !== null && sl?.found_value !== undefined ? CP.normalizeFoundValue(ctx, key, sl.found_value) : o.doc_value
+          mine = body.value !== undefined ? coerce(body.value) : o.pending.value
+        } else if (body.value !== undefined) {
+          mine = coerce(body.value)
+        } else {
+          throw ApiError.conflict('Nothing to keep: change the value first')
+        }
+        if (docv === null || docv === undefined || CP.sameValue(mine, docv)) {
+          CP.setRow(ctx, key, mine, 'confirmed', { user: mine, ...(docv !== undefined ? { doc: docv } : {}) })
+        } else {
+          CP.setRow(ctx, key, mine, 'corrected', { user: mine, doc: docv })
+          if (body.agreed === true) {
+            const updatedRow = CP.rec(ctx, key)
+            updatedRow.change_ack = true
+            updatedRow.change_ack_at = new Date().toISOString()
+          }
+        }
         CP.writeBackToAnswers(ctx, key, mine)
         break
       }
@@ -715,7 +732,7 @@ export const flowService = {
     if (openMismatch) {
       throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
     }
-    CP.autoConfirmAll(ctx)
+    CP.autoConfirmAll(ctx, { skipPending: true })
     ctx.check.attested = true
     ctx.check.attested_at = new Date().toISOString()
     const saved = await saveCtx(c, ctx)
@@ -1028,9 +1045,11 @@ export const flowService = {
     const { _meta, ...rawReport } = rec.report
     const meta = this.renderMeta(c)
     const tz = resolveReportTimeZone(meta)
-    const callAPaymentFacts = Array.isArray(meta.input?.call_a?.facts)
-      ? meta.input.call_a.facts.filter((f: any) => f && (f.key === 'payment_items' || /^payment_items_\d+$/.test(String(f.key || ''))))
-      : []
+    const rawCallAFacts = Array.isArray(meta.input?.call_a?.facts) ? meta.input.call_a.facts : []
+    const overlaidFacts = overlayConfirmedPaymentRows(rawCallAFacts, (meta.input?.confirmed_facts?.rows || c.check_state?.rows || {}) as Record<string, any>)
+    const callAPaymentFacts = overlaidFacts.filter(
+      (f: any) => f && (f.key === 'payment_items' || /^payment_items_\d+$/.test(String(f.key || ''))),
+    )
     const shouldHydratePayments = Boolean((rawReport.payments && typeof rawReport.payments === 'object') || callAPaymentFacts.length > 0)
     const reconciledPayments = shouldHydratePayments
       ? summarizePayments(rawReport.payments || null, callAPaymentFacts)

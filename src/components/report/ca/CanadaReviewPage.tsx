@@ -7,7 +7,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
 import { ROLE_OPTIONS, resolveRoleOption } from "@/lib/roles";
-import { resolveDocumentOfferFromFacts } from "@/lib/payments";
+import { resolveDocumentOfferFromFacts, summarizePayments } from "@/lib/payments";
 import {
   formatDurationForMeta,
   formatDurationValue,
@@ -58,6 +58,7 @@ interface ReviewItem {
   isOptional?: boolean;
   citation?: string;
   hasOnlyChange?: boolean;
+  warningNote?: string;
   confirmed?: boolean;
   userChanged?: boolean;
   userChangeAck?: boolean;
@@ -367,6 +368,67 @@ export default function CanadaReviewPage({
   const [yearsConflictBusy, setYearsConflictBusy] = useState(false);
   const [yearsConflictError, setYearsConflictError] = useState("");
   const pendingSavesRef = useRef<Promise<unknown>[]>([]);
+  const inFlightChangeByKeyRef = useRef<Record<string, Promise<unknown>>>({});
+  const trackPendingSave = (p: Promise<unknown>, factKey?: string) => {
+    const safe = p.catch(() => null);
+    pendingSavesRef.current.push(safe);
+    if (factKey) inFlightChangeByKeyRef.current[factKey] = safe;
+    return safe;
+  };
+  const isBlankReviewValue = (val: string | undefined | null) => {
+    const s = String(val ?? "").trim().toLowerCase();
+    return (
+      !s ||
+      s === "—" ||
+      s === "-" ||
+      s === "not in your documents yet" ||
+      s === "not in your documents" ||
+      s === "not in your letter" ||
+      s === "not in your contract" ||
+      s === "not mentioned" ||
+      s === "not specified" ||
+      s === "not added" ||
+      s === "not answered"
+    );
+  };
+  const applyPaymentItemsToOffer = <
+    T extends {
+      id: string;
+      value: string;
+      offerBreakdown?: any;
+      userChanged?: boolean;
+      userChangeAck?: boolean;
+    },
+  >(
+    nextItems: T[],
+    forceUpdate = false,
+  ): T[] => {
+    const payFacts = nextItems
+      .filter((it) => /^payment_items_\d+$/.test(it.id) && it.value && !isBlankReviewValue(it.value))
+      .map((it) => ({ key: it.id, value: it.value }));
+    if (!payFacts.length) return nextItems;
+    const summary = summarizePayments(null, payFacts);
+    if (!summary.hasOfferPayments) return nextItems;
+    saveReportInputs({ offer: summary.ifSigned, offerSource: "document" });
+    return nextItems.map((it) => {
+      if (it.id !== "offerMoney") return it;
+      const hasOverride = !forceUpdate && (offerConflictChoice === "custom" || it.offerBreakdown?.isUserOverride || it.userChangeAck);
+      if (hasOverride) return it;
+      return {
+        ...it,
+        value: `$${summary.ifSigned.toLocaleString()}`,
+        offerBreakdown: {
+          paidEitherWay: summary.paidEitherWay,
+          conditionalAdded: summary.conditionalAdded,
+          ifSigned: summary.ifSigned,
+          owedAnywayTotal: summary.owedAnywayTotal,
+          hasOfferPayments: true,
+          hasConditionalSplit: summary.conditionalAdded > 0,
+          isUserOverride: false,
+        },
+      };
+    });
+  };
 
   // ══════════════════════════════════════════════════════════
   // Section 2: Missing numbers ("We need one more number")
@@ -1310,16 +1372,22 @@ export default function CanadaReviewPage({
       return;
     }
     const newConfirmed = !item?.confirmed;
-    setItems((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false } : i))
-    );
+    setItems((prev) => {
+      const updated = prev.map((i) =>
+        i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false } : i
+      );
+      return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
+    });
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId && newConfirmed) {
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
-      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).catch((err) => {
-        console.error("Failed to confirm item:", factKey, err);
-      });
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).catch((err) => {
+          console.error("Failed to confirm item:", factKey, err);
+        }),
+        factKey,
+      );
     }
   };
 
@@ -1330,16 +1398,14 @@ export default function CanadaReviewPage({
       return;
     }
     const activeCaseId = caseId || cs?.id;
+    let confirmAllRes: any = null;
     if (activeCaseId) {
       try {
         if (pendingSavesRef.current.length > 0) {
           const pending = pendingSavesRef.current.splice(0, pendingSavesRef.current.length);
           await Promise.allSettled(pending);
         }
-        if (!workingWeeksSaved && (!workingWeeks || workingWeeks === "0")) {
-          await fairexit.saveReviewData(activeCaseId, { key: 'working_notice_weeks', action: 'change', value: 0 });
-        }
-        await fairexit.saveReviewData(activeCaseId, { action: 'confirm_all' });
+        confirmAllRes = await fairexit.saveReviewData(activeCaseId, { action: 'confirm_all' });
       } catch (err) {
         console.error("Failed to confirm all:", err);
         setBuildError(toPlainReportErrorMessage(err));
@@ -1348,20 +1414,46 @@ export default function CanadaReviewPage({
       }
     }
 
+    const srvModel = confirmAllRes?.checkState || confirmAllRes?.reviewModel || confirmAllRes?.page;
+    const srvRows = new Map<string, any>();
+    if (Array.isArray(srvModel?.groups)) {
+      for (const g of srvModel.groups) {
+        for (const r of g?.rows || []) {
+          if (r?.key) srvRows.set(r.key, r);
+        }
+      }
+    }
+
     setItems((prev) =>
-      prev.map((item) => ({
-        ...item,
-        value:
-          item.id === "offerNoticeWorked" &&
-          (item.value === "Not in your documents yet" || !workingWeeks || workingWeeks === "0")
-            ? "None"
-            : item.value,
-        confirmed: true,
-        userChangeAck: item.userChanged ? true : item.userChangeAck,
-      }))
+      prev.map((item) => {
+        const factKey = CA_KEY_MAP[item.id] || item.id;
+        const srv = srvRows.get(factKey);
+        if (srv) {
+          const srvOk = srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
+          return {
+            ...item,
+            confirmed: srvOk,
+            userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : item.userChangeAck,
+          };
+        }
+        const blank = isBlankReviewValue(item.value);
+        const flagged = Boolean(
+          item.warningNote ||
+            item.showSecondLook ||
+            item.userChanged ||
+            (item.id === "age" && ageMismatch) ||
+            (item.id === "salary" && payMismatch) ||
+            (item.id === "offerMoney" && unresolvedOfferConflict) ||
+            (item.id === "contractLimit" && unresolvedContractConflict) ||
+            (item.id === "years" && unresolvedYearsConflict),
+        );
+        if (blank || flagged) return item;
+        return {
+          ...item,
+          confirmed: true,
+        };
+      })
     );
-    setWorkingWeeksSaved(true);
-    if (hasBonusQuestion) setBonusSaved(true);
     setConflictBlockNotice("");
     setBuildError("");
   };
@@ -1610,6 +1702,12 @@ export default function CanadaReviewPage({
         (item.isLegacyDecimal || parsedSavedYears.isLegacyDecimal),
     );
 
+    const backendInlineVal =
+      id === "years" && parsedSavedYears
+        ? (parsedSavedYears.hasExplicitMonths ? rawYearsInput : parsedSavedYears.decimalYears)
+        : formattedVal;
+    const activeCaseId = caseId || cs?.id;
+
     if (isChangedFromDoc) {
       setItems((prev) =>
         prev.map((i) =>
@@ -1628,9 +1726,16 @@ export default function CanadaReviewPage({
             : i
         )
       );
+      if (activeCaseId) {
+        const factKey = CA_KEY_MAP[id] || id;
+        trackPendingSave(
+          fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal }),
+          factKey,
+        );
+      }
     } else {
-      setItems((prev) =>
-        prev.map((i) =>
+      setItems((prev) => {
+        const updated = prev.map((i) =>
           i.id === id
             ? {
                 ...i,
@@ -1643,9 +1748,9 @@ export default function CanadaReviewPage({
                 userChangeAck: false,
               }
             : i
-        )
-      );
-      const activeCaseId = caseId || cs?.id;
+        );
+        return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
+      });
       if (activeCaseId) {
         if (id === 'province') {
           fairexit.changeJurisdiction(activeCaseId, 'CA', formattedVal).then((res) => {
@@ -1654,12 +1759,11 @@ export default function CanadaReviewPage({
             console.error('Failed to update jurisdiction via province card inline edit:', err);
           });
         } else {
-          const keyMap = CA_KEY_MAP;
-          const backendVal =
-            id === 'years' && parsedSavedYears
-              ? (parsedSavedYears.hasExplicitMonths ? rawYearsInput : parsedSavedYears.decimalYears)
-              : formattedVal;
-          fairexit.saveReviewData(activeCaseId, { key: keyMap[id] || id, action: 'change', value: backendVal }).catch(() => {});
+          const factKey = CA_KEY_MAP[id] || id;
+          trackPendingSave(
+            fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal }),
+            factKey,
+          );
           syncResolvedInlineItem(id, formattedVal === item.originalDocumentValue ? "doc" : "custom", rawYearsInput);
           if (id === 'offerLastDay') refreshAgeMismatchFromLastDay(formattedVal);
         }
@@ -1904,8 +2008,8 @@ export default function CanadaReviewPage({
         !parsedKeepYears.hasExplicitMonths &&
         (currentItem?.isLegacyDecimal || parsedKeepYears.isLegacyDecimal),
     );
-    setItems((prev) =>
-      prev.map((item) => {
+    setItems((prev) => {
+      const updated = prev.map((item) => {
         if (item.id !== id) return item;
         return {
           ...item,
@@ -1918,8 +2022,9 @@ export default function CanadaReviewPage({
           isEditingInline: false,
           showSecondLook: false,
         };
-      })
-    );
+      });
+      return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
+    });
     syncResolvedInlineItem(id, "custom", id === "years" ? rawKeep : keptFormatted);
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
@@ -1928,16 +2033,28 @@ export default function CanadaReviewPage({
       const backendKeepVal =
         id === "years" && parsedKeepYears
           ? (parsedKeepYears.hasExplicitMonths ? rawKeep.trim() : parsedKeepYears.decimalYears)
-          : rawKeep;
-      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendKeepVal }).catch(() => {});
+          : keptFormatted;
+      const prior = inFlightChangeByKeyRef.current[factKey] || Promise.resolve(null);
+      trackPendingSave(
+        prior.then(() =>
+          fairexit.saveReviewData(activeCaseId, {
+            key: factKey,
+            action: 'keep_mine',
+            value: backendKeepVal,
+            agreed: true,
+          }),
+        ),
+        factKey,
+      );
     }
   };
 
   const toggleUserChangeAck = (id: string) => {
+    const cur = items.find((i) => i.id === id);
+    const nextAck = !cur?.userChangeAck;
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const nextAck = !item.userChangeAck;
         return {
           ...item,
           userChangeAck: nextAck,
@@ -1945,6 +2062,14 @@ export default function CanadaReviewPage({
         };
       })
     );
+    const activeCaseId = caseId || cs?.id;
+    if (activeCaseId) {
+      const factKey = CA_KEY_MAP[id] || id;
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'ack_change', agreed: nextAck }),
+        factKey,
+      );
+    }
   };
 
   if (isDone) {

@@ -94,7 +94,12 @@ describe('Round 4 Part 4: Next steps sign-ups', () => {
       }
       vi.spyOn(dbModule, 'db').mockReturnValue(fake)
     }
-    beforeEach(() => { inserted = undefined; updated = undefined; mockDb() })
+    beforeEach(() => {
+      inserted = undefined
+      updated = undefined
+      mockDb()
+      emailService.setMockTransport(async () => ({ sent: true }))
+    })
     afterEach(() => { vi.restoreAllMocks(); emailService.setMockTransport(null) })
 
     it('stores everything the spec lists, with the consent text and a 12-month delete date', async () => {
@@ -149,6 +154,78 @@ describe('Round 4 Part 4: Next steps sign-ups', () => {
       expect(inserted.row).toMatchObject({ country: null, region_code: null })
       await expect(nextStepsService.signup({ ...valid, regionCode: 'Atlantis' } as any)).rejects.toThrow('Unknown province or state')
       await expect(nextStepsService.signup({ ...valid, regionCode: 'US-ZZ' } as any)).rejects.toThrow('Unknown province or state')
+    })
+
+    it('deduplicates accidental identical entries in NEXT_STEPS_NOTIFY_EMAIL while preserving multiple distinct recipients and separate valid submissions', async () => {
+      const sentTo: string[] = []
+      emailService.setMockTransport(async (to) => { sentTo.push(to); return { sent: true } })
+      const prev = env.NEXT_STEPS_NOTIFY_EMAIL
+      ;(env as any).NEXT_STEPS_NOTIFY_EMAIL = 'Sundeep@example.com, sundeep@example.com, riaz@example.com'
+      try {
+        await nextStepsService.signup({ ...valid, email: 'user1@example.com' } as any)
+        expect(sentTo).toEqual(['Sundeep@example.com', 'riaz@example.com'])
+        // A separate valid submission later still notifies both recipients cleanly
+        await nextStepsService.signup({ ...valid, email: 'user2@example.com' } as any)
+        expect(sentTo).toEqual([
+          'Sundeep@example.com',
+          'riaz@example.com',
+          'Sundeep@example.com',
+          'riaz@example.com',
+        ])
+      } finally {
+        ;(env as any).NEXT_STEPS_NOTIFY_EMAIL = prev
+      }
+    })
+
+    it('never triggers live emails in Vitest default mode, nor from clicks or admin stats/purge', async () => {
+      expect(process.env.EMAIL_MODE).toBe('mock')
+      emailService.setMockTransport(null)
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      const alertSpy = vi.spyOn(emailService, 'nextStepsSignupAlert')
+
+      // Even without a mockTransport, unmocked test mode does not dispatch via Resend
+      const prev = env.NEXT_STEPS_NOTIFY_EMAIL
+      const prevMode = env.EMAIL_MODE
+      ;(env as any).EMAIL_MODE = 'mock'
+      ;(env as any).NEXT_STEPS_NOTIFY_EMAIL = 'sundeep@example.com, riaz@example.com'
+      try {
+        await nextStepsService.signup({ ...valid, email: 'safe@example.com' } as any)
+        expect(fetchSpy).not.toHaveBeenCalled()
+        expect(alertSpy).toHaveBeenCalledTimes(1)
+
+        // Click tracking & admin ops never invoke nextStepsSignupAlert
+        const origFrom = (dbModule.db() as any).from
+        const mkQuery = () => {
+          const q: any = { order: () => q, range: async () => ({ data: [], error: null }) }
+          return q
+        }
+        const fakeAdminDb: any = {
+          from: (table: string) => {
+            if (table === 'next_steps_clicks') {
+              return {
+                insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'clk-1' }, error: null }) }) }),
+                select: mkQuery,
+              }
+            }
+            if (table === 'next_steps_signups') {
+              return {
+                ...origFrom(table),
+                select: mkQuery,
+                delete: () => ({ lt: () => ({ select: async () => ({ data: [], error: null }) }) }),
+              }
+            }
+            return origFrom(table)
+          },
+        }
+        vi.spyOn(dbModule, 'db').mockReturnValue(fakeAdminDb)
+        await nextStepsService.click({ source: 'footer' })
+        await nextStepsService.stats()
+        await nextStepsService.purgeExpired()
+        expect(alertSpy).toHaveBeenCalledTimes(1)
+      } finally {
+        ;(env as any).EMAIL_MODE = prevMode
+        ;(env as any).NEXT_STEPS_NOTIFY_EMAIL = prev
+      }
     })
   })
 

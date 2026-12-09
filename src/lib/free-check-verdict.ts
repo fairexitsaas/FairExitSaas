@@ -304,6 +304,7 @@ export function getUsVerdict(s: {
       -1,
     ]);
   } else if (
+    !justMe &&
     big &&
     (s.ended === "mass" || s.ended === "closure") &&
     s.others !== "50" &&

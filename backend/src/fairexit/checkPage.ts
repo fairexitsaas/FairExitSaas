@@ -11,7 +11,7 @@ import type { Country } from './jurisdictions'
 import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from './jurisdictions'
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
 import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, yearsBetweenStrict, calculateAgeOnDate, fmtMoney, fmtDate, isPlaceholderValue } from './values'
-import { summarizePayments } from './payments'
+import { summarizePayments, overlayConfirmedPaymentRows } from './payments'
 import {
   formatDuration,
   formatDurationForMeta,
@@ -194,8 +194,16 @@ function normMinOnly(s: string) {
 }
 function normTakeBack(s: string) {
   const t = low(s)
-  if (/not mentioned|missing|^no\b|none|absent/.test(t)) return 'not_mentioned'
-  if (/\d+\s*day|yes|revoke|revocation|change (your|their) mind/.test(t)) return 'yes'
+  if (
+    /\b(not mentioned|not included|not provided|missing|absent|none|irrevocable)\b/.test(t) ||
+    /\bno\s+(?:right|period|window|option)\s+to\s+(?:revok|rescind|withdraw|change)/i.test(t) ||
+    /\b(?:no|without|never|cannot|can't|does not|doesn't|do not|don't)\b[^.]{0,45}\b(?:revok|revocation|rescind|withdraw|change\s+(?:your|their)\s+mind)\b/i.test(t)
+  ) {
+    return 'not_mentioned'
+  }
+  if (/(\d+|seven)\s*(?:calendar\s+|business\s+)?days?|yes|revok(?:e|ation)|rescind|withdraw(?:\s+your)?\s+acceptance|change\s+(?:your|their)\s+mind/.test(t)) {
+    return 'yes'
+  }
   return s
 }
 function normAttorney(s: string) {
@@ -380,9 +388,10 @@ const CA_ROWS: RowDef[] = [
   },
   {
     key: 'province', group: 'you', label: 'Province', type: 'choice', source: 'answers',
-    options: Object.entries(CA_PROVINCES).map(([k, v]) => [k, v.name] as Opt),
-    fromAnswers: (a) => a.province || null, toAnswers: (v, a) => { a.province = v },
-    display: (v) => CA_PROVINCES[String(v)]?.name || String(v ?? ''),
+    options: [...Object.entries(CA_PROVINCES).map(([k, v]) => [k, v.name] as Opt), ['FED', 'Federal (Canada Labour Code)'] as Opt],
+    fromAnswers: (a) => (a.federal === 'yes' ? 'FED' : a.province) || null,
+    toAnswers: (v, a) => { a.province = v; a.federal = v === 'FED' ? 'yes' : 'no' },
+    display: (v) => (v === 'FED' ? 'Federal (Canada Labour Code)' : (CA_PROVINCES[String(v)]?.name || String(v ?? ''))),
   },
   { key: 'age', group: 'you', label: 'Age', type: 'number', source: 'answers', fromAnswers: (a) => num(a.age), toAnswers: (v, a) => { a.age = v } },
   {
@@ -424,13 +433,14 @@ const CA_ROWS: RowDef[] = [
     key: 'vacation_on_notice', group: 'offer', label: 'Vacation pay on that notice', type: 'choice', source: 'letter',
     options: [['paid', "Yes, it's paid"], ['not_paid', 'No, not paid'], ['not_mentioned', 'Not mentioned']], normalize: normVacation,
   },
-  { key: 'last_day', group: 'offer', label: 'Last day of work', type: 'date', source: 'letter' },
+  { key: 'last_day', group: 'offer', label: 'Last day of work', type: 'date', source: 'letter', toAnswers: (v, a) => { a.last_day = v } },
   {
     key: 'working_notice_weeks', group: 'offer', label: 'Notice you already worked', type: 'weeks', source: 'letter',
     ask: 'Did you keep working after they told you? How many weeks?', display: (v) => (Number(v) === 0 ? 'None' : `${fmtWeeksDisplay(v)} weeks`),
   },
   {
     key: 'sign_by', group: 'offer', label: 'Decide by', type: 'date', source: 'letter',
+    toAnswers: (v, a) => { a.sign_by = v },
     normalize: (raw, ctx) => {
       const d = parseDate(raw)
       if (d) return d
@@ -546,7 +556,7 @@ const US_ROWS: RowDef[] = [
     told: (a) => (a.nc && a.nc !== 'unsure' ? { v: a.nc, t: a.nc === 'yes' ? 'Yes' : 'No' } : null),
     toAnswers: (v, a) => { a.nc = v },
   },
-  { key: 'last_day', group: 'agr', label: 'Last day of work', type: 'date', source: 'agreement', ask: 'What was (or will be) your last day of work?' },
+  { key: 'last_day', group: 'agr', label: 'Last day of work', type: 'date', source: 'agreement', ask: 'What was (or will be) your last day of work?', toAnswers: (v, a) => { a.last_day = v } },
   // Prompt v0.6 added these Call A keys; shown only when the documents state them (not required).
   { key: 'final_pay_date', group: 'agr', label: 'Final pay date', type: 'date', source: 'agreement', required: () => false, onlyIfFound: true },
   { key: 'unused_vacation_payout', group: 'agr', label: 'Unused vacation or PTO paid out', type: 'text', source: 'agreement', required: () => false, onlyIfFound: true },
@@ -581,7 +591,20 @@ const US_ROWS: RowDef[] = [
 ]
 
 export function isGroupLayoff(a: Record<string, any>): boolean {
-  return a.others === '50' || a.ended === 'mass' || a.ended === 'closure' || a.groupLayoff === 'yes'
+  const g = String(a.groupLayoff ?? a.group_layoff ?? '').trim().toLowerCase()
+  if (
+    a.others === 'me' ||
+    a.others_laid_off === 'me' ||
+    g === 'no' ||
+    /^no\b.*just\s*me/i.test(g) ||
+    g === 'me' ||
+    g === 'just me' ||
+    a.layoffType === 'individual' ||
+    a.layoff_type === 'individual'
+  ) {
+    return false
+  }
+  return a.others === '50' || a.ended === 'mass' || a.ended === 'closure' || a.groupLayoff === 'yes' || g === 'yes'
 }
 
 const GROUPS: Record<Country, Array<{ id: string; title: string; subtitle: string }>> = {
@@ -605,6 +628,10 @@ function paymentItemFacts(ctx: CheckCtx): CallAFact[] {
   return (ctx.callA?.facts || []).filter(
     (f) => f.key === 'payment_items' && f.value !== null && f.value !== undefined && String(f.value).trim() !== ''
   )
+}
+
+export function overlaidPaymentItemFacts(ctx: CheckCtx): CallAFact[] {
+  return overlayConfirmedPaymentRows(paymentItemFacts(ctx), ctx.check?.rows)
 }
 
 function paymentRowDefs(ctx: CheckCtx): RowDef[] {
@@ -751,7 +778,7 @@ interface OfferPaymentFact {
 }
 
 function offerFactFromPayments(ctx: CheckCtx): OfferPaymentFact | null {
-  const payFacts = paymentItemFacts(ctx)
+  const payFacts = overlaidPaymentItemFacts(ctx)
   if (!payFacts.length) return null
   const summary = summarizePayments(null, payFacts)
   const offerFacts = (ctx.callA?.facts || []).filter((f) => f.key === 'offer_amount' && f.value != null)
@@ -947,22 +974,28 @@ function parseAgeFactValue(raw: unknown): number | null {
   return null
 }
 
-function parseAnnualPayFactValue(raw: unknown): number | null {
+function parseAnnualPayFactValue(raw: unknown, quote?: unknown): number | null {
   if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null
   if (typeof raw !== 'string') return null
   const s = raw.trim()
   if (!s) return null
+  const q = typeof quote === 'string' ? quote.trim() : ''
   // Round 5 #9: tag the pay with its period and convert to a yearly figure (weekly pay is never read as yearly).
-  if (NON_ANNUAL_RATE_RE.test(s) && !ANNUAL_RATE_RE.test(s)) {
-    const periods = 52
-    const mult = /bi-?weekly|every\s*(?:two|2)\s*weeks/i.test(s) ? 26
-      : /semi-?monthly/i.test(s) ? 24
-      : /per\s*week|\/\s*wk|weekly/i.test(s) ? periods
-      : /per\s*month|\/\s*mo|monthly/i.test(s) ? 12
-      : /per\s*hour|\/\s*h(?:ou)?r|hourly/i.test(s) ? 2080
-      : /per\s*day|daily/i.test(s) ? 260
+  const rateSource = NON_ANNUAL_RATE_RE.test(s)
+    ? s
+    : !ANNUAL_RATE_RE.test(s) && NON_ANNUAL_RATE_RE.test(q)
+      ? `${s} ${q}`
       : null
-    const dm = s.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i)
+  if (rateSource && !ANNUAL_RATE_RE.test(s)) {
+    const periods = 52
+    const mult = /bi-?weekly|every\s*(?:two|2)\s*weeks/i.test(rateSource) ? 26
+      : /semi-?monthly/i.test(rateSource) ? 24
+      : /per\s*week|\/\s*wk|weekly/i.test(rateSource) ? periods
+      : /per\s*month|\/\s*mo|monthly/i.test(rateSource) ? 12
+      : /per\s*hour|\/\s*h(?:ou)?r|hourly/i.test(rateSource) ? 2080
+      : /per\s*day|daily/i.test(rateSource) ? 260
+      : null
+    const dm = s.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i) || rateSource.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i)
     if (!mult || !dm) return null
     const rate = parseFloat(dm[1].replace(/,/g, '')) * (dm[2] ? 1000 : 1)
     const annual = Math.round(rate * mult * 100) / 100
@@ -1053,7 +1086,7 @@ export function extractedAnnualPayFact(ctx: CheckCtx): { value: number; document
     .filter((f) => rank(f.key) < 9 && f.value !== null && f.value !== undefined && String(f.value).trim() !== '')
     .sort((a, b) => rank(a.key) - rank(b.key) || docFactPriority(a.document) - docFactPriority(b.document))
   for (const f of candidates) {
-    const n = parseAnnualPayFactValue(f.value)
+    const n = parseAnnualPayFactValue(f.value, f.quote)
     if (n !== null) return { value: n, document: f.document, quote: f.quote || null, where: f.where || null }
   }
   for (const f of facts.filter((x) => x.key === 'other')) {
@@ -1411,7 +1444,7 @@ export function buildModel(ctx: CheckCtx) {
     noContractNote: ctx.country === 'CA' && !contractIn(ctx) ? "You didn't add a contract, so these are left out of your report." : null,
     counter: { confirmed, total: required.length, label: `${confirmed} of ${required.length} confirmed`, allSet: left === 0 },
     conflicts: conflicts(ctx),
-    paymentsSummary: summarizePayments(null, paymentItemFacts(ctx)),
+    paymentsSummary: summarizePayments(null, overlaidPaymentItemFacts(ctx)),
     locationMismatch: detectLocationMismatch(ctx),
     missing: missingCards(ctx),
     groups: GROUPS[ctx.country]
@@ -1454,13 +1487,14 @@ export function setRow(ctx: CheckCtx, key: string, value: unknown, status: RowSt
   ctx.check.attested_at = null
 }
 
-export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: boolean } = {}) {
+export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: boolean; skipPending?: boolean } = {}) {
   const defs = rowDefsFor(ctx).filter((d) => rowVisible(ctx, d))
   // Round 5 #9: the "Confirm all" button must not confirm blank rows or rows with an open flag/conflict.
   const flagged = opts.skipBlankAndFlagged ? new Set(conflicts(ctx).map((x) => x.key)) : new Set<string>()
   for (const d of defs) {
     if (noContractRow(ctx, d)) continue
     const o = rec(ctx, d.key)
+    if (opts.skipPending && !o.status && o.pending) continue
     if (opts.skipBlankAndFlagged && !o.status) {
       if (flagged.has(d.key) || o.pending) continue
       let probe = current(ctx, d)

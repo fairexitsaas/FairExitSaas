@@ -297,7 +297,7 @@ function QuestionsContent() {
   const [reportPreviewOpen, setReportPreviewOpen] = useState<boolean>(false);
   const { toggleDialog } = useAccessibility();
 
-  const validateBasicsFields = (): { isValid: boolean; errors: Record<string, boolean>; message: string } => {
+  const validateBasicsFields = (opts?: { requireRole?: boolean }): { isValid: boolean; errors: Record<string, boolean>; message: string } => {
     const errors: Record<string, boolean> = {};
     let msg = "";
 
@@ -372,6 +372,11 @@ function QuestionsContent() {
       if (!msg) msg = "Annual pay must be at least $500.";
     }
 
+    if (opts?.requireRole && !String(state.roleKey || "").trim()) {
+      errors.roleKey = true;
+      if (!msg) msg = "Please choose what kind of work you do.";
+    }
+
     if (errors.age && (errors.years || errors.months)) {
       if (isAgeOutOfRange && (isDurationInvalid || isYearsExceedAge)) {
         msg = "Please enter a valid age (16–99) and duration of service (Years 0–70, Months 0–11).";
@@ -390,7 +395,8 @@ function QuestionsContent() {
   const [caseId, setCaseId] = useState<string | null>(null);
   const caseSaving = React.useRef<Promise<string> | null>(null);
   const ensureCase = (latest?: Record<string, unknown>) => {
-    const selectedRole = resolveRoleOption(latest || state);
+    const rawRoleSrc = latest || state;
+    const selectedRole = rawRoleSrc.roleKey ? resolveRoleOption(rawRoleSrc) : null;
     if (!caseSaving.current) {
       const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : (state.federal === "yes" ? "FED" : "ON");
       const yInt = parseValidWholeInt(state.yearsWhole);
@@ -402,10 +408,10 @@ function QuestionsContent() {
         ...state,
         province: prov,
         years: yrsNum,
-        roleKey: selectedRole.key,
-        role: selectedRole.label,
-        roleLabel: selectedRole.label,
-        roleFactor: selectedRole.factor,
+        roleKey: selectedRole ? selectedRole.key : "",
+        role: selectedRole ? selectedRole.label : "",
+        roleLabel: selectedRole ? selectedRole.label : "",
+        roleFactor: selectedRole ? selectedRole.factor : 0,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
         ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
         ...(latest || {}),
@@ -421,7 +427,7 @@ function QuestionsContent() {
   const handleUnlockReport = async () => {
     setCheckoutState("verifying");
     try {
-      const selectedRole = resolveRoleOption(state);
+      const selectedRole = state.roleKey ? resolveRoleOption(state) : null;
       let est: any = null;
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
@@ -440,7 +446,7 @@ function QuestionsContent() {
             age: ageNum,
             years: effectiveYrs,
             salary: salNum,
-            roleFactor: selectedRole.factor || state.roleFactor || 1,
+            roleFactor: selectedRole ? selectedRole.factor : state.roleFactor || 1,
             payrollGlobal: state.payroll === "yes" ? 3000000 : 0,
           });
           est = marketAdjust(est, state.market);
@@ -464,10 +470,10 @@ function QuestionsContent() {
           : { offer: undefined, offerSource: undefined }),
         documentsExtracted: false,
         extractionStatus: "none",
-        role: selectedRole.label,
-        roleKey: selectedRole.key,
-        roleLabel: selectedRole.label,
-        roleFactor: selectedRole.factor,
+        role: selectedRole ? selectedRole.label : "",
+        roleKey: selectedRole ? selectedRole.key : "",
+        roleLabel: selectedRole ? selectedRole.label : "",
+        roleFactor: selectedRole ? selectedRole.factor : 0,
         union: state.union === "yes" ? "Yes" : "No",
         employment: state.emptype || "Regular employee",
         signed: state.signed === "yes" ? "Yes" : "No",
@@ -545,7 +551,7 @@ function QuestionsContent() {
   };
 
   const populateAllAnswers = (s: typeof state) => {
-    const occLabel = resolveRoleOption(s).label;
+    const occLabel = s.roleKey ? resolveRoleOption(s).label : "";
     const payLabelMap: Record<string, string> = {
       bonus: "Bonus",
       stock: "Stock",
@@ -658,7 +664,7 @@ function QuestionsContent() {
     salary: "",
     payroll: "",
     roleKey: "", // "Choose one": no role is assumed until the person picks one
-    roleFactor: 1.15,
+    roleFactor: 0,
     pay: {
       bonus: false,
       stock: false,
@@ -903,7 +909,7 @@ function QuestionsContent() {
       years: parseFloat(state.years) || 0,
       isLegacyDecimal: isLegacyDecimalDuration,
       salary: parseFloat(state.salary) || 0,
-      roleF: resolveRoleOption(state).factor || state.roleFactor || 1,
+      roleF: (state.roleKey ? resolveRoleOption(state).factor : state.roleFactor) || 1,
       pay: state.pay,
       reemployed: state.reemployed,
       clause: state.clause,
@@ -2991,10 +2997,13 @@ function QuestionsContent() {
                     value={state.roleKey}
                     onChange={(e) => {
                       if (!e.target.value) {
-                        setState({ ...state, roleKey: "" });
+                        setState({ ...state, roleKey: "", roleFactor: 0 });
+                        saveAnswer("occupation", "");
                         return;
                       }
                       const chosen = resolveRoleOption({ roleKey: e.target.value });
+                      setFieldErrors((prev) => ({ ...prev, roleKey: false }));
+                      setErrorMessage("");
                       setState({
                         ...state,
                         roleKey: chosen.key,
@@ -3002,7 +3011,7 @@ function QuestionsContent() {
                       });
                       saveAnswer("occupation", chosen.label);
                     }}
-                    className="w-full border-[1.5px] border-[#0eb28d] rounded-xl px-4 py-3 text-sm font-medium text-[#17242f] bg-white focus:outline-none shadow-sm cursor-pointer"
+                    className={`w-full border-[1.5px] ${fieldErrors.roleKey ? "border-[#e53e3e]" : "border-[#0eb28d]"} rounded-xl px-4 py-3 text-sm font-medium text-[#17242f] bg-white focus:outline-none shadow-sm cursor-pointer`}
                   >
                     <option value="">Choose one</option>
                     {OCCUPATIONS.map((occ) => (
@@ -3041,7 +3050,7 @@ function QuestionsContent() {
                   <button
                     type="button"
                     onClick={() => {
-                      const validation = validateBasicsFields();
+                      const validation = validateBasicsFields({ requireRole: true });
                       if (!validation.isValid) {
                         setEditingBasics(true);
                         setFieldErrors(validation.errors);
@@ -3052,7 +3061,7 @@ function QuestionsContent() {
                       setFieldErrors({});
                       setErrorMessage("");
 
-                      const occ = resolveRoleOption(state).label;
+                      const occ = state.roleKey ? resolveRoleOption(state).label : "";
                       saveAnswer("age", state.age);
                       saveAnswer("years", formattedDurationShort || `${state.years} yrs`);
                       saveAnswer(
@@ -3173,7 +3182,7 @@ function QuestionsContent() {
                       value={state.roleKey}
                       onChange={(e) => {
                         if (!e.target.value) {
-                          setState({ ...state, roleKey: "" });
+                          setState({ ...state, roleKey: "", roleFactor: 0 });
                           return;
                         }
                         const chosen = resolveRoleOption({ roleKey: e.target.value });
@@ -4759,7 +4768,7 @@ function QuestionsContent() {
                       : userAnswers["otherPay"] || "Benefits";
 
                   const getRoleLabel = () => {
-                    return resolveRoleOption(state).label.split(" (")[0];
+                    return state.roleKey ? resolveRoleOption(state).label.split(" (")[0] : "Choose one";
                   };
 
                   const contractMap: Record<string, string> = {

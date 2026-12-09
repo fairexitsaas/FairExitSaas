@@ -17,11 +17,24 @@ export function parseMoney(v: unknown): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
 }
 
+const NUMBER_WORD_VALUES: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  fourteen: 14, fifteen: 15, twenty: 20, 'twenty-one': 21, 'twenty one': 21, thirty: 30,
+  'forty-five': 45, 'forty five': 45, sixty: 60, ninety: 90,
+}
+
 function firstNumber(s: string): number | null {
   const paren = s.match(/\((\d+(?:\.\d+)?)\)/) // "fourteen (14) days"
   if (paren) return parseFloat(paren[1])
   const m = s.match(/(\d+(?:\.\d+)?)/)
-  return m ? parseFloat(m[1]) : null
+  if (m) return parseFloat(m[1])
+  const lower = s.toLowerCase()
+  const wm = lower.match(/\b(forty[- ]five|twenty[- ]one|fourteen|fifteen|twenty|thirty|sixty|ninety|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:calendar\s+|business\s+|working\s+)?(?:days?|weeks?|months?)\b/i)
+  if (wm) {
+    const key = wm[1].toLowerCase()
+    if (key in NUMBER_WORD_VALUES) return NUMBER_WORD_VALUES[key]
+  }
+  return null
 }
 
 export function parseWeeks(v: unknown): number | null {
@@ -41,8 +54,16 @@ export function parseDays(v: unknown): number | null {
   const s = String(v ?? '').toLowerCase()
   if (!s.trim()) return null
   if (/^(none|same day|no notice|zero)\b/.test(s.trim())) return 0
-  // Round 5 #9: a calendar date ("October 28, 2026", "2026-10-28", "10/28/2026") is not a number of days.
-  if (!/\bdays?\b/.test(s) && (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/.test(s) || /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.test(s) || /\b\d{4}-\d{2}-\d{2}\b/.test(s) || /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(s))) return null
+  // Round 5 #9: a calendar date ("October 28, 2026", "October 28th", "2026-10-28", "10/28/2026", "10/28") is not a number of days.
+  if (
+    !/\bdays?\b/.test(s) &&
+    (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/.test(s) ||
+      /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.test(s) ||
+      /\b\d{4}-\d{2}-\d{2}\b/.test(s) ||
+      /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/.test(s))
+  ) {
+    return null
+  }
   const n = firstNumber(s)
   if (n == null) return null
   if (/week/.test(s) && !/day/.test(s)) return n * 7

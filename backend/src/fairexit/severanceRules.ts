@@ -62,6 +62,11 @@ export interface EstimateInput {
   workforceQuarter?: 'yes' | 'no' | 'unsure' | boolean
   workforce?: number
   offered?: number
+  individualTermination?: boolean
+  employerSize?: string
+  others?: string
+  ended?: string
+  layoffType?: string
 }
 
 export interface Estimate {
@@ -282,6 +287,17 @@ const STRATEGY = {
   },
 
   usPerYear: (rule: Rule, inp: EstimateInput): StrategyResult => {
+    if (
+      rule.code === 'US-NJ' &&
+      (inp.individualTermination === true ||
+        inp.others === 'me' ||
+        inp.employerSize === 'small' ||
+        inp.ended === 'cause' ||
+        inp.layoffType === 'individual' ||
+        (inp.others === 'few' && inp.groupLayoff !== true && inp.ended !== 'mass' && inp.ended !== 'closure'))
+    ) {
+      return { terminationWeeks: 0, severanceWeeks: 0, weeks: 0, exact: true, none: true }
+    }
     const w = Math.floor(inp.years || 0) * (rule.perYearWeeks || 1)
     return { terminationWeeks: 0, severanceWeeks: w, weeks: w, exact: true }
   },

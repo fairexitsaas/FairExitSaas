@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import React, { Suspense, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -34,6 +34,7 @@ function NextStepsContent() {
   const [timing, setTiming] = useState("");
   const [consent, setConsent] = useState(false); // never pre-ticked
   const [sending, setSending] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState("");
 
   const regions = useMemo(() => nextStepsRegions(), []);
@@ -66,7 +67,8 @@ function NextStepsContent() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!consent || sending) return;
+    if (!consent || sending || submittingRef.current) return;
+    submittingRef.current = true;
     setSending(true);
     setError("");
     try {
@@ -82,6 +84,7 @@ function NextStepsContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "We couldn't save that. Please try again.");
     } finally {
+      submittingRef.current = false;
       setSending(false);
     }
   }

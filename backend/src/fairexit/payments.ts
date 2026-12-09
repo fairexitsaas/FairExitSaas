@@ -11,7 +11,7 @@
  * "Owed to you anyway" and are NEVER added to paidEitherWay or ifSigned.
  */
 
-export type PaymentCategory = 'either_way' | 'if_signed' | 'owed_anyway' | 'held_or_forfeited'
+export type PaymentCategory = 'either_way' | 'if_signed' | 'owed_anyway' | 'held_or_forfeited' | 'non_cash'
 
 export interface NormalizedPaymentItem {
   label: string
@@ -37,6 +37,7 @@ export interface ComputedPaymentsSummary {
   ifSignedItems: NormalizedPaymentItem[]
   owedAnyway: NormalizedPaymentItem[]
   heldOrForfeited: NormalizedPaymentItem[]
+  nonCashBenefits?: NormalizedPaymentItem[]
   paidEitherWay: number
   conditionalAdded: number
   ifSigned: number
@@ -59,6 +60,19 @@ const IF_SIGNED_RE =
 
 const EITHER_WAY_RE =
   /\b(paid\s*either\s*way|either\s*way|unconditional|even\s*if\s*you\s*(?:do\s*not|don'?t)\s*sign|regardless\s*of\s*signing|without\s*signing|statutory\s*(?:minimum|notice|termination|severance)|termination\s*pay|pay\s*in\s*lieu|notice\s*pay|stay\s*bonus|if\s*you\s*work\s*to)\b/i
+
+// Round 5 (#9/#6): Third-party service credits (e.g. up to $500 paid directly to a career coach / résumé service)
+// are not cash paid to the employee and must not inflate offer cash totals.
+const NON_CASH_PROVIDER_BENEFIT_RE =
+  /\b(career\s*coach(?:ing)?|outplacement|r[eé]sum[eé]\s*(?:service|services|review|writing|help|coaching)|paid\s+directly\s+to\s+(?:a\s+)?(?:career\s*coach|coach|vendor|provider|third\s*part|outplacement|service))\b/i
+const DIRECT_CASH_OVERRIDE_RE =
+  /\b(cash\s*(?:payout|payment|option|equivalent|in\s*lieu|instead)|paid\s*(?:directly\s*)?to\s*you)\b/i
+
+export function isNonCashProviderCredit(text: string): boolean {
+  const s = (text || '').trim()
+  if (!s) return false
+  return NON_CASH_PROVIDER_BENEFIT_RE.test(s) && !DIRECT_CASH_OVERRIDE_RE.test(s)
+}
 
 export function parsePaymentAmount(raw: unknown): number | null {
   if (typeof raw === 'number') {
@@ -114,6 +128,14 @@ export function classifyPaymentCategory(
 ): PaymentCategory {
   const combined = `${labelAndText} ${opts?.condition || ''} ${opts?.when || ''}`.trim()
   const explicitWhen = (opts?.when || opts?.condition || '').trim().toLowerCase()
+
+  if (
+    explicitWhen === 'non_cash' ||
+    opts?.bucket === 'non_cash' ||
+    isNonCashProviderCredit(combined)
+  ) {
+    return 'non_cash'
+  }
 
   if (
     explicitWhen === 'owed_anyway' ||
@@ -215,20 +237,30 @@ export function parseCallAPaymentFact(fact: {
  */
 export function summarizePayments(
   payments?: PaymentsBreakdownInput | null,
-  callAPaymentFacts?: Array<{ key?: string; value?: unknown; quote?: string | null }> | null,
+  callAPaymentFacts?: Array<{ key?: string; value?: unknown; quote?: string | null; doc_value?: unknown; user_edited?: boolean }> | null,
 ): ComputedPaymentsSummary {
   const eitherWay: NormalizedPaymentItem[] = []
   const ifSignedItems: NormalizedPaymentItem[] = []
   const owedAnyway: NormalizedPaymentItem[] = []
   const heldOrForfeited: NormalizedPaymentItem[] = []
+  const nonCashBenefits: NormalizedPaymentItem[] = []
 
-  const callBItems: NormalizedPaymentItem[] = []
+  const callBEntries: Array<{ bucket: NormalizedPaymentItem[]; index: number; item: NormalizedPaymentItem }> = []
+  const bucketFor = (cat: PaymentCategory) =>
+    cat === 'owed_anyway'
+      ? owedAnyway
+      : cat === 'either_way'
+        ? eitherWay
+        : cat === 'if_signed'
+          ? ifSignedItems
+          : cat === 'non_cash'
+            ? nonCashBenefits
+            : heldOrForfeited
+
   const pushToBucket = (normalized: NormalizedPaymentItem, trackCallB = false) => {
-    if (trackCallB) callBItems.push(normalized)
-    if (normalized.category === 'owed_anyway') owedAnyway.push(normalized)
-    else if (normalized.category === 'either_way') eitherWay.push(normalized)
-    else if (normalized.category === 'if_signed') ifSignedItems.push(normalized)
-    else heldOrForfeited.push(normalized)
+    const target = bucketFor(normalized.category)
+    const idx = target.push(normalized) - 1
+    if (trackCallB) callBEntries.push({ bucket: target, index: idx, item: normalized })
   }
 
   const pushEntry = (
@@ -239,7 +271,7 @@ export function summarizePayments(
     if (typeof entry === 'string' || typeof entry === 'number') {
       const parsed = parseCallAPaymentFact({ value: entry })
       if (!parsed) return
-      const cat = defaultBucket && parsed.category === 'either_way' ? defaultBucket : parsed.category
+      const cat = parsed.category === 'non_cash' ? 'non_cash' : (defaultBucket && parsed.category === 'either_way' ? defaultBucket : parsed.category)
       pushToBucket({ ...parsed, category: cat }, true)
       return
     }
@@ -291,6 +323,7 @@ export function summarizePayments(
   }
 
   // Reconcile Call A payment_items facts so incomplete/partial Call B arrays never drop Call A payments
+  // and user-edited payment amounts replace stale Call B values instead of double-counting.
   if (Array.isArray(callAPaymentFacts) && callAPaymentFacts.length > 0) {
     const PAY_STOP_WORDS = new Set([
       'pay', 'payment', 'payments', 'the', 'and', 'for', 'of', 'in', 'to', 'a', 'an',
@@ -311,31 +344,35 @@ export function summarizePayments(
       return false
     }
 
-    const parsedCallA: NormalizedPaymentItem[] = []
+    const parsedCallA: Array<{ item: NormalizedPaymentItem; docAmount: number | null; userEdited: boolean }> = []
     for (const f of callAPaymentFacts) {
       if (!f || (f.key && f.key !== 'payment_items' && !/^payment_items_\d+$/.test(f.key))) continue
       const parsed = parseCallAPaymentFact(f)
       if (!parsed) continue
-      parsedCallA.push(parsed)
+      const docParsed = f.doc_value != null ? parseCallAPaymentFact({ value: f.doc_value }) : null
+      parsedCallA.push({
+        item: parsed,
+        docAmount: docParsed?.amount ?? parsePaymentAmount(f.doc_value),
+        userEdited: Boolean(f.user_edited || (docParsed && docParsed.amount !== parsed.amount)),
+      })
     }
 
     if (!hasStructuredItems) {
-      for (const parsed of parsedCallA) pushToBucket(parsed, false)
+      for (const parsed of parsedCallA) pushToBucket(parsed.item, false)
     } else if (parsedCallA.length > 0) {
       const matchedCallBIndices = new Set<number>()
-      const unmatchedCallA: NormalizedPaymentItem[] = []
+      const pendingCallA: typeof parsedCallA = []
 
-      for (const caItem of parsedCallA) {
-        // K1: when Call B gave structured payments, ignore Call A non-dollar placeholder entries
-        if (caItem.amount === null) continue
-
+      // Pass 1: exact/near amount + category/label match
+      for (const ca of parsedCallA) {
+        if (ca.item.amount === null) continue
         let matchIdx = -1
-        for (let i = 0; i < callBItems.length; i++) {
+        for (let i = 0; i < callBEntries.length; i++) {
           if (matchedCallBIndices.has(i)) continue
-          const cbItem = callBItems[i]
+          const cbItem = callBEntries[i].item
           if (cbItem.amount === null) continue
-          if (Math.abs(caItem.amount - cbItem.amount) <= 1) {
-            if (cbItem.category === caItem.category || sharesTokens(caItem.label, cbItem.label)) {
+          if (Math.abs(ca.item.amount - cbItem.amount) <= 1) {
+            if (cbItem.category === ca.item.category || sharesTokens(ca.item.label, cbItem.label)) {
               matchIdx = i
               break
             }
@@ -344,17 +381,62 @@ export function summarizePayments(
         if (matchIdx >= 0) {
           matchedCallBIndices.add(matchIdx)
         } else {
-          unmatchedCallA.push(caItem)
+          pendingCallA.push(ca)
+        }
+      }
+
+      // Pass 2: replace stale Call B entries when the customer edited a Call A payment amount/category
+      const unmatchedCallA: NormalizedPaymentItem[] = []
+      const removedCallB = new Set<number>()
+      for (const ca of pendingCallA) {
+        let replaceIdx = -1
+        if (ca.userEdited || ca.docAmount !== null) {
+          for (let i = 0; i < callBEntries.length; i++) {
+            if (matchedCallBIndices.has(i) || removedCallB.has(i)) continue
+            const cbItem = callBEntries[i].item
+            const docAmtMatch =
+              ca.docAmount !== null && cbItem.amount !== null && Math.abs(ca.docAmount - cbItem.amount) <= 1
+            if (docAmtMatch && (cbItem.category === ca.item.category || sharesTokens(ca.item.label, cbItem.label))) {
+              replaceIdx = i
+              break
+            }
+            if (ca.userEdited && sharesTokens(ca.item.label, cbItem.label) && cbItem.category === ca.item.category) {
+              replaceIdx = i
+              break
+            }
+          }
+        }
+        if (replaceIdx >= 0) {
+          matchedCallBIndices.add(replaceIdx)
+          removedCallB.add(replaceIdx)
+          const oldEntry = callBEntries[replaceIdx]
+          if (oldEntry.item.category === ca.item.category) {
+            oldEntry.bucket[oldEntry.index] = ca.item
+          } else {
+            oldEntry.bucket.splice(oldEntry.index, 1, null as unknown as NormalizedPaymentItem)
+            pushToBucket(ca.item, false)
+          }
+        } else {
+          unmatchedCallA.push(ca.item)
+        }
+      }
+      if (removedCallB.size > 0) {
+        for (const arr of [eitherWay, ifSignedItems, owedAnyway, heldOrForfeited, nonCashBenefits]) {
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (!arr[i]) arr.splice(i, 1)
+          }
         }
       }
 
       if (unmatchedCallA.length > 0) {
-        const categories: PaymentCategory[] = ['either_way', 'if_signed', 'owed_anyway', 'held_or_forfeited']
+        const categories: PaymentCategory[] = ['either_way', 'if_signed', 'owed_anyway', 'held_or_forfeited', 'non_cash']
         for (const cat of categories) {
           const inCat = unmatchedCallA.filter((u) => u.category === cat)
           if (!inCat.length) continue
           const unmatchedSum = inCat.reduce((acc, it) => acc + (it.amount ?? 0), 0)
-          const callBCatSum = callBItems
+          const callBCatSum = callBEntries
+            .filter((_, i) => !removedCallB.has(i))
+            .map((e) => e.item)
             .filter((b) => b.category === cat && typeof b.amount === 'number' && Number.isFinite(b.amount))
             .reduce((acc, it) => acc + (it.amount as number), 0)
           // Avoid double-counting if Call B aggregated multiple Call A items into one row of equal sum
@@ -411,6 +493,7 @@ export function summarizePayments(
     ifSignedItems,
     owedAnyway,
     heldOrForfeited,
+    ...(nonCashBenefits.length > 0 ? { nonCashBenefits } : {}),
     paidEitherWay,
     conditionalAdded,
     ifSigned,
@@ -526,18 +609,44 @@ export function overlayConfirmedPaymentRows<T extends { key?: string; value?: un
 ): T[] {
   const list = Array.isArray(facts) ? [...facts] : []
   if (!rows) return list
+  const paymentItemIndices = list
+    .map((f, i) => (f && f.key === 'payment_items' && f.value != null && String(f.value).trim() !== '' ? i : -1))
+    .filter((i) => i >= 0)
+
   for (const [key, row] of Object.entries(rows)) {
     if (!/^payment_items(_\d+)?$/.test(key) || !row) continue
     const ok = row.status === 'confirmed' || (row.status === 'corrected' && row.change_ack !== false)
     if (!ok) continue
-    const value = row.status === 'corrected' && row.user_value != null && String(row.user_value).trim() !== '' ? row.user_value : row.value
+    const isCorrected = row.status === 'corrected'
+    const value = isCorrected && row.user_value != null && String(row.user_value).trim() !== '' ? row.user_value : row.value
     if (value == null || String(value).trim() === '') continue
-    const idx = list.findIndex((f) => f && f.key === key)
-    if (idx >= 0) list[idx] = { ...list[idx], value }
-    else if (row.status === 'corrected') {
-      // A user-corrected row with no matching extracted fact: only add it when it is not an echo of one already present.
-      const echo = list.some((f) => f && /^payment_items(_\d+)?$/.test(String(f.key || '')) && String(f.value ?? '') === String(row.doc_value ?? '__none__'))
-      if (!echo) list.push({ key, value } as unknown as T)
+
+    let idx = list.findIndex((f) => f && f.key === key)
+    if (idx < 0) {
+      const m = key.match(/^payment_items_(\d+)$/)
+      if (m) {
+        const nth = Number(m[1]) - 1
+        if (nth >= 0 && nth < paymentItemIndices.length) idx = paymentItemIndices[nth]
+      }
+    }
+    if (idx < 0 && row.doc_value != null) {
+      idx = list.findIndex(
+        (f) => f && /^payment_items(_\d+)?$/.test(String(f.key || '')) && String(f.value ?? '') === String(row.doc_value),
+      )
+    }
+
+    if (idx >= 0) {
+      list[idx] = {
+        ...list[idx],
+        value,
+        ...(row.doc_value != null ? { doc_value: row.doc_value } : {}),
+        ...(isCorrected ? { user_edited: true } : {}),
+      } as T
+    } else if (isCorrected) {
+      const echo = list.some(
+        (f) => f && /^payment_items(_\d+)?$/.test(String(f.key || '')) && String(f.value ?? '') === String(row.doc_value ?? '__none__'),
+      )
+      if (!echo) list.push({ key, value, ...(row.doc_value != null ? { doc_value: row.doc_value } : {}), user_edited: true } as unknown as T)
     }
   }
   return list

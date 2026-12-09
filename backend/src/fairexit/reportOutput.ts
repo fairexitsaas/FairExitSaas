@@ -388,7 +388,7 @@ export interface RenderMeta {
 
 export interface ReportNumbers {
   country: 'CA' | 'US'
-  minimum: { amount: number | null; weeks: number | null; terminationWeeks?: number | null; severanceWeeks?: number | null; weeklyPay?: number | null; none: boolean; statute_short?: string; arithmetic?: string }
+  minimum: { amount: number | null; weeks: number | null; terminationWeeks?: number | null; severanceWeeks?: number | null; weeklyPay?: number | null; none: boolean; statute_short?: string; arithmetic?: string; still_due_amount?: number | null; still_due_weeks?: number | null; notice_before_worked_weeks?: number | null; working_notice_weeks?: number | null }
   range: { low: number; high: number; lowMonths: number; highMonths: number; basis: string } | null
   offer: number | null
   guaranteedOffer?: number | null
@@ -429,7 +429,7 @@ export function reportNumbers(
   const resolvedOffer = resolveOfferAndPayments({
     confirmedOfferRow: rows.offer_amount,
     payments: reportPayments ?? input.payments ?? null,
-    callAFacts: Array.isArray(input.call_a?.facts) ? input.call_a.facts : null,
+    callAFacts: overlayConfirmedPaymentRows(Array.isArray(input.call_a?.facts) ? input.call_a.facts : null, rows as Record<string, any>),
     fallbackAnswerOffer: input.answers?.offer,
   })
   const offer = resolvedOffer.offerAmount
@@ -460,7 +460,20 @@ export function reportNumbers(
   if (a.similar_jobs) factorValues.similar_jobs = String(a.similar_jobs).replace(/ similar jobs nearby$/, '')
   return {
     country,
-    minimum: { amount: n(m.amount), weeks: n(m.weeks), terminationWeeks: n(m.terminationWeeks), severanceWeeks: n(m.severanceWeeks), weeklyPay: n(m.weekly_pay), none: !!m.none, statute_short: m.statute_short, arithmetic: m.arithmetic },
+    minimum: {
+      amount: n(m.amount),
+      weeks: n(m.weeks),
+      terminationWeeks: n(m.terminationWeeks),
+      severanceWeeks: n(m.severanceWeeks),
+      weeklyPay: n(m.weekly_pay),
+      none: !!m.none,
+      statute_short: m.statute_short,
+      arithmetic: m.arithmetic,
+      ...(n(m.still_due_weeks) !== null ? { still_due_weeks: n(m.still_due_weeks) } : {}),
+      ...(n(m.still_due_amount) !== null ? { still_due_amount: n(m.still_due_amount) } : {}),
+      ...(n(m.notice_before_worked_weeks) !== null ? { notice_before_worked_weeks: n(m.notice_before_worked_weeks) } : {}),
+      ...(n(m.working_notice_weeks) !== null ? { working_notice_weeks: n(m.working_notice_weeks) } : {}),
+    },
     range: range ? { low: range.low, high: range.high, lowMonths: range.lowMonths, highMonths: range.highMonths, basis: range.basis } : null,
     offer,
     guaranteedOffer,
@@ -940,13 +953,29 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const deadlineCheck = r.checks?.find((c) => /deadline/i.test(c.topic))
   const confirmedSignBy = isRowConfirmed(cfRows.sign_by) ? cfRows.sign_by : null
   const confirmedDays = isRowConfirmed(cfRows.days_to_decide) ? cfRows.days_to_decide : null
-  let deadlineStr = confirmedSignBy?.value
-    ? String(confirmedSignBy.value)
-    : confirmedDays?.value != null
-      ? `${confirmedDays.value} days`
-      : (a.sign_by ? String(a.sign_by) : null)
+  const isMissingDeadlineToken = (raw: unknown): boolean => {
+    if (raw == null) return true
+    const cleaned = String(raw).replace(/[()]/g, '').replace(/_/g, ' ').trim()
+    if (!cleaned) return true
+    return /^(not\s*(mentioned|stated|found|given|specified)|no\s+deadline|none(\s+(mentioned|written|given|specified))?|n\/?a|missing|unknown|not\s+applicable)\b/i.test(cleaned)
+  }
+  const cleanSignBy = confirmedSignBy?.value && !isMissingDeadlineToken(confirmedSignBy.value) ? String(confirmedSignBy.value) : null
+  const cleanDays = confirmedDays?.value != null && !isMissingDeadlineToken(confirmedDays.value)
+    ? (/days?$/i.test(String(confirmedDays.value).trim()) ? String(confirmedDays.value).trim() : `${confirmedDays.value} days`)
+    : null
+  let deadlineStr = cleanSignBy
+    ? cleanSignBy
+    : cleanDays
+      ? cleanDays
+      : (a.sign_by && !isMissingDeadlineToken(a.sign_by) ? String(a.sign_by) : null)
+  if (!deadlineStr && (confirmedSignBy || confirmedDays || a.sign_by != null)) {
+    if (isMissingDeadlineToken(confirmedSignBy?.value) && isMissingDeadlineToken(confirmedDays?.value) && isMissingDeadlineToken(a.sign_by)) {
+      // Explicit missing/not-mentioned confirmation resolves to no deadline written
+      if (confirmedSignBy || confirmedDays) deadlineStr = 'No deadline written'
+    }
+  }
   if (!deadlineStr && deadlineCheck?.letter_says) {
-    if (/no deadline/i.test(deadlineCheck.letter_says)) {
+    if (/no deadline/i.test(deadlineCheck.letter_says) || isMissingDeadlineToken(deadlineCheck.letter_says)) {
       deadlineStr = 'No deadline written'
     } else {
       deadlineStr = deadlineCheck.letter_says
@@ -956,7 +985,7 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     deadlineStr = 'No deadline written'
   }
   // #10: "(Not mentioned)" is not a deadline: say there is none written.
-  if (deadlineStr && /^\s*(not\s*(mentioned|stated|found|given|specified)|none|n\/a|missing|unknown)\b/i.test(String(deadlineStr))) {
+  if (deadlineStr && isMissingDeadlineToken(deadlineStr)) {
     deadlineStr = 'No deadline written'
   }
   if (!deadlineStr) deadlineStr = 'Not stated'
@@ -1361,7 +1390,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             <span class="glance-col-label">They offered</span>
             <span class="glance-col-val bold">${esc(dyn.offerGlanceStr)}</span>
           </div>` : ''}
-          ${!isUS && dyn.minDisplayWithWeeks && dyn.minDisplayWithWeeks !== 'Not stated' ? `
+          ${(!isUS || usStateMinimum) && dyn.minDisplayWithWeeks && dyn.minDisplayWithWeeks !== 'Not stated' ? `
           <div class="glance-row">
             <span class="glance-col-label">Legal minimum</span>
             <span class="glance-col-val bold">${esc(dyn.minDisplayWithWeeks)}</span>
@@ -1523,11 +1552,17 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
       : (nb?.gauge ? nb.gauge.position : (dyn.isOfferAdditional ? 0.35 : 0.08))
     const pos = Math.round(gaugePos * 100)
 
-    const termWeeks = nb?.minimum?.terminationWeeks ?? (nb?.minimum?.weeks != null && nb?.minimum?.severanceWeeks != null ? nb.minimum.weeks - nb.minimum.severanceWeeks : dyn.minWeeks)
+    const isStillDueSeparate = nb?.minimum?.still_due_amount !== undefined && nb?.minimum?.still_due_weeks !== undefined
+    const rawTermWeeks = nb?.minimum?.terminationWeeks ?? (nb?.minimum?.weeks != null && nb?.minimum?.severanceWeeks != null ? nb.minimum.weeks - nb.minimum.severanceWeeks : dyn.minWeeks)
+    const termWeeks = isStillDueSeparate ? (nb?.minimum?.notice_before_worked_weeks ?? rawTermWeeks) : rawTermWeeks
     const sevWeeks = nb?.minimum?.severanceWeeks || 0
-    const floorText = sevWeeks > 0
+    const floorTextBase = sevWeeks > 0
       ? `${fmtDec2(termWeeks)} weeks notice + ${fmtDec2(sevWeeks)} weeks severance pay`
       : `${fmtDec2(termWeeks ?? dyn.minWeeks)} weeks ${m.jurisdiction.has_statutory_severance ? 'notice' : 'compensation for length of service'}`
+    const floorText =
+      isStillDueSeparate && dyn.minAmount != null && Number(nb?.minimum?.still_due_amount) < dyn.minAmount
+        ? `${floorTextBase} (${money(Number(nb!.minimum!.still_due_amount))} still due after working notice)`
+        : floorTextBase
     const monthsText = dyn.rangeMonthsLong ? `about ${dyn.rangeMonthsLong} of base pay` : 'our estimate of a court award'
     const computedGaugeLabel = offerNumForGauge !== null && dyn.minAmount !== null
       ? (offerNumForGauge < dyn.minAmount
@@ -1801,7 +1836,14 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     // Determine group-program status using verified facts about the actual employment program:
     // additional consideration, 2+ employees, standardized package, established program.
     // Do NOT classify based solely on employee count, 'list: Provided', Exhibit A/decisional-unit mentions in text, or generated release_check text.
-    const isExplicitIndividual = a.others === 'me' || a.others_laid_off === 'me' || a.layoffType === 'individual' || a.layoff_type === 'individual'
+    const glNorm = String(a.groupLayoff ?? a.group_layoff ?? '').trim().toLowerCase()
+    const isExplicitIndividual =
+      a.others === 'me' ||
+      a.others_laid_off === 'me' ||
+      glNorm === 'no' ||
+      /^no\b.*just\s*me/i.test(glNorm) ||
+      a.layoffType === 'individual' ||
+      a.layoff_type === 'individual'
 
     const isGroupProgramUndetermined = !isExplicitIndividual && (
       a.group_program_status === 'unknown' || a.group_program_status === 'undetermined' || a.group_program_status === 'unsure' ||
@@ -2167,18 +2209,24 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const total = mn?.amount ?? dyn.minAmount
     const wk = mn?.weeks ?? null
     const sev = mn?.severanceWeeks ?? 0
-    const term = mn?.terminationWeeks ?? (wk !== null ? wk - sev : null)
+    const isStillDueSeparate = mn?.still_due_amount !== undefined && mn?.still_due_weeks !== undefined
+    const term = isStillDueSeparate && mn?.notice_before_worked_weeks != null
+      ? mn.notice_before_worked_weeks
+      : (mn?.terminationWeeks ?? (wk !== null ? wk - sev : null))
     const weekly = dyn.weeklyPayNum ?? (total !== null && wk ? total / wk : (mn?.weeklyPay ?? null))
     const money2 = (v: number) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const statute = esc(m.jurisdiction.statute_short || 'statute')
     if (mn?.arithmetic) minLines.push(esc(mn.arithmetic))
-    if (term !== null && weekly !== null && total !== null) {
+    if (!isUS && term !== null && weekly !== null && total !== null) {
       const termAmt = term * weekly
       const label = m.jurisdiction.has_statutory_severance ? 'Termination pay' : 'Notice pay'
       minLines.push(`${label}: ${fmtDec2(term)} weeks × ${money2(weekly)} = ${money2(termAmt)} (${statute})`)
       if (sev > 0) minLines.push(`Severance pay: ${fmtDec2(sev)} weeks × ${money2(weekly)} = ${money2(sev * weekly)} (${statute})`)
+      if (isStillDueSeparate && mn?.still_due_amount != null && mn.still_due_amount < total) {
+        minLines.push(`Still due as pay after ${fmtDec2(mn.working_notice_weeks ?? 0)} weeks worked: ${money(mn.still_due_amount)}`)
+      }
       minHow = sev > 0 ? `${fmtDec2(term)} + ${fmtDec2(sev)} weeks × ${money2(weekly)} a week` : `${fmtDec2(term)} weeks × ${money2(weekly)} a week`
-    } else if (wk !== null) {
+    } else if (!isUS && wk !== null) {
       minLines.push(`${fmtDec2(wk)} weeks × your regular weekly pay (${statute})`)
     }
   }
@@ -2216,6 +2264,16 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           </p>
         </div>
       ` : `
+        ${usStateMinimum ? `
+        <div class="detail-card">
+          <div class="card-num-title">Statutory severance minimum (${esc(m.jurisdiction.name)})</div>
+          <div class="card-inner-box">
+            <ul class="detail-list">
+              ${minLines.map((l) => `<li>${l}</li>`).join('')}
+              <li class="bold">Legal minimum: ${dyn.minAmtStr}</li>
+            </ul>
+          </div>
+        </div>` : ''}
         <div class="detail-card">
           <div class="card-num-title">1 · A written policy or agreement</div>
           <p class="detail-text">If your employer has a written severance policy, plan or agreement, it decides what applies to you${dyn.hasConditionalSplit ? `. Your offer: <b>${esc(dyn.paidEitherWayStr)} paid either way</b> (${esc(dyn.ifSignedStr)} total if you sign, including ${esc(dyn.conditionalAddedStr)} conditional on signing)` : dyn.comparativeOfferNum != null ? `. Your offer: <b>${money(dyn.comparativeOfferNum)}</b>` : ''}. Section 3 shows what your documents say.</p>
@@ -3212,11 +3270,18 @@ b, strong, .bold {
   padding: 12px 16px;
   margin-top: 12px;
   background: #FAF9F5;
+  flex-shrink: 0;
 }
 .payments-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.payments-col {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 .payments-col-title {
   font-size: 6.8pt;
@@ -3233,6 +3298,8 @@ b, strong, .bold {
   color: #17242F;
   padding: 3px 0;
   border-bottom: 1px solid #EFECE6;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 .payment-row.muted {
   color: #6B7A86;
@@ -3252,6 +3319,8 @@ b, strong, .bold {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px dashed #D8D4CA;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* Myths */
@@ -4301,6 +4370,7 @@ a.src-link {
 
 @media print {
   .page-footer { display: none !important; }
+  .page.glance-page,
   .page.clauses-flow,
   .page.sources-page {
     page: flow-page;
@@ -4312,6 +4382,10 @@ a.src-link {
     margin: 0 !important;
     display: block !important;
     overflow: visible !important;
+  }
+  .glance-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .page:last-child {
     page-break-after: auto !important;
