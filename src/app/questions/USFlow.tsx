@@ -529,7 +529,7 @@ export default function USFlow() {
     setAnsweredFields((prev) => ({ ...prev, [key]: true }));
   };
 
-  const skipGroupQuestions = shouldSkipUSGroupLayoffQuestions(state.groupLayoff);
+  const skipGroupQuestions = shouldSkipUSGroupLayoffQuestions(state.groupLayoff, state.others);
 
   useEffect(() => {
     if (!skipGroupQuestions) return;
@@ -705,6 +705,7 @@ export default function USFlow() {
 
     // 3. Age 40+ group program disclosure
     if (
+      state.others !== "me" &&
       Number(state.age) >= 40 &&
       (isFieldVisible("list") || isFieldVisible("others") || isFieldVisible("ended")) &&
       (state.others === "50" ||
@@ -733,10 +734,15 @@ export default function USFlow() {
 
     // 5. State-specific rules
     if (isFieldVisible("usState") && state.usState) {
+      const justMe = state.others === "me" || shouldSkipUSGroupLayoffQuestions(state.groupLayoff);
       if (state.usState === "California") {
         list.push(
-          "California has its own Cal-WARN Act (often broader than federal) and generally voids non-competes",
+          justMe
+            ? "California generally voids non-competes"
+            : "California has its own Cal-WARN Act (often broader than federal) and generally voids non-competes",
         );
+      } else if (justMe && ["New York", "Illinois", "New Jersey"].includes(state.usState)) {
+        // individual layoff: the state layoff-law line does not apply
       } else if (state.usState === "New York") {
         if (
           shouldShowNewYorkWarnNotice({
@@ -794,7 +800,7 @@ export default function USFlow() {
   }, [state, currentStep, maxStepIndex, answeredFields]);
 
   const populateAllAnswers = (s: typeof state) => {
-    const skipGrp = shouldSkipUSGroupLayoffQuestions(s.groupLayoff);
+    const skipGrp = shouldSkipUSGroupLayoffQuestions(s.groupLayoff, s.others);
     setAnsweredFields({
       usState: true,
       age: true,
@@ -2177,7 +2183,7 @@ export default function USFlow() {
                       />
                       <QuestionNextButton
                         onClick={() => {
-                          setCurrentStep(resolveUSNextStep("layoff-q3", state.groupLayoff));
+                          setCurrentStep(resolveUSNextStep("layoff-q3", state.groupLayoff, state.others));
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       />
@@ -2274,7 +2280,7 @@ export default function USFlow() {
                       <div className="flex items-center justify-between mb-3.5">
                         <QuestionBackButton
                           onClick={() => {
-                            setCurrentStep(resolveUSPrevStep("layoff-q5", state.groupLayoff));
+                            setCurrentStep(resolveUSPrevStep("layoff-q5", state.groupLayoff, state.others));
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                         />
@@ -2642,7 +2648,7 @@ export default function USFlow() {
                       />
                       <QuestionNextButton
                         onClick={() => {
-                          setCurrentStep(resolveUSNextStep("clause-q2", state.groupLayoff));
+                          setCurrentStep(resolveUSNextStep("clause-q2", state.groupLayoff, state.others));
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       />
@@ -2736,7 +2742,7 @@ export default function USFlow() {
                       <div className="flex items-center justify-between">
                         <QuestionBackButton
                           onClick={() => {
-                            setCurrentStep(resolveUSPrevStep("clause-q4", state.groupLayoff));
+                            setCurrentStep(resolveUSPrevStep("clause-q4", state.groupLayoff, state.others));
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                         />
@@ -3250,6 +3256,8 @@ export default function USFlow() {
                   Not ready to buy? Tell us which kinds of help would be useful after a severance offer.{" "}
                   <NextLink
                     href="/next-steps?src=free"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => trackNextStepsClick("free")}
                     className="text-[#0c8f72] font-bold underline"
                   >

@@ -41,6 +41,8 @@ export function parseDays(v: unknown): number | null {
   const s = String(v ?? '').toLowerCase()
   if (!s.trim()) return null
   if (/^(none|same day|no notice|zero)\b/.test(s.trim())) return 0
+  // Round 5 #9: a calendar date ("October 28, 2026", "2026-10-28", "10/28/2026") is not a number of days.
+  if (!/\bdays?\b/.test(s) && (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/.test(s) || /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.test(s) || /\b\d{4}-\d{2}-\d{2}\b/.test(s) || /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(s))) return null
   const n = firstNumber(s)
   if (n == null) return null
   if (/week/.test(s) && !/day/.test(s)) return n * 7

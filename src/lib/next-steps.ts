@@ -57,14 +57,14 @@ const REGION_KEY = "fx_next_steps_region";
 export function rememberNextStepsRegion(code: string | null | undefined) {
   if (!code || !/^(CA|US)-(?:[A-Za-z]{2}|FED)$/i.test(code)) return;
   try {
-    sessionStorage.setItem(REGION_KEY, code.toUpperCase());
+    localStorage.setItem(REGION_KEY, code.toUpperCase());
   } catch {
     /* private mode: no prefill */
   }
 }
 export function recalledNextStepsRegion(): string {
   try {
-    return sessionStorage.getItem(REGION_KEY) || "";
+    return localStorage.getItem(REGION_KEY) || "";
   } catch {
     return "";
   }

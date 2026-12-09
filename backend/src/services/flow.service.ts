@@ -698,7 +698,7 @@ export const flowService = {
     if (openMismatch) {
       throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
     }
-    CP.autoConfirmAll(ctx)
+    CP.autoConfirmAll(ctx, { skipBlankAndFlagged: true })
     const saved = await saveCtx(c, ctx)
     return CP.buildModel(ctxOf(saved))
   },

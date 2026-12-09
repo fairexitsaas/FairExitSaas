@@ -172,6 +172,12 @@ export default function Footer({
                 Next steps
               </Link>
               <Link
+                href={isCanada ? "/canada/provinces" : "/us/states"}
+                className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+              >
+                {isCanada ? "All province guides" : "All state guides"}
+              </Link>
+              <Link
                 href="/about"
                 className="hover:text-[#062c55] dark:hover:text-white transition-colors no-underline whitespace-nowrap"
               >
@@ -445,6 +451,12 @@ export default function Footer({
                       Next steps
                     </Link>
                     <Link
+                      href="/canada/provinces"
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      All province guides
+                    </Link>
+                    <Link
                       href="/legal"
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
@@ -478,6 +490,12 @@ export default function Footer({
                       className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
                     >
                       Next steps
+                    </Link>
+                    <Link
+                      href="/us/states"
+                      className="hover:text-navy dark:hover:text-white transition-colors no-underline whitespace-nowrap"
+                    >
+                      All state guides
                     </Link>
                     <Link
                       href="/legal"

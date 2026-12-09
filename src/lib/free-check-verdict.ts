@@ -138,12 +138,13 @@ export function normalizeUSGroupLayoffAnswer(raw: unknown): USGroupLayoffAnswer 
  * NY4: Skip site-size (`layoff-q4`) and ages/titles list (`clause-q3`) questions
  * only when the customer explicitly answered "No — just me".
  */
-export function shouldSkipUSGroupLayoffQuestions(groupLayoff: unknown): boolean {
-  return normalizeUSGroupLayoffAnswer(groupLayoff) === "no";
+export function shouldSkipUSGroupLayoffQuestions(groupLayoff: unknown, others?: unknown): boolean {
+  // "Just me" at the site (others === "me") is also an individual layoff in every state.
+  return normalizeUSGroupLayoffAnswer(groupLayoff) === "no" || others === "me";
 }
 
-export function resolveUSNextStep(currentStep: string, groupLayoff: unknown): string {
-  const skip = shouldSkipUSGroupLayoffQuestions(groupLayoff);
+export function resolveUSNextStep(currentStep: string, groupLayoff: unknown, others?: unknown): string {
+  const skip = shouldSkipUSGroupLayoffQuestions(groupLayoff, others);
   switch (currentStep) {
     case "layoff-q3":
       return skip ? "layoff-q5" : "layoff-q4";
@@ -158,8 +159,8 @@ export function resolveUSNextStep(currentStep: string, groupLayoff: unknown): st
   }
 }
 
-export function resolveUSPrevStep(currentStep: string, groupLayoff: unknown): string {
-  const skip = shouldSkipUSGroupLayoffQuestions(groupLayoff);
+export function resolveUSPrevStep(currentStep: string, groupLayoff: unknown, others?: unknown): string {
+  const skip = shouldSkipUSGroupLayoffQuestions(groupLayoff, others);
   switch (currentStep) {
     case "layoff-q5":
       return skip ? "layoff-q3" : "layoff-q4";
@@ -235,7 +236,8 @@ export function getUsVerdict(s: {
   let unmet = 0;
 
   const age40 = (s.age ?? 0) >= 40;
-  const group = s.ended === "closure" || s.ended === "mass" || s.others === "50";
+  const justMe = s.others === "me" || normalizeUSGroupLayoffAnswer(s.groupLayoff) === "no";
+  const group = !justMe && (s.ended === "closure" || s.ended === "mass" || s.others === "50");
   const owbpa = age40 && s.release === "yes";
 
   if (owbpa) {
@@ -394,16 +396,22 @@ export function getUsVerdict(s: {
     ]);
   }
 
-  const stateExtra =
-    s.state === "New York"
-      ? shouldShowNewYorkWarnNotice({
-          groupLayoff: s.groupLayoff,
-          others: s.others,
-          ended: s.ended,
-        })
-      : Boolean(s.state && STATE_NOTES[s.state]);
-  if (stateExtra && s.state && STATE_NOTES[s.state]) {
-    reasons.push([STATE_NOTES[s.state], -1]);
+  // "Just me": the state layoff-law lines (Cal-WARN, NY WARN, NJ severance, IL WARN) do not apply to an
+  // individual layoff. California keeps only its non-compete note.
+  const stateNote: string | undefined = !s.state
+    ? undefined
+    : justMe
+      ? s.state === "California"
+        ? "California generally voids non-competes — a California attorney can check yours."
+        : undefined
+      : s.state === "New York"
+        ? shouldShowNewYorkWarnNotice({ groupLayoff: s.groupLayoff, others: s.others, ended: s.ended })
+          ? STATE_NOTES[s.state]
+          : undefined
+        : STATE_NOTES[s.state];
+  const stateExtra = Boolean(stateNote);
+  if (stateNote) {
+    reasons.push([stateNote, -1]);
   }
 
   if (score < 0) score = 0;

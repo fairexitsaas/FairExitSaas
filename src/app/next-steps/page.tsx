@@ -256,12 +256,14 @@ function NextStepsContent() {
               <button
                 type="button"
                 onClick={() => {
-                  if (typeof window !== "undefined" && window.history.length > 1) router.back();
-                  else router.push("/");
+                  // This page opens in a new tab, so closing it returns to the report tab.
+                  if (typeof window === "undefined") return;
+                  window.close();
+                  setTimeout(() => router.push("/"), 150);
                 }}
                 className={`${btnBase} !text-[16px] !px-5 !py-3`}
               >
-                Back to my report
+                Close and return to my report
               </button>
             ) : (
               <Link href="/" className={`${btnBase} !text-[16px] !px-5 !py-3`}>Back to FairExit</Link>

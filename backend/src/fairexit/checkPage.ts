@@ -952,7 +952,22 @@ function parseAnnualPayFactValue(raw: unknown): number | null {
   if (typeof raw !== 'string') return null
   const s = raw.trim()
   if (!s) return null
-  if (NON_ANNUAL_RATE_RE.test(s) && !ANNUAL_RATE_RE.test(s)) return null
+  // Round 5 #9: tag the pay with its period and convert to a yearly figure (weekly pay is never read as yearly).
+  if (NON_ANNUAL_RATE_RE.test(s) && !ANNUAL_RATE_RE.test(s)) {
+    const periods = 52
+    const mult = /bi-?weekly|every\s*(?:two|2)\s*weeks/i.test(s) ? 26
+      : /semi-?monthly/i.test(s) ? 24
+      : /per\s*week|\/\s*wk|weekly/i.test(s) ? periods
+      : /per\s*month|\/\s*mo|monthly/i.test(s) ? 12
+      : /per\s*hour|\/\s*h(?:ou)?r|hourly/i.test(s) ? 2080
+      : /per\s*day|daily/i.test(s) ? 260
+      : null
+    const dm = s.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i)
+    if (!mult || !dm) return null
+    const rate = parseFloat(dm[1].replace(/,/g, '')) * (dm[2] ? 1000 : 1)
+    const annual = Math.round(rate * mult * 100) / 100
+    return Number.isFinite(annual) && annual > 0 ? annual : null
+  }
   const matches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/gi))
   if (matches.length > 0) {
     const last = matches[matches.length - 1]
@@ -1439,11 +1454,22 @@ export function setRow(ctx: CheckCtx, key: string, value: unknown, status: RowSt
   ctx.check.attested_at = null
 }
 
-export function autoConfirmAll(ctx: CheckCtx) {
+export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: boolean } = {}) {
   const defs = rowDefsFor(ctx).filter((d) => rowVisible(ctx, d))
+  // Round 5 #9: the "Confirm all" button must not confirm blank rows or rows with an open flag/conflict.
+  const flagged = opts.skipBlankAndFlagged ? new Set(conflicts(ctx).map((x) => x.key)) : new Set<string>()
   for (const d of defs) {
     if (noContractRow(ctx, d)) continue
     const o = rec(ctx, d.key)
+    if (opts.skipBlankAndFlagged && !o.status) {
+      if (flagged.has(d.key) || o.pending) continue
+      let probe = current(ctx, d)
+      if ((probe === null || probe === undefined || probe === '') && d.told) {
+        const told = d.told(ctx.answers)
+        if (told?.v !== undefined && told?.v !== null) probe = told.v
+      }
+      if (probe === null || probe === undefined || probe === '') continue
+    }
     if (!o.status) {
       let v = current(ctx, d)
       if (v === null || v === undefined || v === '') {

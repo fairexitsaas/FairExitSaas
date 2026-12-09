@@ -11,7 +11,7 @@ import { fmtLongDate, fmtMoney, isPlaceholderValue, parseDate, resolveCustomerTi
 import { reportQrSvg, reportLawyerUrl } from './reportQr'
 import type { SourceRow } from './regionData'
 import type { Jurisdiction } from './jurisdictions'
-import { resolveOfferAndPayments, summarizePayments, type ResolvedOfferTotals } from './payments'
+import { resolveOfferAndPayments, summarizePayments, overlayConfirmedPaymentRows, type ResolvedOfferTotals } from './payments'
 import { formatDurationForMeta } from './duration'
 import { formatCourtDollarRangeExact, formatCourtMonthsRange, normalizeDuplicateRangeText } from './courtRange'
 
@@ -294,7 +294,13 @@ function formatExcessiveDecimals(text: string): string {
   return text.replace(/(^|[^.\d])(\d+\.\d{3,})(?!\.\d)/g, (_m, prefix, num) => `${prefix}${Number(Number(num).toFixed(2))}`)
 }
 
-const esc = (s: unknown) => escRaw(formatExcessiveDecimals(String(s ?? '')))
+/** Round 5 #10: no stray "$" before a place name ("$Canada") and no bare "FED" code on screen. */
+export function cleanReportCopy(t: string): string {
+  return t
+    .replace(/\$\s?(Canada|United States|U\.S\.|USA|US)\b/g, '$1')
+    .replace(/(?<![-\w])FED(?![-\w])/g, 'Federal (Canada Labour Code)')
+}
+const esc = (s: unknown) => escRaw(cleanReportCopy(formatExcessiveDecimals(String(s ?? ''))))
 
 function getAssetPath(filename: string): string {
   const candidates = [
@@ -874,7 +880,7 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const resolvedOffer: ResolvedOfferTotals = resolveOfferAndPayments({
     confirmedOfferRow: cfRows.offer_amount,
     payments: r.payments || m.input?.payments || null,
-    callAFacts,
+    callAFacts: overlayConfirmedPaymentRows(callAFacts, cfRows as Record<string, any>),
     fallbackAnswerOffer: a.offer ?? m.input?.answers?.offer,
     fallbackCheckOffer: offerCheck?.letter_says ? extractAmountStr(offerCheck.letter_says) : null,
   })
@@ -896,9 +902,21 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const conditionalAddedStr = conditionalAdded > 0 ? money(conditionalAdded) : '$0'
   const comparativeOfferNum = hasOfferPayments && !isUserOverride ? paidEitherWay : offerNum
   const comparativeOfferStr = comparativeOfferNum != null ? money(comparativeOfferNum) : offerStr
-  const offerGlanceStr = hasConditionalSplit
+  // #6: the box is built from the same confirmed payment items as the narrative and never prints $0 when items exist.
+  const hasPaymentItems = resolvedOffer.payments.hasAnyPayments
+  let offerGlanceStr = hasConditionalSplit
     ? `${paidEitherWayStr} paid either way · ${ifSignedStr} if you sign`
     : offerStr
+  if (!isUserOverride && offerNum === 0 && hasPaymentItems) {
+    if (ifSigned > 0) {
+      offerStr = money(ifSigned)
+      offerGlanceStr = hasConditionalSplit ? `${paidEitherWayStr} paid either way · ${ifSignedStr} if you sign` : offerStr
+    } else if (resolvedOffer.payments.hasExpiredConditional) {
+      offerGlanceStr = 'Offer expired (deadline passed)'
+    } else {
+      offerGlanceStr = 'See the payment breakdown below'
+    }
+  }
 
   // Check if offer is additional to minimum
   const isOfferAdditional = /additional to|on top of/i.test(offerCheck?.letter_says || '') || /on top of/i.test(r.glance || '')
@@ -935,6 +953,10 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     }
   }
   if (!deadlineStr && (/no date/i.test(r.glance || '') || /does not give a date/i.test(r.glance || ''))) {
+    deadlineStr = 'No deadline written'
+  }
+  // #10: "(Not mentioned)" is not a deadline: say there is none written.
+  if (deadlineStr && /^\s*(not\s*(mentioned|stated|found|given|specified)|none|n\/a|missing|unknown)\b/i.test(String(deadlineStr))) {
     deadlineStr = 'No deadline written'
   }
   if (!deadlineStr) deadlineStr = 'Not stated'
@@ -1009,6 +1031,8 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   const isUS = m.jurisdiction.country === 'US'
   const w = m.jurisdiction.words
   const nb = m.numbers
+  // A US state rule (e.g. New Jersey WARN severance) means "US law sets no minimum" must not be printed.
+  const usStateMinimum = isUS && !!nb?.minimum && !nb.minimum.none && (nb.minimum.amount ?? 0) > 0
   const money = (v: number) => fmtMoney(v, m.jurisdiction.country)
   const sec: Section[] = []
   const effTotal = totalPages || (isUS ? 22 : 23)
@@ -1096,7 +1120,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     subItems?: Array<{ title: string; desc: string }>
   }> = [
     { num: '1', title: 'Where you stand', desc: 'Your offer checked against the rules, and what lines up.' },
-    { num: '2', title: isUS ? "Why there's no minimum" : 'Two numbers to understand', desc: isUS ? "What applies to you comes from what was promised." : 'The legal minimum, and what a court might award.' },
+    { num: '2', title: isUS && !usStateMinimum ? "Why there's no minimum" : (isUS ? 'Your state minimum' : 'Two numbers to understand'), desc: isUS && !usStateMinimum ? "What applies to you comes from what was promised." : isUS ? 'What your state requires, and what your documents add.' : 'The legal minimum, and what a court might award.' },
     { num: '3', title: "What's in your letter and contract", desc: 'Clause by clause, with sources.' },
     { num: '4', title: 'Questions to prepare', desc: "Calm questions for HR, and this week's steps." },
     {
@@ -1155,7 +1179,9 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           <span class="pill pill-navy">Dark blue · your key number</span>
         </div>
         <p class="legend-text">
-          ${isUS
+          ${isUS && usStateMinimum
+            ? `${esc(m.jurisdiction.name)} sets a minimum severance, so this report checks <b>your offer against that state minimum</b>, <b>what your own documents promise</b> and <b>the rules that protect you when you sign a release</b>. It doesn't promise an amount or tell you what to do.`
+            : isUS
             ? `US law sets no minimum severance, so this report checks <b>what your own documents promise</b> and <b>the rules that protect you when you sign a release</b>. It doesn't promise an amount or tell you what to do.`
             : `This report checks your offer against ${esc(m.jurisdiction.name)}'s rules and gives you an <b>estimated range</b>: the legal minimum (a fixed rule) up to what courts often award for someone like you (an estimate). It doesn't promise an amount or tell you what to do.`}
         </p>
@@ -1978,7 +2004,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
         </div>
         <div class="header-divider"></div>
         <h2 class="section-heading">Your release <i>check.</i></h2>
-        <p class="section-sub">US law sets no minimum severance, so the report checks the release you're being asked to sign against the rules that protect you.</p>
+        <p class="section-sub">${usStateMinimum ? `${esc(m.jurisdiction.name)} sets a minimum, so the report checks your offer against it, and the release you're being asked to sign against the rules that protect you.` : `US law sets no minimum severance, so the report checks the release you're being asked to sign against the rules that protect you.`}</p>
 
         ${keyDays ? `
         <div class="navy-feature-card">
@@ -2111,7 +2137,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
   // -------------------------------------------------------------------------
   // 5. SECTION 2: Two numbers to understand (CA: ca10-ca11.png) / Why no minimum (US: us9-us10.png)
   // -------------------------------------------------------------------------
-  const s2Title = isUS ? "Why there's no minimum" : 'Two numbers to understand'
+  const s2Title = isUS ? (usStateMinimum ? 'Your state minimum' : "Why there's no minimum") : 'Two numbers to understand'
   const s2CoverHtml = `
     <div class="page section-cover-page s2-cover">
       <div class="section-kicker">SECTION 2 OF 5 · ${s2Title.toUpperCase()}</div>
@@ -2120,7 +2146,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
       <div class="heavy-divider"></div>
       <p class="section-cover-desc">
         ${isUS
-          ? `In the US, no law sets a minimum severance. Yours comes from your employer's policy, and the rules protect you when you sign a release.`
+          ? (usStateMinimum ? `${esc(m.jurisdiction.name)} sets a minimum severance (${esc(dyn.minDisplayWithWeeks)}). Anything above it comes from your employer's policy, and the rules protect you when you sign a release.` : `In the US, no law sets a minimum severance. Yours comes from your employer's policy, and the rules protect you when you sign a release.`)
           : `There are two numbers in your situation: the legal minimum, a fixed rule you can check yourself, and what a court might award, which is our estimate. This section explains the difference in plain words.`}
       </p>
       <div class="in-this-section-box">

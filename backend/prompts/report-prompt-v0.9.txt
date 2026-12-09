@@ -98,6 +98,22 @@ Keys (same names in every jurisdiction; look for all of them, report what is wri
  adea_named             : whether the release names the Age Discrimination in Employment Act.
 Rules: quote exactly; never infer a number that isn't written; mark unclear items "low".
 Every fact must have "where" with the page and the paragraph or section.
+(v0.9.1) Extra rules for the items people most often find missed:
+ R-A. take_back: read the WHOLE agreement for any period to change your mind after signing. It is often
+      worded as "revoke", "revocation", "rescind", "withdraw your acceptance", "seven (7) days after you
+      sign", or "this agreement does not become effective until the revocation period has expired".
+      Report the days and quote the sentence. Write "not mentioned" only after checking every page.
+ R-B. non_compete: look in EVERY document, including the employment contract and the offer letter, for
+      "non-compete", "non-competition", "not to compete", "restrictive covenant", "shall not work for a
+      competitor". Give the length and area in "value" and quote it. If the severance letter says the
+      contract's non-compete still applies, report that too. Write "not mentioned" only if no document has one.
+ R-C. Pay periods: never turn a weekly, biweekly, monthly or hourly amount into a yearly one. Keep the
+      unit exactly as written in "value" (e.g. "$1,500 per week"). Only call a figure yearly if the
+      document says per year, annual or salary of that size.
+ R-D. days_to_decide and advance_notice are NUMBERS OF DAYS. A calendar date (e.g. "October 28") is not a
+      number of days: put a date in sign_by or last_day instead and never read its day number as days.
+      If only a date is written, leave days_to_decide out.
+
 A key that does not apply in a country (for example age_list in Canada) is simply left out;
 never put it in "missing".
 
@@ -119,6 +135,10 @@ Rules:
  3. If the item is not in the document, set found_value, quote and where to null and
     matches_person to false. Say nothing else.
  4. Never guess. If the words are unclear, use confidence "low".
+ 5. (v0.9.1) found_value must agree with your own quote. If the quote contains the figure, found_value is
+    that figure. Never repeat first_reading.value when your quote shows something different.
+ 6. (v0.9.1) For pay, keep the unit written in the document (per week, per hour, per year); never
+    present a weekly amount as yearly.
 
 === CALL B · WRITE THE REPORT ===
 You write the FairExit Severance Report: plain English, Grade 6 reading level, calm,

@@ -13,7 +13,7 @@ import { CheckCtx, confirmedValue, exportConfirmedFacts, ROLE_OPTIONS, resolveRo
 import { engineInputs } from './freeCheck'
 import type { CaseRow } from './types'
 import { fmtMoney, parseDate, parseWeeks, resolveValidTimeZone, yearsBetween } from './values'
-import { resolveOfferAndPayments } from './payments'
+import { resolveOfferAndPayments, overlayConfirmedPaymentRows } from './payments'
 import { formatDurationForMeta, formatDurationValue } from './duration'
 
 const num = (v: unknown): number | null => {
@@ -87,7 +87,7 @@ export function answersForPrompt(c: CaseRow, j: Jurisdiction, ctx?: CheckCtx) {
   const allFacts = (ctx?.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
   const resolvedOffer = resolveOfferAndPayments({
     confirmedOfferRow: (confirmedRows as Record<string, any>).offer_amount,
-    callAFacts: allFacts,
+    callAFacts: overlayConfirmedPaymentRows(allFacts, confirmedRows as Record<string, any>),
     fallbackAnswerOffer: a.offer,
   })
   const yearsVal = confirmedYears ?? num(a.years)
@@ -161,11 +161,26 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
         engine: { input: inp, rules_version: RULES_VERSION },
       }
     }
+    // New Jersey only: +4 weeks when the employer gave less than 90 days' notice (NJ WARN).
+    let njShortNoticeWeeks = 0
+    let noticeDays: number | null = null
+    if (j.code === 'US-NJ') {
+      const confirmedNotice = num(confirmedValue(ctx, 'advance_notice'))
+      noticeDays = confirmedNotice ?? ({ none: 0, wk: 10, mid: 35, full: 60 } as Record<string, number>)[String(c.answers?.notice)] ?? null
+      if (noticeDays !== null && noticeDays < 90) njShortNoticeWeeks = 4
+    }
+    const totalWeeks = st.weeks + njShortNoticeWeeks
+    const weeklyUS = salary / 52
+    const totalAmount = njShortNoticeWeeks ? Math.round(weeklyUS * totalWeeks) : st.amount
+    const njArithmetic = njShortNoticeWeeks
+      ? `Weekly pay: ${fmtMoney(salary, 'US')} ÷ 52 = ${fmtMoney(weeklyUS, 'US')}. Severance required by state law: ${Math.floor(years)} full years × 1 week = ${st.weeks} weeks = ${fmtMoney(st.amount, 'US')}. Notice was short of 90 days, so 4 more weeks: 4 × ${fmtMoney(weeklyUS, 'US')} = ${fmtMoney(weeklyUS * 4, 'US')}. Minimum owed under NJ WARN: ${fmtMoney(totalAmount, 'US')}, and the employer cannot make it conditional on signing a release.`
+      : undefined
     return {
       minimum: {
-        weeks: st.weeks, severanceWeeks: st.severanceWeeks, amount: st.amount,
+        weeks: totalWeeks, severanceWeeks: st.severanceWeeks, amount: totalAmount,
+        ...(njShortNoticeWeeks ? { shortNoticeWeeks: njShortNoticeWeeks, noticeDays } : {}),
         table: `${rule.perYearWeeks || 1} week of pay per full year of service`, note: rule.note,
-        arithmetic: `${Math.floor(years)} full years × ${rule.perYearWeeks || 1} week × ${fmtMoney(salary / 52, 'US')} a week = ${fmtMoney(st.amount, 'US')}`,
+        arithmetic: njArithmetic || `${Math.floor(years)} full years × ${rule.perYearWeeks || 1} week × ${fmtMoney(salary / 52, 'US')} a week = ${fmtMoney(st.amount, 'US')}`,
         inputs: calcInputs,
         ...(warn ? { warn } : {}),
       },
@@ -187,12 +202,17 @@ export function buildMinimumAndRange(c: CaseRow, ctx: CheckCtx, j: Jurisdiction)
     const fmtW = (n: number) => String(Number(n.toFixed(2)))
     arithmetic = `${j.statute_short} notice ${fmtW(st.terminationWeeks)} weeks − ${fmtW(sub)} weeks you worked = ${fmtW(terminationWeeks)} weeks still due as pay.`
   }
-  const weeks = terminationWeeks + st.severanceWeeks
+  const stillDueWeeks = terminationWeeks + st.severanceWeeks
+  // Working notice counts toward the legal minimum (it is how the minimum was met), so the stated
+  // minimum is the full entitlement, never $0. What is still due as pay is kept separately.
+  const weeks = st.terminationWeeks + st.severanceWeeks
   const minimum = {
     weeks,
     terminationWeeks,
     severanceWeeks: st.severanceWeeks,
     amount: Math.round(weekly * weeks),
+    still_due_weeks: stillDueWeeks,
+    still_due_amount: Math.round(weekly * stillDueWeeks),
     statute_short: j.statute_short,
     table: tableText(rule.terminationTable) + (rule.severance ? `; severance pay: ${rule.severance.perYearWeeks} week per year, max ${rule.severance.maxWeeks} weeks, if ${rule.severance.minYears}+ years and payroll of $2.5 million or more` : '') + (rule.strategy === 'federalCA' ? '; severance pay: greater of 2 days per completed year or 5 days, after 12 months' : ''),
     notice_before_worked_weeks: worked && worked > 0 ? st.terminationWeeks : undefined,
@@ -295,7 +315,7 @@ export function buildCallBInput(c: CaseRow, ctx: CheckCtx) {
   const allFacts = (ctx.callA?.facts?.length ? ctx.callA.facts : c.call_a?.facts) || []
   const resolvedOffer = resolveOfferAndPayments({
     confirmedOfferRow: (confirmedFacts.rows as Record<string, any>).offer_amount,
-    callAFacts: allFacts,
+    callAFacts: overlayConfirmedPaymentRows(allFacts, confirmedFacts.rows as Record<string, any>),
     fallbackAnswerOffer: c.answers?.offer,
   })
   if (!resolvedOffer.isUserOverride && resolvedOffer.offerAmount !== null && resolvedOffer.payments.hasOfferPayments) {

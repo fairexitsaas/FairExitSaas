@@ -657,7 +657,7 @@ function QuestionsContent() {
     months: "",
     salary: "",
     payroll: "",
-    roleKey: DEFAULT_ROLE_KEY,
+    roleKey: "", // "Choose one": no role is assumed until the person picks one
     roleFactor: 1.15,
     pay: {
       bonus: false,
@@ -2990,6 +2990,10 @@ function QuestionsContent() {
                   <select
                     value={state.roleKey}
                     onChange={(e) => {
+                      if (!e.target.value) {
+                        setState({ ...state, roleKey: "" });
+                        return;
+                      }
                       const chosen = resolveRoleOption({ roleKey: e.target.value });
                       setState({
                         ...state,
@@ -3000,6 +3004,7 @@ function QuestionsContent() {
                     }}
                     className="w-full border-[1.5px] border-[#0eb28d] rounded-xl px-4 py-3 text-sm font-medium text-[#17242f] bg-white focus:outline-none shadow-sm cursor-pointer"
                   >
+                    <option value="">Choose one</option>
                     {OCCUPATIONS.map((occ) => (
                       <option key={occ.key} value={occ.key}>
                         {occ.label}
@@ -3167,6 +3172,10 @@ function QuestionsContent() {
                     <select
                       value={state.roleKey}
                       onChange={(e) => {
+                        if (!e.target.value) {
+                          setState({ ...state, roleKey: "" });
+                          return;
+                        }
                         const chosen = resolveRoleOption({ roleKey: e.target.value });
                         setState({
                           ...state,
@@ -3176,6 +3185,7 @@ function QuestionsContent() {
                       }}
                       className="w-full border border-[#cdd3d8] rounded-xl px-3.5 py-2.5 text-sm font-medium bg-white focus:outline-none focus:border-[#0eb28d]"
                     >
+                      <option value="">Choose one</option>
                       {OCCUPATIONS.map((occ) => (
                         <option key={occ.key} value={occ.key}>
                           {occ.label}
@@ -4547,6 +4557,8 @@ function QuestionsContent() {
                     Not ready to buy? Tell us which kinds of help would be useful after a severance offer.{" "}
                     <NextLink
                       href="/next-steps?src=free"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       onClick={() => trackNextStepsClick("free")}
                       className="text-[#0c8f72] font-bold underline"
                     >

@@ -86,9 +86,9 @@ describe('check page + Call B input (Ontario sample)', () => {
 
 describe('prompt file', () => {
   it('matches verified v0.9 prompt hashes', () => {
-    expect(promptSha256('A1')).toBe('ba2a7a622ff2b67a620f7ac5c7192c68c8852dbe116d5e683873ab5391cee038')
-    expect(promptSha256('A2')).toBe('ba2a7a622ff2b67a620f7ac5c7192c68c8852dbe116d5e683873ab5391cee038')
-    expect(promptSha256('B')).toBe('ba2a7a622ff2b67a620f7ac5c7192c68c8852dbe116d5e683873ab5391cee038')
+    expect(promptSha256('A1')).toBe('5b764e4ba3d907fc52856c94634e791c12d72d0858dab31abcdf5dcf3e53c0cf')
+    expect(promptSha256('A2')).toBe('5b764e4ba3d907fc52856c94634e791c12d72d0858dab31abcdf5dcf3e53c0cf')
+    expect(promptSha256('B')).toBe('5b764e4ba3d907fc52856c94634e791c12d72d0858dab31abcdf5dcf3e53c0cf')
     expect(systemPromptCallA(buildJurisdiction('US-CA')!)).toContain("person's separation agreement")
     expect(systemPromptCallA2()).toContain('=== CALL A2 · SECOND LOOK ===')
     expect(systemPromptCallB()).toContain('=== CALL B · WRITE THE REPORT ===')

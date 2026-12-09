@@ -83,7 +83,7 @@ describe('Outstanding Issues 1–5 + Prompt Integrity + Round 4 L8', () => {
   })
 
   it('Prompt integrity: report-prompt-v0.9.txt hash remains completely unchanged', () => {
-    expect(promptSha256()).toBe('ba2a7a622ff2b67a620f7ac5c7192c68c8852dbe116d5e683873ab5391cee038')
+    expect(promptSha256()).toBe('5b764e4ba3d907fc52856c94634e791c12d72d0858dab31abcdf5dcf3e53c0cf')
   })
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -478,9 +478,16 @@ describe('Outstanding Issues 1–5 + Prompt Integrity + Round 4 L8', () => {
       expect(unsure.reasons.some(([msg]) => /New York's WARN Act/i.test(msg))).toBe(true)
       expect(shouldShowNewYorkWarnNotice({ groupLayoff: 'unsure', others: 'unsure' })).toBe(true)
 
-      // Other states remain unchanged
+      // Round 5 item 3c: "Just me" hides the state layoff-law line in CA/NY/NJ/IL, but California keeps its non-compete note
       const ca = getUsVerdict({ state: 'California', age: 42, groupLayoff: 'no', others: 'me' })
-      expect(ca.reasons.some(([msg]) => /Cal-WARN/i.test(msg))).toBe(true)
+      expect(ca.reasons.some(([msg]) => /Cal-WARN/i.test(msg))).toBe(false)
+      expect(ca.reasons.some(([msg]) => /non-compete/i.test(msg))).toBe(true)
+      const caGroup = getUsVerdict({ state: 'California', age: 42, groupLayoff: 'yes', others: '50', ended: 'mass' })
+      expect(caGroup.reasons.some(([msg]) => /Cal-WARN/i.test(msg))).toBe(true)
+      for (const st of ['New Jersey', 'Illinois']) {
+        const r = getUsVerdict({ state: st, age: 42, groupLayoff: 'no', others: 'me' })
+        expect(r.reasons.some(([msg]) => new RegExp(st.split(' ').pop()!, 'i').test(msg) && /WARN|severance/i.test(msg))).toBe(false)
+      }
     })
   })
 

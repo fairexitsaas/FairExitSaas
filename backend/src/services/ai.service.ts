@@ -184,10 +184,10 @@ export const aiService = {
         })
         out = r.json
         await record(c.id, 'A2', { status: 'ok', model: r.model, usage: r.usage, durationMs: r.durationMs, output: { key: input.key, ...out } })
-        return sanitizeA2(out)
+        return sanitizeA2(out, input.person_value)
       }
       await record(c.id, 'A2', { status: 'ok', model: 'mock', durationMs: Date.now() - started, output: { key: input.key, ...out } })
-      return sanitizeA2(out)
+      return sanitizeA2(out, input.person_value)
     } catch (err) {
       await record(c.id, 'A2', { status: 'error', error: (err as Error).message, durationMs: Date.now() - started })
       throw err
@@ -227,12 +227,30 @@ export const aiService = {
   },
 }
 
-function sanitizeA2(o: Partial<CallA2Output>): CallA2Output {
+function sanitizeA2(o: Partial<CallA2Output>, personValue?: unknown): CallA2Output {
+  let found: unknown = o.found_value ?? null
+  let matches = !!o.matches_person
+  let confidence: 'high' | 'low' = o.confidence === 'high' ? 'high' : 'low'
+  // Round 5 #9: "Look again" must agree with its own quote. If the quote contains exactly one dollar
+  // amount and the stated value is a different number, trust the quote; if it has several, lower confidence.
+  const quote = typeof o.quote === 'string' ? o.quote : ''
+  const foundNum = typeof found === 'number' ? found : typeof found === 'string' && /^\s*\$?\s*[0-9][0-9,]*(\.\d+)?\s*$/.test(found) ? parseFloat(found.replace(/[$,\s]/g, '')) : null
+  const quoted = Array.from(new Set(Array.from(quote.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d+)?)/g)).map((m) => parseFloat(m[1].replace(/,/g, '')))))
+  if (foundNum !== null && quoted.length > 0 && !quoted.some((q) => Math.abs(q - foundNum) < 0.5)) {
+    if (quoted.length === 1) {
+      found = quoted[0]
+      const pv = typeof personValue === 'number' ? personValue : typeof personValue === 'string' ? parseFloat(personValue.replace(/[$,\s]/g, '')) : NaN
+      if (Number.isFinite(pv)) matches = Math.abs(pv - quoted[0]) < 0.5
+    } else {
+      confidence = 'low'
+      matches = false
+    }
+  }
   return {
-    found_value: o.found_value ?? null,
+    found_value: found as CallA2Output['found_value'],
     quote: o.quote ?? null,
     where: o.where ?? null,
-    matches_person: !!o.matches_person,
-    confidence: o.confidence === 'high' ? 'high' : 'low',
+    matches_person: matches,
+    confidence,
   }
 }

@@ -925,6 +925,8 @@ export default function PaidReportReadyPage({
                   </p>
                   <Link
                     href="/next-steps?src=report"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => {
                       trackNextStepsClick("report");
                       rememberNextStepsRegion(String(cs?.jurisdiction_code ?? (cs?.jurisdiction as { code?: string } | null | undefined)?.code ?? ""));

@@ -364,7 +364,9 @@ export const emailService = {
     const lawyerToken = dedicatedLawyerToken || (token && token.startsWith('fxl_') ? token : '') || token
 
     // Secure case-specific CTA link to /lawyer-request using URL fragment (#t=...) to prevent URL leakage
-    const appUrl = (env.APP_WEB_URL || 'https://fairexit.io').replace(/\/$/, '')
+    // Round 5 #10: email links always use the public site (fairexit.io), never a Vercel preview URL.
+    const candidates = [env.APP_WEB_URL, env.PUBLIC_SITE_URL].map((u) => String(u || '').trim()).filter(Boolean)
+    const appUrl = (candidates.find((u) => !/vercel\.app/i.test(u)) || 'https://fairexit.io').replace(/\/$/, '')
     const ctaUrl = lawyerToken
       ? `${appUrl}/lawyer-request?case=${c.id}#t=${encodeURIComponent(lawyerToken)}`
       : `${appUrl}/lawyer-request?case=${c.id}`

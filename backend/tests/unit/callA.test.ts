@@ -7,7 +7,7 @@ import { buildJurisdiction } from '../../src/fairexit/jurisdictions'
 describe('Claude Call A Prompt and Extraction Unit Tests', () => {
   it('verifies Call A prompt file integrity and SHA-256 hash', () => {
     const hash = getPromptHash()
-    expect(hash).toBe('ba2a7a622ff2b67a620f7ac5c7192c68c8852dbe116d5e683873ab5391cee038')
+    expect(hash).toBe('5b764e4ba3d907fc52856c94634e791c12d72d0858dab31abcdf5dcf3e53c0cf')
   })
 
   it('verifies that Call A prompt replaces jurisdiction words correctly', () => {

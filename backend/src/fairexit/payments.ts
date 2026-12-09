@@ -513,3 +513,32 @@ export function resolveOfferAndPayments(input: ResolveOfferInput): ResolvedOffer
     payments,
   }
 }
+
+
+/**
+ * Round 5 (#7): the report must use what the customer confirmed or corrected on the review screen,
+ * not the first extraction. Overlay confirmed `payment_items_N` rows onto the Call A facts so edits
+ * to a payment item flow into every total ("Money offered", paid either way, if signed).
+ */
+export function overlayConfirmedPaymentRows<T extends { key?: string; value?: unknown }>(
+  facts: T[] | null | undefined,
+  rows: Record<string, any> | null | undefined,
+): T[] {
+  const list = Array.isArray(facts) ? [...facts] : []
+  if (!rows) return list
+  for (const [key, row] of Object.entries(rows)) {
+    if (!/^payment_items(_\d+)?$/.test(key) || !row) continue
+    const ok = row.status === 'confirmed' || (row.status === 'corrected' && row.change_ack !== false)
+    if (!ok) continue
+    const value = row.status === 'corrected' && row.user_value != null && String(row.user_value).trim() !== '' ? row.user_value : row.value
+    if (value == null || String(value).trim() === '') continue
+    const idx = list.findIndex((f) => f && f.key === key)
+    if (idx >= 0) list[idx] = { ...list[idx], value }
+    else if (row.status === 'corrected') {
+      // A user-corrected row with no matching extracted fact: only add it when it is not an echo of one already present.
+      const echo = list.some((f) => f && /^payment_items(_\d+)?$/.test(String(f.key || '')) && String(f.value ?? '') === String(row.doc_value ?? '__none__'))
+      if (!echo) list.push({ key, value } as unknown as T)
+    }
+  }
+  return list
+}

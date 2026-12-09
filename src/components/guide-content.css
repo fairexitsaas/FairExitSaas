@@ -126,3 +126,25 @@
 .dark .fx-guide tr.hit td,.dark .fx-guide tr.hit th{background:#3a3000}
 .dark .fx-guide tr:target td,.dark .fx-guide tr:target th{background:#3a3000}
 .dark .fx-guide .t2{background:#4a3d00}
+
+/* Keep the "Open" link on one line in the comparison tables (was wrapping as "Ope/n"). */
+.fx-guide .tscroll td:last-child, .fx-guide .tscroll th:last-child{white-space:nowrap;}
+/* Wide tables: stop the 900px table from stretching the whole page on phones (body is flex, main had min-width:auto). The table scrolls sideways in its own box instead. */
+main:has(.fx-guide){min-width:0; width:100%;}
+
+/* Phones: wide tables become one card per row (labels come from data-label on each cell). Desktop and tablet unchanged. */
+.fx-guide .jump{display:none}
+@media(max-width:640px){
+.fx-guide .tscroll table{min-width:0!important}
+.fx-guide .tscroll thead{display:none}
+.fx-guide .tscroll,.fx-guide .tscroll table,.fx-guide .tscroll tbody{display:block;border:0;background:none;overflow:visible}
+.fx-guide .tscroll tr{display:block;background:#fff;border:1px solid #dfe5ea;border-radius:12px;margin:0 0 12px;padding:12px 14px;position:relative;scroll-margin-top:90px}
+.fx-guide .tscroll th[scope=row]{display:block;position:static!important;border:0!important;padding:0 70px 8px 0!important;font-size:18px!important;background:none!important;box-shadow:none!important}
+.fx-guide .tscroll td{display:block!important;border:0;border-top:1px solid #eef1f4;padding:9px 0!important;font-size:14px;white-space:normal}
+.fx-guide .tscroll td:empty{display:none!important}
+.fx-guide .tscroll td::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:12px;font-weight:700;color:#51606d}
+.fx-guide .tscroll td:last-child{position:absolute;top:12px;right:14px;border:0;padding:0!important}
+.fx-guide .tscroll td:last-child::before{content:none}
+.fx-guide .tscroll td:last-child a::after{content:' \2192'}
+.fx-guide .jump{display:block;width:100%;margin:14px 0;padding:12px 14px;border:1px solid #c7d0d8;border-radius:10px;background:#fff;font-size:16px;font-weight:700;color:#08735c}
+}
