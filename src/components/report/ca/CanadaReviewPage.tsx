@@ -75,11 +75,12 @@ const MONTHS_MAP: Record<string, string> = {
   jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
   jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
 };
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Round 6 #6: dates read in full, e.g. "December 21, 2026".
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function parseDateToISO(str?: string): string {
   if (!str) return "";
-  const m = str.match(/([a-zA-Z]{3,})s+([0-9]{1,2}),?s+([0-9]{4})/);
+  const m = str.match(/([a-zA-Z]{3,})\s+([0-9]{1,2}),?\s+([0-9]{4})/);
   if (m) {
     const mon = MONTHS_MAP[m[1].toLowerCase().slice(0, 3)];
     const day = m[2].padStart(2, "0");
@@ -458,7 +459,10 @@ export default function CanadaReviewPage({
       id: "province",
       section: "you",
       label: "Province",
-      value: answers.provinceName || data.provinceName || (cs?.jurisdiction as any)?.name || data.province || "Ontario",
+      value: (() => {
+        const v = answers.provinceName || data.provinceName || (cs?.jurisdiction as any)?.name || data.province || "Ontario";
+        return /^(fed|ca-fed|federally regulated \(canada labour code\))$/i.test(String(v).trim()) ? "Federal (Canada Labour Code)" : v;
+      })(),
       source: "From your answers",
       confirmed: false,
     },
@@ -985,6 +989,8 @@ export default function CanadaReviewPage({
                 formatted = "Not mentioned";
               }
             }
+            // Round 6 #6: ISO dates from the documents read in full ("December 21, 2026").
+            if (/^\d{4}-\d{2}-\d{2}$/.test(formatted.trim())) formatted = formatDateFromISO(formatted.trim());
             origVal = formatted;
             val = formatted;
             if (fact.quote) {
@@ -1430,9 +1436,11 @@ export default function CanadaReviewPage({
         const srv = srvRows.get(factKey);
         if (srv) {
           const srvOk = srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
+          // Round 6 #6: "Confirm all" never ticks an item that is still blank on screen.
+          const stillBlank = !item.confirmed && isBlankReviewValue(item.value);
           return {
             ...item,
-            confirmed: srvOk,
+            confirmed: srvOk && !stillBlank,
             userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : item.userChangeAck,
           };
         }
@@ -2283,7 +2291,7 @@ export default function CanadaReviewPage({
                     {locationMismatch.message || `Your documents mention ${locationMismatch.documentPlace || locationMismatch.docPlace}. Is ${locationMismatch.selectedPlace || locationMismatch.chosen} right?`}
                   </h4>
                   <p className="font-sans text-[13px] text-[#5A6B78] mt-0.5">
-                    Severance laws and calculations are specific to each province or state. If you worked in ${locationMismatch.documentPlace || locationMismatch.docPlace}, please update your region before generating the report.
+                    Severance laws and calculations are specific to each province or state. If you worked in {locationMismatch.documentPlace || locationMismatch.docPlace}, please update your region before generating the report.
                   </p>
                 </div>
               </div>

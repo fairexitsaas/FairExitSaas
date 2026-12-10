@@ -10,8 +10,9 @@
 import type { Country } from './jurisdictions'
 import { CA_PROVINCES, US_STATES, parseLocationFromText, normalizeCode } from './jurisdictions'
 import type { CallAFact, CallAOutput, CheckRowState, CheckState, ContractStatus, RowSource, RowStatus } from './types'
-import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, yearsBetweenStrict, calculateAgeOnDate, fmtMoney, fmtDate, isPlaceholderValue } from './values'
+import { ValueType, parseMoney, parseWeeks, parseDays, parseDate, addDays, yearsBetween, yearsBetweenStrict, calculateAgeOnDate, fmtMoney, fmtDate, fmtLongDate, isPlaceholderValue } from './values'
 import { summarizePayments, overlayConfirmedPaymentRows } from './payments'
+import { detectPeriod, periodNearAmount, samePayDifferentPeriod, stripPayFrequency, toYearly } from './payPeriod'
 import {
   formatDuration,
   formatDurationForMeta,
@@ -900,7 +901,8 @@ export function display(ctx: CheckCtx, d: RowDef, v: unknown): string {
   const typed = typeof v === 'number' || /^\d{4}-\d{2}-\d{2}$/.test(String(v)) || !!optionsOf(ctx, d)?.some((o) => o[0] === v)
   if (d.display && typed) return d.display(v, ctx)
   if (d.type === 'money' && typeof v === 'number') return fmtMoney(v, ctx.country)
-  if (d.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtDate(v)
+  // Round 6 #6: dates read in full, e.g. "December 21, 2026".
+  if (d.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtLongDate(v)
   if (d.type === 'weeks' && typeof v === 'number') return `${fmtWeeksDisplay(v)} weeks`
   if (d.type === 'days' && typeof v === 'number') return `${v} days`
   if (d.type === 'choice') {
@@ -975,31 +977,30 @@ function parseAgeFactValue(raw: unknown): number | null {
 }
 
 function parseAnnualPayFactValue(raw: unknown, quote?: unknown): number | null {
-  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null
+  const q = typeof quote === 'string' ? quote.trim() : ''
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return null
+    // Round 6 #2: a bare number takes the period written next to it in the quote ("$900 per week").
+    // Pay that already says yearly, or has no period, is never multiplied.
+    const p = periodNearAmount(q, raw)
+    return p && p !== 'year' ? toYearly(raw, p) : raw
+  }
   if (typeof raw !== 'string') return null
   const s = raw.trim()
   if (!s) return null
-  const q = typeof quote === 'string' ? quote.trim() : ''
-  // Round 5 #9: tag the pay with its period and convert to a yearly figure (weekly pay is never read as yearly).
-  const rateSource = NON_ANNUAL_RATE_RE.test(s)
-    ? s
-    : !ANNUAL_RATE_RE.test(s) && NON_ANNUAL_RATE_RE.test(q)
-      ? `${s} ${q}`
-      : null
-  if (rateSource && !ANNUAL_RATE_RE.test(s)) {
-    const periods = 52
-    const mult = /bi-?weekly|every\s*(?:two|2)\s*weeks/i.test(rateSource) ? 26
-      : /semi-?monthly/i.test(rateSource) ? 24
-      : /per\s*week|\/\s*wk|weekly/i.test(rateSource) ? periods
-      : /per\s*month|\/\s*mo|monthly/i.test(rateSource) ? 12
-      : /per\s*hour|\/\s*h(?:ou)?r|hourly/i.test(rateSource) ? 2080
-      : /per\s*day|daily/i.test(rateSource) ? 260
-      : null
-    const dm = s.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i) || rateSource.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i)
-    if (!mult || !dm) return null
-    const rate = parseFloat(dm[1].replace(/,/g, '')) * (dm[2] ? 1000 : 1)
-    const annual = Math.round(rate * mult * 100) / 100
-    return Number.isFinite(annual) && annual > 0 ? annual : null
+  // Round 5 #9 / Round 6 #2: tag the pay with its period and convert to a yearly figure once.
+  // The period comes from the unit next to the amount; "paid weekly" (pay frequency) is not a rate.
+  const sRate = stripPayFrequency(s)
+  if (!ANNUAL_RATE_RE.test(sRate)) {
+    const dm = s.match(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/i)
+    const amount = dm ? parseFloat(dm[1].replace(/,/g, '')) * (dm[2] ? 1000 : 1) : null
+    const period = NON_ANNUAL_RATE_RE.test(sRate) ? detectPeriod(sRate) : periodNearAmount(q, amount)
+    if (period && period !== 'year') {
+      if (amount === null || !Number.isFinite(amount)) return null
+      const annual = toYearly(amount, period)
+      return Number.isFinite(annual) && annual > 0 ? annual : null
+    }
+    if (NON_ANNUAL_RATE_RE.test(sRate)) return null
   }
   const matches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/gi))
   if (matches.length > 0) {
@@ -1242,7 +1243,11 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
       !payRow.status &&
       typedPay !== null &&
       docPay !== null &&
-      Math.abs(typedPay - docPay.value) > 0.02 * Math.max(Math.abs(typedPay), Math.abs(docPay.value))
+      Math.abs(typedPay - docPay.value) > 0.02 * Math.max(Math.abs(typedPay), Math.abs(docPay.value)) &&
+      // Round 6 #2: when the document figure is ~52x / 26x / 12x / 2080x smaller than the yearly pay the
+      // person typed, it is the same pay in a shorter period (e.g. PEI $900 a week), not a mismatch.
+      // If the person's figure is the smaller one, the card still shows so they can pick.
+      !(typedPay > docPay.value && samePayDifferentPeriod(typedPay, docPay.value))
     ) {
       const w = docWord(ctx, docPay.document)
       out.push({
@@ -1251,7 +1256,8 @@ export function conflicts(ctx: CheckCtx): ConflictCard[] {
         lead: `What you told us and what your ${w} says are different. Which is right?`,
         document: {
           value: docPay.value,
-          display: fmtMoney(docPay.value, ctx.country),
+          // Round 6 #2: show the yearly figure and the weekly figure, e.g. "$182,000 a year ($3,500 a week)".
+          display: `${fmtMoney(docPay.value, ctx.country)} a year (${fmtMoney(Math.round(docPay.value / 52), ctx.country)} a week)`,
           quote: docPay.quote,
           where: docPay.where ? sourceLine(ctx, docPay.document, docPay.where) : `Your ${w}`,
           label: `What your ${w} says`,
@@ -1487,6 +1493,11 @@ export function setRow(ctx: CheckCtx, key: string, value: unknown, status: RowSt
   ctx.check.attested_at = null
 }
 
+/** Round 6 #6: intake bucket codes for "days to decide" are not a number of days. */
+function isDaysBucketToken(d: { type?: string }, v: unknown): boolean {
+  return d.type === 'days' && typeof v === 'string' && /^(short|mid|full)$/i.test(v.trim())
+}
+
 export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: boolean; skipPending?: boolean } = {}) {
   const defs = rowDefsFor(ctx).filter((d) => rowVisible(ctx, d))
   // Round 5 #9: the "Confirm all" button must not confirm blank rows or rows with an open flag/conflict.
@@ -1498,11 +1509,12 @@ export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: bool
     if (opts.skipBlankAndFlagged && !o.status) {
       if (flagged.has(d.key) || o.pending) continue
       let probe = current(ctx, d)
-      if ((probe === null || probe === undefined || probe === '') && d.told) {
+      if ((probe === null || probe === undefined || probe === '' || isPlaceholderValue(probe)) && d.told) {
         const told = d.told(ctx.answers)
-        if (told?.v !== undefined && told?.v !== null) probe = told.v
+        // Round 6 #6: an intake bucket code ("short" / "mid" / "full") is not a filled "days" value.
+        if (told?.v !== undefined && told?.v !== null && !isDaysBucketToken(d, told.v)) probe = told.v
       }
-      if (probe === null || probe === undefined || probe === '') continue
+      if (probe === null || probe === undefined || probe === '' || isPlaceholderValue(probe)) continue
     }
     if (!o.status) {
       let v = current(ctx, d)
@@ -1676,7 +1688,9 @@ export function detectLocationMismatch(ctx: CheckCtx): LocationMismatch {
 
   const selectedPlaceName = (
     ctx.country === 'CA'
-      ? (CA_PROVINCES[String(ctx.answers.province || '')]?.name || String(ctx.answers.province || 'Canada'))
+      ? (String(ctx.answers.province || '').toUpperCase() === 'FED'
+          ? 'Federal (Canada Labour Code)'
+          : (CA_PROVINCES[String(ctx.answers.province || '')]?.name || String(ctx.answers.province || 'Canada')))
       : String(ctx.answers.usState || ctx.answers.state || 'United States')
   )
 

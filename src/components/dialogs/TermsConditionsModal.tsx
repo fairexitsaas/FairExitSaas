@@ -24,7 +24,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "terms",
     title: "Terms of Service",
-    effectiveDate: "Effective date: September 2026 · working draft",
+    effectiveDate: "Effective date: September 2026",
     sections: [
       {
         paragraphs: [
@@ -46,7 +46,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
       {
         heading: "Payments",
         paragraphs: [
-          "Some features are paid, one-time. Purchases are for the organizational document only and do not buy legal advice. Refunds are handled case by case.",
+          "Some features are paid, one-time. Purchases are for the organizational document only and do not buy legal advice. All sales are final. Reports are not refundable, except where the law requires.",
         ],
       },
       {
@@ -66,7 +66,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "disclaimer",
     title: "Accuracy, AI & “Not Legal Advice”",
-    effectiveDate: "Please read this in full · working draft, pending legal review",
+    effectiveDate: "Please read this in full",
     sections: [
       {
         paragraphs: [
@@ -108,7 +108,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "privacy",
     title: "Privacy & Your Information",
-    effectiveDate: "Working draft · retention periods to be confirmed before launch",
+    effectiveDate: "Effective date: September 2026",
     sections: [
       {
         paragraphs: [
@@ -167,7 +167,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
       {
         heading: "Your rights",
         paragraphs: [
-          "You can ask to see, correct or delete your information, under applicable privacy law (including PIPEDA or CCPA/CPRA). Contact: privacy@fairexit.com.",
+          "You can ask to see, correct or delete your information, under applicable privacy law (including PIPEDA or CCPA/CPRA). Contact: support@fairexit.io.",
         ],
       },
     ],

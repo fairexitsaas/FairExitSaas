@@ -302,6 +302,94 @@ export function cleanReportCopy(t: string): string {
 }
 const esc = (s: unknown) => escRaw(cleanReportCopy(formatExcessiveDecimals(String(s ?? ''))))
 
+/**
+ * Round 6 #3: whatever the person confirmed on the "Check everything your report will use" screen is the
+ * number the whole report uses. The model's text can still quote the document's pay figure; this pass
+ * (code only, on the finished report JSON; nothing sent to Claude changes) makes the narrative use the
+ * confirmed pay:
+ *  - "This report uses the document figures" becomes "This report uses the figures you confirmed".
+ *  - The document's yearly pay figure is replaced by the confirmed one, except in sentences that say what
+ *    the documents state ("Your documents say a base salary of $83,200 ..."), so the mismatch stays visible.
+ *  - The weekly figure worked out from the document pay is replaced by the confirmed weekly figure where the
+ *    text labels it as weekly (same exceptions, and not inside a sentence that shows a calculation).
+ * Fields that quote the documents (letter_says, contract_says, what_it_says) are left as written.
+ */
+const DOC_QUOTE_FIELDS = new Set(['letter_says', 'contract_says', 'what_it_says', 'quote', 'source_id', 'payments'])
+const DOC_FIGURES_PHRASE_RE = /\buses\s+(?:the|your)\s+(?:documents?|letter|agreement|contract)(?:'s)?\s+figures?\b|\buses\s+the\s+figures?\s+(?:in|from)\s+(?:your|the)\s+(?:documents?|letter|agreement|contract)\b/gi
+const DOC_STATEMENT_RE = /\b(?:documents?|letter|agreement|contract|offer)\b[^.!?]*\b(?:say|says|said|state|states|stated|show|shows|list|lists|give|gives)\b/i
+
+function firstYearlyDollarAmount(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null
+  if (typeof v !== 'string') return null
+  const m = v.match(/\$\s*([0-9][0-9,]*(?:\.\d+)?)/)
+  if (!m) return null
+  const after = v.slice((m.index ?? 0) + m[0].length).trim().split(/\s+/).slice(0, 3).join(' ')
+  if (/\b(?:per|a|an|each)\s+(?:hour|day|week|month)\b|\b(?:hourly|daily|weekly|bi-?weekly|monthly)\b/i.test(after)) return null
+  const n = parseFloat(m[1].replace(/,/g, ''))
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+export function applyConfirmedPayToReportText<T>(r: T, m: Pick<RenderMeta, 'input'> | null | undefined): T {
+  const rows = (m?.input?.confirmed_facts?.rows || {}) as Record<string, any>
+  const payRow = rows.pay
+  const confirmed = payRow && (payRow.status === 'confirmed' || (payRow.status === 'corrected' && payRow.change_ack))
+  const confirmedPay = confirmed && payRow.value != null && Number.isFinite(Number(payRow.value)) ? Number(payRow.value) : null
+  if (!r || confirmedPay === null || confirmedPay <= 0) return r
+  const docPay =
+    firstYearlyDollarAmount(payRow.doc_value) ??
+    firstYearlyDollarAmount(rows.base_salary?.doc_value ?? rows.base_salary?.value) ??
+    firstYearlyDollarAmount(rows.annual_pay?.doc_value ?? rows.annual_pay?.value)
+  const payDiffers = docPay !== null && Math.abs(docPay - confirmedPay) > 0.02 * Math.max(docPay, confirmedPay)
+  const confirmedStr = `$${Math.round(confirmedPay).toLocaleString('en-US')}`
+  const docRe = payDiffers && docPay !== null
+    ? new RegExp(`\\$\\s?(?:${Math.round(docPay).toLocaleString('en-US')}|${Math.round(docPay)})(?:\\.00)?(?!\\d|,\\d)`, 'g')
+    : null
+  // The weekly figure worked out from the document pay ($83,200 / 52 = $1,600) is swapped for the confirmed
+  // weekly figure, but only where the text labels it as weekly ("$1,600 a week", "weekly pay of $1,600"),
+  // and never in a sentence that shows a calculation (=, x, ×), which is left whole so its math still adds up.
+  const docWeekly = payDiffers && docPay !== null ? Math.round(docPay / 52) : 0
+  const confirmedWeeklyStr = `$${Math.round(confirmedPay / 52).toLocaleString('en-US')}`
+  const weeklyAmt = docWeekly > 0
+    ? `\\$\\s?(?:${docWeekly.toLocaleString('en-US')}|${docWeekly})(?:\\.00)?(?!\\d|,\\d)`
+    : ''
+  const weeklyAfterRe = weeklyAmt
+    ? new RegExp(`${weeklyAmt}(?=\\s*(?:(?:a|per|each|every)\\s+week\\b|\\/\\s*(?:week|wk)\\b|weekly\\b))`, 'gi')
+    : null
+  const weeklyBeforeRe = weeklyAmt
+    ? new RegExp(`(?<=\\b(?:weekly|per\\s+week|a\\s+week)\\s+(?:(?:base\\s+)?(?:pay|salary|wage|wages|earnings|rate)\\s+)?(?:(?:of|is|was|at)\\s+)?)${weeklyAmt}`, 'gi')
+    : null
+  const CALC_RE = /=|×|\d\s*x\s*\$|\bx\s+\$|\bweeks?\s+x\b/i
+  const fixText = (s: string): string => {
+    let out = s.replace(DOC_FIGURES_PHRASE_RE, 'uses the figures you confirmed')
+    if (docRe) {
+      out = out
+        .split(/(?<=[.!?])(\s+)/)
+        .map((part) => {
+          if (DOC_STATEMENT_RE.test(part)) return part
+          let p = part.replace(docRe, confirmedStr)
+          if (weeklyAfterRe && weeklyBeforeRe && !CALC_RE.test(p)) {
+            p = p.replace(weeklyAfterRe, confirmedWeeklyStr).replace(weeklyBeforeRe, confirmedWeeklyStr)
+          }
+          return p
+        })
+        .join('')
+    }
+    return out
+  }
+  const walk = (v: any, key?: string): any => {
+    if (key && DOC_QUOTE_FIELDS.has(key)) return v
+    if (typeof v === 'string') return fixText(v)
+    if (Array.isArray(v)) return v.map((x) => walk(x))
+    if (v && typeof v === 'object') {
+      const out: Record<string, any> = {}
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x, k)
+      return out
+    }
+    return v
+  }
+  return walk(r) as T
+}
+
 function getAssetPath(filename: string): string {
   const candidates = [
     path.resolve(__dirname, '../../assets', filename),
@@ -412,6 +500,28 @@ function confirmedDocYearsFromRows(rows: Record<string, any> | undefined): numbe
   return Math.round(dy * 10) / 10
 }
 
+/**
+ * Round 6 #4 (same totals as the page-5 box): the gauge offer is the money paid either way, plus the
+ * working notice the engine already counts toward the legal minimum (minimum.amount - still_due_amount;
+ * only Nova Scotia sets these today, so it is 0 everywhere else). A figure the person confirmed (override)
+ * is used as-is. Legal minimum math is not changed here.
+ */
+export function gaugeOfferFrom(o: {
+  offer: number | null
+  paidEitherWay: number
+  ifSigned: number
+  hasOfferPayments: boolean
+  isUserOverride: boolean
+  minimumAmount?: number | null
+  stillDueAmount?: number | null
+}): number | null {
+  if (!o.hasOfferPayments || o.isUserOverride) return o.offer
+  const amt = typeof o.minimumAmount === 'number' && Number.isFinite(o.minimumAmount) ? o.minimumAmount : null
+  const due = typeof o.stillDueAmount === 'number' && Number.isFinite(o.stillDueAmount) ? o.stillDueAmount : null
+  const workedNoticeCredit = amt !== null && due !== null && due >= 0 && due < amt ? amt - due : 0
+  return o.paidEitherWay + workedNoticeCredit
+}
+
 export function reportNumbers(
   input: Record<string, any> | null | undefined,
   reportPayments?: ReportPayments | null,
@@ -433,10 +543,15 @@ export function reportNumbers(
     fallbackAnswerOffer: input.answers?.offer,
   })
   const offer = resolvedOffer.offerAmount
-  const guaranteedOffer =
-    !resolvedOffer.isUserOverride && resolvedOffer.payments.hasOfferPayments
-      ? resolvedOffer.paidEitherWay
-      : offer
+  const guaranteedOffer = gaugeOfferFrom({
+    offer,
+    paidEitherWay: resolvedOffer.paidEitherWay,
+    ifSigned: resolvedOffer.ifSigned,
+    hasOfferPayments: resolvedOffer.payments.hasOfferPayments,
+    isUserOverride: resolvedOffer.isUserOverride,
+    minimumAmount: n(m.amount),
+    stillDueAmount: n(m.still_due_amount),
+  })
   const range = input.range && Number.isFinite(input.range.high) ? input.range : null
   let gauge: ReportNumbers['gauge'] = null
   if (country === 'CA' && range && n(m.amount) !== null && guaranteedOffer !== null && range.high > m.amount) {
@@ -913,7 +1028,15 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
   const paidEitherWayStr = paidEitherWay > 0 ? money(paidEitherWay) : '$0'
   const ifSignedStr = ifSigned > 0 ? money(ifSigned) : '$0'
   const conditionalAddedStr = conditionalAdded > 0 ? money(conditionalAdded) : '$0'
-  const comparativeOfferNum = hasOfferPayments && !isUserOverride ? paidEitherWay : offerNum
+  const comparativeOfferNum = gaugeOfferFrom({
+    offer: offerNum,
+    paidEitherWay,
+    ifSigned,
+    hasOfferPayments,
+    isUserOverride,
+    minimumAmount: nb?.minimum?.amount ?? null,
+    stillDueAmount: nb?.minimum?.still_due_amount ?? null,
+  })
   const comparativeOfferStr = comparativeOfferNum != null ? money(comparativeOfferNum) : offerStr
   // #6: the box is built from the same confirmed payment items as the narrative and never prints $0 when items exist.
   const hasPaymentItems = resolvedOffer.payments.hasAnyPayments
@@ -959,15 +1082,19 @@ function deriveDynamicReportValues(r: ReportJson, m: RenderMeta) {
     if (!cleaned) return true
     return /^(not\s*(mentioned|stated|found|given|specified)|no\s+deadline|none(\s+(mentioned|written|given|specified))?|n\/?a|missing|unknown|not\s+applicable)\b/i.test(cleaned)
   }
-  const cleanSignBy = confirmedSignBy?.value && !isMissingDeadlineToken(confirmedSignBy.value) ? String(confirmedSignBy.value) : null
-  const cleanDays = confirmedDays?.value != null && !isMissingDeadlineToken(confirmedDays.value)
+  // Round 6 #6: intake bucket codes ("short" / "mid" / "full") are not a number of days.
+  const isDaysBucketToken = (raw: unknown): boolean => typeof raw === 'string' && /^(short|mid|full)$/i.test(raw.trim())
+  // Round 6 #6: show dates in full ("December 21, 2026"), never as a raw ISO string.
+  const longIsoDate = (raw: unknown): string => (/^\d{4}-\d{2}-\d{2}$/.test(String(raw).trim()) ? fmtLongDate(String(raw).trim()) : String(raw))
+  const cleanSignBy = confirmedSignBy?.value && !isMissingDeadlineToken(confirmedSignBy.value) ? longIsoDate(confirmedSignBy.value) : null
+  const cleanDays = confirmedDays?.value != null && !isMissingDeadlineToken(confirmedDays.value) && !isDaysBucketToken(confirmedDays.value)
     ? (/days?$/i.test(String(confirmedDays.value).trim()) ? String(confirmedDays.value).trim() : `${confirmedDays.value} days`)
     : null
   let deadlineStr = cleanSignBy
     ? cleanSignBy
     : cleanDays
       ? cleanDays
-      : (a.sign_by && !isMissingDeadlineToken(a.sign_by) ? String(a.sign_by) : null)
+      : (a.sign_by && !isMissingDeadlineToken(a.sign_by) ? longIsoDate(a.sign_by) : null)
   if (!deadlineStr && (confirmedSignBy || confirmedDays || a.sign_by != null)) {
     if (isMissingDeadlineToken(confirmedSignBy?.value) && isMissingDeadlineToken(confirmedDays?.value) && isMissingDeadlineToken(a.sign_by)) {
       // Explicit missing/not-mentioned confirmation resolves to no deadline written
@@ -1305,6 +1432,28 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     (pmtUncond.length > 0 || pmtCond.length > 0 || pmtOwed.length > 0 || pmtHeld.length > 0 || pmt?.total_unconditional != null || pmt?.total_if_signed != null)
   )
   const fmtPayAmt = (amt: unknown) => (typeof amt === 'number' && Number.isFinite(amt) ? money(amt) : null)
+  // Round 6 #1: the box uses the same confirmed totals as the text and the gauge.
+  // - "Total if you sign" is the figure the person confirmed when they corrected the offer (Saskatchewan).
+  // - "Owed to you anyway" includes the legal minimum when one applies (New Jersey), listed once: it is left out
+  //   when a payment already listed is that minimum (same amount, or a statutory notice/termination payment).
+  // - No "$0" total is printed for a column that lists nothing (Nova Scotia, Texas).
+  const boxIfSigned = dyn.isUserOverride && typeof dyn.offerNum === 'number' && Number.isFinite(dyn.offerNum) && pmtSummary
+    ? dyn.offerNum
+    : (pmtSummary ? pmtSummary.ifSigned : 0)
+  const legalMinimumOwed = (() => {
+    const mn = nb?.minimum
+    if (!pmtSummary || !mn || mn.none) return null
+    const amt = typeof mn.still_due_amount === 'number' && Number.isFinite(mn.still_due_amount) ? mn.still_due_amount : mn.amount
+    if (typeof amt !== 'number' || !Number.isFinite(amt) || amt <= 0) return null
+    const listed = [...pmtUncond, ...pmtOwed]
+    const sameAmount = listed.some((it) => typeof it.amount === 'number' && Math.abs(it.amount - amt) <= 1) ||
+      Math.abs(pmtSummary.paidEitherWay - amt) <= 1
+    const statutoryListed = listed.some((it) =>
+      /\b(legal\s*minimum|statutory|termination\s*pay|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|instead\s*of\s*notice|notice\s*pay|warn)\b/i.test(String(it.label || '')))
+    if (sameAmount || statutoryListed) return null
+    return { label: 'Legal minimum', amount: amt }
+  })()
+  const boxOwedTotal = (pmtSummary ? pmtSummary.owedAnywayTotal : 0) + (legalMinimumOwed ? legalMinimumOwed.amount : 0)
   const paymentsHtml = hasPaymentsBlock && pmtSummary ? `
     <div class="payments-block">
       <div class="payments-grid">
@@ -1314,7 +1463,7 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
             const amtStr = fmtPayAmt(item.amount)
             return `<div class="payment-row"><span>${esc(item.label)}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
           }).join('') : '<div class="payment-row muted"><span>None listed</span></div>'}
-          ${pmtSummary.hasOfferPayments || (pmt?.total_unconditional != null && Number.isFinite(Number(pmt.total_unconditional))) ? `
+          ${pmtUncond.length && (pmtSummary.hasOfferPayments || (pmt?.total_unconditional != null && Number.isFinite(Number(pmt.total_unconditional)))) ? `
           <div class="payment-total-row"><span>Total paid either way</span><b>${esc(money(pmtSummary.paidEitherWay))}</b></div>` : ''}
         </div>
         <div class="payments-col">
@@ -1325,18 +1474,19 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
           }).join('') : '<div class="payment-row muted"><span>None listed</span></div>'}
           ${hasExpiredOnly && pmtSummary.paidEitherWay === 0 ? `
           <div class="payment-total-row"><span>Total if you sign</span><b>Offer expired (deadline passed)</b></div>` : (pmtSummary.hasOfferPayments || (pmt?.total_if_signed != null && Number.isFinite(Number(pmt.total_if_signed))) ? `
-          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(pmtSummary.ifSigned))}</b></div>` : '')}
+          <div class="payment-total-row"><span>Total if you sign</span><b>${esc(money(boxIfSigned))}</b></div>` : '')}
         </div>
       </div>
-      ${pmtOwed.length ? `
+      ${pmtOwed.length || legalMinimumOwed ? `
       <div class="payments-held payments-owed">
         <div class="payments-col-title">Owed to you anyway</div>
         ${pmtOwed.map((item) => {
           const amtStr = fmtPayAmt(item.amount)
           return `<div class="payment-row"><span>${esc(item.label)}</span>${amtStr ? `<b>${esc(amtStr)}</b>` : ''}</div>`
         }).join('')}
-        ${pmtSummary.owedAnywayTotal > 0 ? `
-        <div class="payment-total-row"><span>Total owed anyway</span><b>${esc(money(pmtSummary.owedAnywayTotal))}</b></div>` : ''}
+        ${legalMinimumOwed ? `<div class="payment-row"><span>${esc(legalMinimumOwed.label)}</span><b>${esc(money(legalMinimumOwed.amount))}</b></div>` : ''}
+        ${boxOwedTotal > 0 ? `
+        <div class="payment-total-row"><span>Total owed anyway</span><b>${esc(money(boxOwedTotal))}</b></div>` : ''}
       </div>` : ''}
       ${pmtHeld.length ? `
       <div class="payments-held">
@@ -3278,6 +3428,9 @@ b, strong, .bold {
   margin-top: 12px;
   background: #FAF9F5;
   flex-shrink: 0;
+  /* Round 6 #1: keep the money box whole so it never runs into the page footer. */
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 .payments-grid {
   display: grid;
@@ -4402,6 +4555,8 @@ a.src-link {
 `
 
 export function renderReportHtml(r: ReportJson, m: RenderMeta, totalPages?: number, upTo?: number): string {
+  // Round 6 #3: the narrative uses the pay the person confirmed, not the document figure.
+  r = applyConfirmedPayToReportText(r, m)
   const initial = reportSections(r, m)
   const effTotal = totalPages || initial.length
   // Page numbers for the contents page come from the real section order unless the caller gave them.

@@ -445,7 +445,10 @@ describe('Round 4 Critical Fixes (C1, C2, C3)', () => {
       expect(html).toContain('<span class="glance-col-val bold">$23,800</span>')
       expect(html).toContain('Offer $23,800')
       expect(html).toContain('Your offer is <b>$23,800</b>.')
-      expect(html).toContain('Total if you sign</span><b>$20,923</b>')
+      // Round 6 #1 (supersedes the Round 4 expectation of $20,923 here): the page-5 box uses the same
+      // confirmed total as the text and the gauge, so "Total if you sign" is the confirmed $23,800.
+      expect(html).toContain('Total if you sign</span><b>$23,800</b>')
+      expect(html).not.toContain('Total if you sign</span><b>$20,923</b>')
       expect(html).not.toContain('Offer $15,692')
       expect(html).not.toContain('Your offer is <b>$15,692</b>')
     })

@@ -13,6 +13,7 @@ import { caseService } from './case.service'
 import { systemPromptCallA, systemPromptCallA2, systemPromptCallB, promptSha256 } from '../fairexit/prompts'
 import { mockCallA, mockCallA2, mockCallB } from '../fairexit/mocks'
 import { parseDate, parseDays } from '../fairexit/values'
+import { PER_YEAR, periodNearAmount, stripPayFrequency } from '../fairexit/payPeriod'
 import type { CaseRow, CaseDocumentRow, CallAOutput, CallA2Output, DocKind } from '../fairexit/types'
 import type { Jurisdiction } from '../fairexit/jurisdictions'
 
@@ -256,10 +257,11 @@ function sanitizeA2(o: Partial<CallA2Output>, personValue?: unknown, key?: strin
       : null
   const quoted = Array.from(new Set(Array.from(quote.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d+)?)/g)).map((m) => parseFloat(m[1].replace(/,/g, '')))))
   if (isMoneyKey && foundNum !== null && quoted.length > 0 && !quoted.some((q) => Math.abs(q - foundNum) < 0.5)) {
-    const quoteIsPeriodicPay = isPayKey && A2_PERIODIC_PAY_RE.test(quote)
-    const periodicFactor = quoteIsPeriodicPay && quoted.length === 1
-      ? (/bi-?weekly/i.test(quote) ? 26 : /semi-?monthly/i.test(quote) ? 24 : /week|wk/i.test(quote) ? 52 : /month|mo\b/i.test(quote) ? 12 : /hour|hr/i.test(quote) ? 2080 : /day|daily/i.test(quote) ? 260 : 1)
-      : 1
+    // Round 6 #2: the period is the unit written next to the quoted amount. "Paid weekly" (pay frequency)
+    // and pay that already says yearly are never multiplied (Nova Scotia: $182,000 x 52).
+    const quotePeriod = isPayKey && quoted.length === 1 ? periodNearAmount(quote, quoted[0]) : null
+    const quoteIsPeriodicPay = isPayKey && A2_PERIODIC_PAY_RE.test(stripPayFrequency(quote)) && quotePeriod !== null && quotePeriod !== 'year'
+    const periodicFactor = quoteIsPeriodicPay && quotePeriod ? PER_YEAR[quotePeriod] : 1
     const annualizedFromQuote = quoteIsPeriodicPay && quoted.length === 1 ? Math.round(quoted[0] * periodicFactor) : null
     if (annualizedFromQuote && Math.abs(annualizedFromQuote - foundNum) <= 2) {
       const pv = typeof personValue === 'number' ? personValue : typeof personValue === 'string' ? parseFloat(personValue.replace(/[$,\s]/g, '')) : NaN

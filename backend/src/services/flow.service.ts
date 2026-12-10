@@ -22,6 +22,7 @@ import {
   validateShape,
   ruleWarnings,
   allowedAmounts,
+  applyConfirmedPayToReportText,
   renderReportHtml,
   reportNumbers,
   filterVisibleChecks,
@@ -1042,8 +1043,10 @@ export const flowService = {
   report(c: CaseRow) {
     const rec = completedReportRecord(c)
     if (!rec) throw ApiError.conflict(c.report_id && !c.report && c.report_ready_at ? 'This report was deleted under the 12-month retention rule' : 'Your report is not ready yet')
-    const { _meta, ...rawReport } = rec.report
+    const { _meta, ...storedReport } = rec.report
     const meta = this.renderMeta(c)
+    // Round 6 #3: the narrative uses the pay the person confirmed, not the document figure.
+    const rawReport = applyConfirmedPayToReportText(storedReport, meta)
     const tz = resolveReportTimeZone(meta)
     const rawCallAFacts = Array.isArray(meta.input?.call_a?.facts) ? meta.input.call_a.facts : []
     const overlaidFacts = overlayConfirmedPaymentRows(rawCallAFacts, (meta.input?.confirmed_facts?.rows || c.check_state?.rows || {}) as Record<string, any>)
@@ -1140,7 +1143,8 @@ export const flowService = {
       if (val('last_day')) items.push({ key: 'last_day', label: 'Last day of work', date: String(val('last_day')) })
       if (val('benefits_end')) items.push({ key: 'benefits_end', label: 'Benefits end', date: String(val('benefits_end')) })
     } else {
-      if (val('days_to_decide') != null) items.push({ key: 'days_to_decide', label: 'Days to decide', days: Number(val('days_to_decide')), note: 'Counted from the day you received the agreement.' })
+      // Round 6 #6: a bucket code such as 'short' is not a number of days.
+      if (val('days_to_decide') != null && Number.isFinite(Number(val('days_to_decide')))) items.push({ key: 'days_to_decide', label: 'Days to decide', days: Number(val('days_to_decide')), note: 'Counted from the day you received the agreement.' })
       if (val('take_back') === 'yes') items.push({ key: 'take_back', label: 'Days to change your mind after signing', days: 7 })
       if (val('last_day')) items.push({ key: 'last_day', label: 'Last day of work', date: String(val('last_day')) })
       if (val('final_pay_date')) items.push({ key: 'final_pay_date', label: 'Final pay date', date: String(val('final_pay_date')) })

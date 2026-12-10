@@ -7,6 +7,8 @@
  *   owedAnyway    = sum(earned bonus / vacation pay / wages owed through last day) -- kept separate
  */
 
+import { detectPeriod } from "./payPeriod";
+
 export type PaymentCategory = "either_way" | "if_signed" | "owed_anyway" | "held_or_forfeited" | "non_cash";
 
 export interface NormalizedPaymentItem {
@@ -46,7 +48,7 @@ export interface ComputedPaymentsSummary {
 }
 
 const OWED_ANYWAY_RE =
-  /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?)\b/i;
+  /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|vacation\s*,?\s*\(?\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?)\b|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?)\b/i;
 
 const OFFER_LABEL_EXCLUDE_OWED_RE =
   /\b(termination\s*pay|severance|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|notice\s*pay|goodwill|ex\s*-?\s*gratia|signing\s*(?:bonus|payment|award)|release\s*(?:payment|bonus)|stay\s*bonus|retention\s*bonus|retiring\s*allowance)\b/i;
@@ -77,7 +79,12 @@ export function parsePaymentAmount(raw: unknown): number | null {
   if (!s) return null;
   const dollarMatches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g));
   if (dollarMatches.length > 0) {
-    const rawNum = dollarMatches[dollarMatches.length - 1][1].replace(/,/g, "");
+    const lastMatch = dollarMatches[dollarMatches.length - 1];
+    // Round 6 #2: "$1,600 a week" is a rate, not a lump-sum payment (mirror of backend payments.ts).
+    const afterStart = (lastMatch.index ?? 0) + lastMatch[0].length;
+    const ratePeriod = detectPeriod(s.slice(afterStart).split(/[|;(,]/)[0].trim().split(/\s+/).slice(0, 3).join(' '));
+    if (ratePeriod && ratePeriod !== "year") return null;
+    const rawNum = lastMatch[1].replace(/,/g, "");
     const parsed = parseFloat(rawNum);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
   }
@@ -406,7 +413,15 @@ export function summarizePayments(
             .filter((b) => b.category === cat && typeof b.amount === "number" && Number.isFinite(b.amount))
             .reduce((acc, it) => acc + (it.amount as number), 0);
           if (callBCatSum > 0 && Math.abs(callBCatSum - unmatchedSum) <= 1) continue;
-          for (const it of inCat) pushToBucket(it, false);
+          // Round 6 #1: list each item once (mirror of backend payments.ts).
+          const listedLabels = [...eitherWay, ...ifSignedItems, ...owedAnyway, ...heldOrForfeited, ...nonCashBenefits]
+            .filter(Boolean)
+            .map((x) => String(x.label || "").trim().toLowerCase());
+          for (const it of inCat) {
+            const lbl = String(it.label || "").trim().toLowerCase();
+            if (it.amount === null && lbl && listedLabels.some((l) => l.startsWith(lbl))) continue;
+            pushToBucket(it, false);
+          }
         }
       }
     }

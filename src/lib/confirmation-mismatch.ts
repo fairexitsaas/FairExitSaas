@@ -9,6 +9,7 @@ import {
   parseValidWholeInt,
   toDecimalYears,
 } from "./duration";
+import { periodNearAmount, samePayDifferentPeriod, toYearly } from "./payPeriod";
 
 export interface ExtractedDocValue {
   value: number;
@@ -129,8 +130,14 @@ function parseAgeNumber(raw: unknown): number | null {
 const NON_ANNUAL_RE = /\b(per\s*hour|\/\s*h(?:ou)?r|hourly|per\s*week|\/\s*wk|weekly|per\s*month|\/\s*mo|monthly|bi-?weekly|semi-?monthly|per\s*day|daily)\b/i;
 const ANNUAL_RE = /\b(per\s*year|\/\s*y(?:ea)?r|a\s*year|annual(?:ly)?|base\s*salary|salary)\b/i;
 
-function parseAnnualDollarAmount(raw: unknown): number | null {
-  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : null;
+function parseAnnualDollarAmount(raw: unknown, quote?: unknown): number | null {
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    // Round 6 #2: a bare number takes the period written next to it in the quote ("$900 per week");
+    // pay that already says yearly, or has no period, is never multiplied.
+    const p = periodNearAmount(quote, raw);
+    return p && p !== "year" ? toYearly(raw, p) : raw;
+  }
   if (typeof raw !== "string") return null;
   const s = raw.trim();
   if (!s) return null;
@@ -238,7 +245,7 @@ export function extractDocAnnualPay(facts: RawFact[] | undefined, isUS?: boolean
     });
 
   for (const f of candidates) {
-    const n = parseAnnualDollarAmount(f.value);
+    const n = parseAnnualDollarAmount(f.value, f.quote);
     if (n !== null) {
       return {
         value: n,
@@ -344,7 +351,9 @@ export function buildMismatchRows(params: {
         })()
       : extractDocAnnualPay(facts, isUS);
 
-    if (typedPay !== null && docPay !== null) {
+    // Round 6 #2: a document figure ~52x / 26x / 12x / 2080x smaller than the typed yearly pay is the same
+    // pay in a shorter period, not a mismatch. If the typed figure is the smaller one, the card still shows.
+    if (typedPay !== null && docPay !== null && !(typedPay > docPay.value && samePayDifferentPeriod(typedPay, docPay.value))) {
       rows.annual_pay = {
         value: typedPay,
         source: docPay.source,
