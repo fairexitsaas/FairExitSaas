@@ -10,7 +10,7 @@ interface GetAppModalProps {
 
 export default function GetAppModal({ isOpen, onClose }: GetAppModalProps) {
   const [copied, setCopied] = useState(false);
-  const appUrl = "https://fairexit.com/#app";
+  const appUrl = "https://fairexit.io/#app";
 
   if (!isOpen) return null;
 

@@ -3,7 +3,8 @@ import fs from 'fs'
 import path from 'path'
 import { buildJurisdiction } from '../../src/fairexit/jurisdictions'
 import { buildCallBInput, buildMinimumAndRange } from '../../src/fairexit/reportInputs'
-import { buildModel, setRow, autoConfirmAll, extractedAnnualPayFact, detectLocationMismatch, type CheckCtx } from '../../src/fairexit/checkPage'
+import { buildModel, setRow, autoConfirmAll, extractedAnnualPayFact, detectLocationMismatch, exportConfirmedFacts, type CheckCtx } from '../../src/fairexit/checkPage'
+import { systemPromptCallA, systemPromptCallB } from '../../src/fairexit/prompts'
 import { summarizePayments, parsePaymentAmount, classifyPaymentCategory } from '../../src/fairexit/payments'
 import { summarizePayments as feSummarizePayments } from '../../../src/lib/payments'
 import { buildMismatchRows } from '../../../src/lib/confirmation-mismatch'
@@ -188,19 +189,15 @@ describe('Round 6 #3 — the confirmed figure is the one the report uses', () =>
     expect(out.checks[0].letter_says).toBe('base salary of $83,200 a year')
   })
 
-  it('Texas: swaps the weekly figure worked out from the document pay, but not in a calculation or "documents say" sentence', () => {
+  it('Texas: never rewrites a weekly amount the letter states, and keeps the employer formula (14 weeks x $1,600 = $22,400)', () => {
     const r = emptyReport({
-      glance: 'Your pay of $83,200 a year works out to $1,600 a week.',
-      summary: 'Your weekly pay of $1,600 continues for two weeks. Your documents say $1,600 a week.',
+      glance: 'Your offer is up to 14 weeks of base pay ($1,600 a week). Your pay of $83,200 a year is the base.',
       what_this_means: 'Your contract gives 2 weeks per year: 14 weeks x $1,600 = $22,400.',
-      next_steps: ['Ask HR why the bonus is $1,600 lower.'],
     } as any)
     const input = { confirmed_facts: { rows: { pay: { status: 'confirmed', value: 122680, user_value: 122680, doc_value: 83200, source: 'answers' } } } }
     const out: any = applyConfirmedPayToReportText(r, { input })
-    expect(out.glance).toBe('Your pay of $122,680 a year works out to $2,359 a week.')
-    expect(out.summary).toBe('Your weekly pay of $2,359 continues for two weeks. Your documents say $1,600 a week.')
+    expect(out.glance).toBe('Your offer is up to 14 weeks of base pay ($1,600 a week). Your pay of $122,680 a year is the base.')
     expect(out.what_this_means).toBe('Your contract gives 2 weeks per year: 14 weeks x $1,600 = $22,400.')
-    expect(out.next_steps[0]).toBe('Ask HR why the bonus is $1,600 lower.')
   })
 
   it('leaves the report untouched when nothing was confirmed', () => {
@@ -275,5 +272,86 @@ describe('Round 6 #7-#10 — terms pop-up and /legal', () => {
     for (const stale of ['pre-launch', 'no documents are uploaded', 'FairExit is free for people', 'Draft wording', 'not yet live', 'Still to confirm before launch']) {
       expect(legal).not.toContain(stale)
     }
+  })
+})
+
+describe('Round 6 follow-up (client answers of Dec 10)', () => {
+  const salaryFact = (v: string) => ({ key: 'base_salary', value: v, document: 'agreement', quote: `base salary of ${v} a year`, where: 'p.1', confidence: 'high' })
+  const ack = (ctx: CheckCtx, key: string) => { (ctx.check.rows as any)[key].change_ack = true }
+
+  it('Q1 Texas: the confirmed pay is "value" and the document pay stays in "doc_value"', () => {
+    const { ctx } = mk('US', 'US-TX', { salary: 122680 }, [salaryFact('$83,200')])
+    setRow(ctx, 'pay', 122680, 'corrected', { user: 122680, doc: 83200 })
+    ack(ctx, 'pay')
+    const rows: any = exportConfirmedFacts(ctx).rows
+    expect(rows.pay.value).toBe(122680)
+    expect(rows.base_salary.value).toBe(122680)
+    expect(rows.base_salary.doc_value).toBe('$83,200')
+    expect(rows.base_salary.status).toBe('corrected')
+    expect(rows.base_salary.change_ack).toBe(true)
+  })
+
+  it('Q1: unchanged pay is sent as the confirmed figure', () => {
+    const { ctx } = mk('CA', 'CA-ON', { salary: 70000 }, [salaryFact('$70,000')])
+    setRow(ctx, 'pay', 70000, 'confirmed')
+    const rows: any = exportConfirmedFacts(ctx).rows
+    expect(rows.base_salary.value).toBe(70000)
+    expect(rows.base_salary.status).toBe('confirmed')
+  })
+
+  it('Q1: "not sure" and an unacknowledged correction are never sent as confirmed figures', () => {
+    const a = mk('CA', 'CA-ON', { salary: 70000 }, [salaryFact('$83,200')])
+    setRow(a.ctx, 'pay', null, 'not_sure')
+    const r1: any = exportConfirmedFacts(a.ctx).rows
+    expect(r1.base_salary.value).toBeNull()
+    expect(r1.base_salary.status).toBe('not_sure')
+    const b = mk('CA', 'CA-ON', { salary: 70000 }, [salaryFact('$83,200')])
+    setRow(b.ctx, 'pay', 70000, 'corrected', { user: 70000, doc: 83200 })
+    const r2: any = exportConfirmedFacts(b.ctx).rows
+    expect(r2.base_salary.value).toBeNull()
+    expect(r2.base_salary.doc_value).toBe('$83,200')
+  })
+
+  it('Q1: confirmed age replaces the document age; the document age stays as evidence', () => {
+    const { ctx } = mk('US', 'US-NY', { age: 45 }, [{ key: 'age_stated', value: 54, document: 'agreement', quote: 'age 54', where: 'p.2', confidence: 'high' }])
+    setRow(ctx, 'age', 45, 'corrected', { user: 45, doc: 54 })
+    ack(ctx, 'age')
+    const rows: any = exportConfirmedFacts(ctx).rows
+    expect(rows.age_stated.value).toBe(45)
+    expect(rows.age_stated.doc_value).toBe(54)
+  })
+
+  it('Q1: the start date is only sent when the confirmed years agree with the documents', () => {
+    const hire = { key: 'hire_date', value: 'April 24, 2017', document: 'contract', quote: 'start date April 24, 2017', where: 'p.1', confidence: 'high' }
+    const a = mk('CA', 'CA-ON', { years: 7 }, [hire])
+    setRow(a.ctx, 'years', 7, 'corrected', { user: 7, doc: 9 })
+    ack(a.ctx, 'years')
+    expect((exportConfirmedFacts(a.ctx).rows as any).hire_date).toBeUndefined()
+    const b = mk('CA', 'CA-ON', { years: 9 }, [hire])
+    setRow(b.ctx, 'years', 9, 'confirmed', { doc: 9 })
+    expect((exportConfirmedFacts(b.ctx).rows as any).hire_date?.value).toBe('April 24, 2017')
+  })
+
+  it('Q1: the prompt uses the confirmed-figures rules and keeps the Round 5 additions', () => {
+    const callB = systemPromptCallB()
+    const callA = systemPromptCallA(buildJurisdiction('CA-ON')!)
+    expect(callB).toContain('D1. (v0.10) What the person confirmed wins.')
+    expect(callB).toContain('D3. (v0.10) The person\'s age for the 40+ rules is the confirmed age under D1.')
+    expect(callB).toContain('K17. (v0.10) The "Your details" check (D1) compares doc_value with the CONFIRMED value.')
+    expect(callB).not.toContain('Documents beat typed answers')
+    expect(callA).toContain('R-A. take_back')
+    expect(callA).toContain('R-D. days_to_decide and advance_notice are NUMBERS OF DAYS')
+  })
+
+  it('Q2: all three Terms sections show January 2027 (pop-up and /legal share them)', () => {
+    const modal = fs.readFileSync(path.join(ROOT, 'src/components/dialogs/TermsConditionsModal.tsx'), 'utf8')
+    expect(modal.match(/effectiveDate: "Effective date: January 2027/g)?.length).toBe(3)
+    expect(modal).not.toContain('September 2026')
+  })
+
+  it('Q7: the "Get the app" link uses fairexit.io', () => {
+    const getApp = fs.readFileSync(path.join(ROOT, 'src/components/dialogs/GetAppModal.tsx'), 'utf8')
+    expect(getApp).toContain('const appUrl = "https://fairexit.io/#app"')
+    expect(getApp).not.toContain('fairexit.com')
   })
 })

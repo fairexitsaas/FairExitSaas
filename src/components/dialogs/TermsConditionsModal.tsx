@@ -24,7 +24,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "terms",
     title: "Terms of Service",
-    effectiveDate: "Effective date: September 2026",
+    effectiveDate: "Effective date: January 2027",
     sections: [
       {
         paragraphs: [
@@ -66,7 +66,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "disclaimer",
     title: "Accuracy, AI & “Not Legal Advice”",
-    effectiveDate: "Please read this in full",
+    effectiveDate: "Effective date: January 2027 · Please read this in full",
     sections: [
       {
         paragraphs: [
@@ -108,7 +108,7 @@ export const TC_DOCUMENTS: TermDocument[] = [
   {
     id: "privacy",
     title: "Privacy & Your Information",
-    effectiveDate: "Effective date: September 2026",
+    effectiveDate: "Effective date: January 2027",
     sections: [
       {
         paragraphs: [

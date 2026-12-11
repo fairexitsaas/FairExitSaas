@@ -310,8 +310,6 @@ const esc = (s: unknown) => escRaw(cleanReportCopy(formatExcessiveDecimals(Strin
  *  - "This report uses the document figures" becomes "This report uses the figures you confirmed".
  *  - The document's yearly pay figure is replaced by the confirmed one, except in sentences that say what
  *    the documents state ("Your documents say a base salary of $83,200 ..."), so the mismatch stays visible.
- *  - The weekly figure worked out from the document pay is replaced by the confirmed weekly figure where the
- *    text labels it as weekly (same exceptions, and not inside a sentence that shows a calculation).
  * Fields that quote the documents (letter_says, contract_says, what_it_says) are left as written.
  */
 const DOC_QUOTE_FIELDS = new Set(['letter_says', 'contract_says', 'what_it_says', 'quote', 'source_id', 'payments'])
@@ -344,34 +342,12 @@ export function applyConfirmedPayToReportText<T>(r: T, m: Pick<RenderMeta, 'inpu
   const docRe = payDiffers && docPay !== null
     ? new RegExp(`\\$\\s?(?:${Math.round(docPay).toLocaleString('en-US')}|${Math.round(docPay)})(?:\\.00)?(?!\\d|,\\d)`, 'g')
     : null
-  // The weekly figure worked out from the document pay ($83,200 / 52 = $1,600) is swapped for the confirmed
-  // weekly figure, but only where the text labels it as weekly ("$1,600 a week", "weekly pay of $1,600"),
-  // and never in a sentence that shows a calculation (=, x, ×), which is left whole so its math still adds up.
-  const docWeekly = payDiffers && docPay !== null ? Math.round(docPay / 52) : 0
-  const confirmedWeeklyStr = `$${Math.round(confirmedPay / 52).toLocaleString('en-US')}`
-  const weeklyAmt = docWeekly > 0
-    ? `\\$\\s?(?:${docWeekly.toLocaleString('en-US')}|${docWeekly})(?:\\.00)?(?!\\d|,\\d)`
-    : ''
-  const weeklyAfterRe = weeklyAmt
-    ? new RegExp(`${weeklyAmt}(?=\\s*(?:(?:a|per|each|every)\\s+week\\b|\\/\\s*(?:week|wk)\\b|weekly\\b))`, 'gi')
-    : null
-  const weeklyBeforeRe = weeklyAmt
-    ? new RegExp(`(?<=\\b(?:weekly|per\\s+week|a\\s+week)\\s+(?:(?:base\\s+)?(?:pay|salary|wage|wages|earnings|rate)\\s+)?(?:(?:of|is|was|at)\\s+)?)${weeklyAmt}`, 'gi')
-    : null
-  const CALC_RE = /=|×|\d\s*x\s*\$|\bx\s+\$|\bweeks?\s+x\b/i
   const fixText = (s: string): string => {
     let out = s.replace(DOC_FIGURES_PHRASE_RE, 'uses the figures you confirmed')
     if (docRe) {
       out = out
         .split(/(?<=[.!?])(\s+)/)
-        .map((part) => {
-          if (DOC_STATEMENT_RE.test(part)) return part
-          let p = part.replace(docRe, confirmedStr)
-          if (weeklyAfterRe && weeklyBeforeRe && !CALC_RE.test(p)) {
-            p = p.replace(weeklyAfterRe, confirmedWeeklyStr).replace(weeklyBeforeRe, confirmedWeeklyStr)
-          }
-          return p
-        })
+        .map((part) => (DOC_STATEMENT_RE.test(part) ? part : part.replace(docRe, confirmedStr)))
         .join('')
     }
     return out

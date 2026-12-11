@@ -41,14 +41,14 @@ describe('FairExit Round 2 — Remaining Important Changes & Regressions', () =>
       expect(usPrompt).toContain('never put them in "missing"')
     })
 
-    it('Call B prompt includes CONTRACT MATH, DOCUMENTS FIRST, FLAGS, W2/W8/W12, and optional v0.9 output fields', () => {
+    it('Call B prompt includes CONTRACT MATH, WHAT YOU CONFIRMED FIRST (client v0.10 D1, Dec 10), FLAGS, W2/W8/W12, and optional v0.9 output fields', () => {
       const callBPrompt = systemPromptCallB()
       expect(callBPrompt).toContain('CONTRACT MATH')
       expect(callBPrompt).toContain('M1.')
       expect(callBPrompt).toContain('M2.')
       expect(callBPrompt).toContain('M3.')
-      expect(callBPrompt).toContain('DOCUMENTS FIRST')
-      expect(callBPrompt).toContain('D1. Documents beat typed answers.')
+      expect(callBPrompt).toContain('WHAT YOU CONFIRMED FIRST')
+      expect(callBPrompt).toContain('D1. (v0.10) What the person confirmed wins.')
       expect(callBPrompt).toContain('FLAGS FROM THE DOCUMENTS')
       expect(callBPrompt).toContain('F1. Bonus forfeited')
       expect(callBPrompt).toContain('F2. Confidentiality of discrimination facts')

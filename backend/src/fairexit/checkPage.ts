@@ -1581,6 +1581,13 @@ const OPTIONAL_V08_FACT_KEYS = new Set([
   'weekly_hours',
 ])
 
+/** Document facts from Call A that the person confirms on the check page under another key. */
+const CONFIRMED_LINK_ROW: Record<string, string> = {
+  base_salary: 'pay',
+  age_stated: 'age',
+  hire_date: 'years',
+}
+
 /** Export for Call B: state.check -> confirmed_facts (spec section 4). */
 export function exportConfirmedFacts(ctx: CheckCtx) {
   const rows: Record<string, unknown> = {}
@@ -1631,6 +1638,35 @@ export function exportConfirmedFacts(ctx: CheckCtx) {
     if (rows[normalizedKey] !== undefined) continue
     if (f.value === null || f.value === undefined || String(f.value).trim() === '') continue
     if (normalizedKey === 'severance_formula' && !isUsableContractSeveranceValue(f.value)) continue
+    // Prompt D1 / site note 16a: the person confirmed pay, age and years on the check page (rows "pay",
+    // "age", "years"). The document reading of the same item must not go out as a second "confirmed"
+    // value: "value" is the CONFIRMED figure, the document's figure stays in "doc_value".
+    const linkKey = CONFIRMED_LINK_ROW[normalizedKey]
+    const link = linkKey ? (rows[linkKey] as Record<string, any> | undefined) : undefined
+    if (link) {
+      const acked = link.status === 'confirmed' || (link.status === 'corrected' && link.change_ack === true)
+      if (normalizedKey === 'hire_date') {
+        // A start date cannot hold the confirmed years. Forward it only when the confirmed years
+        // agree with the document (under 1%); otherwise the "years" row carries both figures.
+        const conf = Number(link.value)
+        const doc = link.doc_value === null || link.doc_value === undefined ? NaN : Number(link.doc_value)
+        const differs = Number.isFinite(conf) && Number.isFinite(doc) && Math.abs(conf - doc) >= 0.01 * Math.max(Math.abs(conf), Math.abs(doc))
+        if (!acked || differs) continue
+      } else {
+        rows[normalizedKey] = {
+          value: acked ? link.value : null,
+          source: link.source,
+          status: link.status,
+          doc_value: f.value,
+          user_value: link.user_value ?? null,
+          quote: f.quote ?? null,
+          where: f.where ?? null,
+          change_ack: link.change_ack,
+          change_ack_at: link.change_ack_at,
+        }
+        continue
+      }
+    }
     rows[normalizedKey] = {
       value: f.value,
       source: f.document || 'letter',

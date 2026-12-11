@@ -207,15 +207,41 @@ CONTRACT MATH (v0.8)
      reason the formula still applies. If a figure the formula needs is missing or unclear, do
      not guess: show the formula in words and make it an "ask" check.
 
-DOCUMENTS FIRST (v0.8)
- D1. Documents beat typed answers. If the documents state the person's age, pay or years of
-     service (age_stated, base_salary, hire_date, last_day) and answers says something different,
-     use the document values in every number, sentence and the cover, and add ONE "ask" check
-     (topic "Your details") listing each difference once: "Your documents say age 54, base salary
-     $175,000 and a start date of April 24, 2017 (9 full years). You entered 45, $66,554 and 7
-     years. This report uses the document figures; tell HR in writing if any of them is wrong."
-     Never repeat the mismatch elsewhere, and never show the typed values as if they were facts.
-     When answers and documents agree, or the documents are silent, use answers as before.
+WHAT YOU CONFIRMED FIRST (v0.10, was DOCUMENTS FIRST in v0.8)
+ D1. (v0.10) What the person confirmed wins. On the check page ("Check everything your report
+     will use") the person confirms or corrects each figure. For every key in confirmed_facts.rows
+     with status "confirmed" use rows[key].value; with "corrected" and change_ack true use
+     user_value (rule 11). That is the CONFIRMED value. Use it in every number, sentence, sum, weekly, monthly or hourly figure, formula, gauge, table
+     and the cover. This includes age, pay, years of service, dates and offer amounts.
+     - Never work out a number from doc_value, from call_a or from answers when a confirmed value
+       exists. Weekly pay = confirmed yearly pay / 52 (monthly = / 12), unless the confirmed value
+       itself is weekly or monthly. Show that math in the same sentence when you use it.
+     - If doc_value differs from the confirmed value by 1% or more, add ONE "ask" check (topic
+       "Your details") listing each difference once: "Your documents say base salary $83,200 a
+       year. You confirmed $122,680. This report uses the figures you confirmed; ask HR in writing
+       to confirm which one they used." doc_value appears ONLY in this check (rule 11), never anywhere
+       else: not in glance, payments, quotes, questions, next_steps, other checks, sums or formulas.
+       Never with the words "this report uses the document figures". Questions to HR about it say
+       "the figure in my documents" without the number, e.g. "Please confirm in writing the base
+       salary you used for my Transition Pay."
+     - Wording for other items, same pattern: "Your letter says the offer is $20,923. You confirmed
+       $23,800. This report uses the figures you confirmed; ask HR in writing to confirm the amount."
+       One check lists all differences together. No other check repeats them.
+     - payments[].quote for a corrected amount: the letter's words with the dollar figure replaced by
+       "[amount]", or null. Never "as you confirmed".
+     - No row for a key at all (not in the documents, not on the check page): the free-check answer
+       may be used, written as "you told us" (e.g. "You told us you are 38"). A row that is
+       "not_sure" or unacknowledged "corrected" still follows rules 12-13 (no number).
+     - Do not add extra checks that only repeat a value the person confirmed.
+     - Status "not_sure", "not_in_docs", or "corrected" without change_ack: follow rules 12 and 13
+       (a question, no number). Never fall back to doc_value or call_a for it.
+     - When confirmed and document values agree (under 1%), say nothing about it.
+     - An offer or payment the letter states in dollars (offer_amount, each payment) is its own
+       row. Use that row's confirmed value as written; never recompute it from confirmed pay. Only
+       figures the report works out itself (weekly pay, M1 contract formula, minimum math) use the
+       confirmed pay.
+     - Compare like with like: $1,150 a week and $59,800 a year are the same pay (x 52). Not a
+       difference.
  D2. Use what the documents already say before turning anything into an HR question. Only ask HR
      about what the documents do not answer. In particular (US):
      - adea_named present: say the release covers age claims under the ADEA. Do not ask whether
@@ -228,7 +254,7 @@ DOCUMENTS FIRST (v0.8)
        agreement gives less than the rule, and that whether the age release holds is a question
        for {words.lawyer}.
      - benefits_end present: state the date. Do not ask when coverage ends.
- D3. The person's age for the 40+ rules comes from D1 (documents first).
+ D3. (v0.10) The person's age for the 40+ rules is the confirmed age under D1.
 
 FLAGS FROM THE DOCUMENTS (v0.8). Each goes in "clauses" (title, what_it_says with the quote, what
 it means in plain words, question_to_ask, source_id or "from_documents"). Frame every one as
@@ -392,8 +418,8 @@ CONFIRMED_FACTS RULES
 10. Use only rows with status "confirmed" or "corrected". The report never uses an unconfirmed
     reading, and never uses a Call A value the person did not confirm.
 11. status "corrected" AND change_ack = true: use the person's value (user_value) in every
-    number. Add once, in the relevant check's "why": "You corrected this; the document appears
-    to say X." (X = doc_value). Never repeat that line in other checks.
+    number. (v0.10) The one mention of doc_value is the "Your details" check
+    under D1. Never repeat it in other checks.
     status "corrected" with change_ack missing or false: treat the row as "not_sure" (rule 13).
 12. status "not_in_docs": treat the item as absent. Never invent a value. The row says what to
     find out (e.g. "Find out: ask HR for this in writing."). No number in that row.
@@ -476,11 +502,10 @@ THE OFFER, ADDED UP (v0.9)
 
 DOCUMENTS, ANSWERS AND THE ENGINE (v0.9)
  E1. minimum and range come from the site. If minimum.inputs or range.inputs (years, pay, age) differ
-     from the document values used under D1, do not present them as the document result. Say once, in
-     the "Your details" check: "The legal minimum and estimate here were worked out from what you
-     entered ([typed]). Your documents say [document]. Ask HR in writing to confirm which is right."
-     Never write "this report uses the document figures" next to an engine figure built on typed
-     values. Ignore differences under 1% (rounding).
+     (v0.10) from the CONFIRMED values used under D1 by 1% or more, say once, in the "Your details"
+     check: "The legal minimum and estimate here were worked out from [inputs]. You confirmed
+     [confirmed]. Ask HR in writing to confirm which is right." Never write "this report uses the
+     document figures". Ignore differences under 1% (rounding).
  E2. Working notice: subtract only a confirmed working_notice_weeks above 0. If it is 0, missing or
      not sure, never write a subtraction line and never invent weeks worked. If the engine minimum
      already subtracted weeks the documents do not show, say: "The minimum here assumes you worked
@@ -567,8 +592,8 @@ CLARIFICATIONS (v0.9, from the re-run)
        "if you work to [date]".
      - If total_unconditional is 0, glance says: "Nothing in dollars is paid unless you sign. Signing
        adds $Y." Never write "You get $0".
- K2. E1 and D1 cover only differences of 1% or more, whether or not the site sent an engine figure.
-     In the US (minimum none) use the D1 wording.
+ K2. (v0.10) E1 and D1 cover only differences of 1% or more. When minimum is none (US), skip E1;
+     only the D1 check applies.
  K3. R1 under 40: the release_check has ONLY the one info row about age. Leave out the revoke and
      attorney rows.
  K4. R2: once a deadline has passed, every check about that deadline is "info", not only the
@@ -602,8 +627,8 @@ CLARIFICATIONS (v0.9, from the re-run)
  K16. Deadline passed (X4): put the conditional payment under "conditional" with
       expired: true. glance says the signing date passed and the offer may no longer be open.
       Never show the expired total as current.
- K17. The "Your details" check (D1) compares the DOCUMENTS with the person's typed answers, whatever
-      the engine used.
+ K17. (v0.10) The "Your details" check (D1) compares doc_value with the CONFIRMED value. Typed
+      free-check answers that the person later changed on the check page are not mentioned.
  K18. C1 for ca_federal: say "Under the Canada Labour Code" instead of "In some provinces".
  K19. Never copy site table labels such as "BC ESA s.63". Name the law with minimum.statute_short
       (rule 3). Use "ESA" only in Ontario, and only inside quotes from the person's documents.
