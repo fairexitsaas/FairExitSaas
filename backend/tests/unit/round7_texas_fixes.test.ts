@@ -49,6 +49,34 @@ describe('Round 7 follow-up — Texas money box', () => {
   })
 })
 
+describe('Round 7 follow-up — Texas final base salary', () => {
+  const LETTER_ITEMS = [
+    { key: 'payment_items', value: 'Final base salary, October 26 through December 4, 2026 | $3,200.00 | paid either way', quote: 'Your base salary for the pay period October 26 through December 4, 2026 ($3,200.00 gross) will be included in the Company\'s regular payroll on Friday, December 18, 2026.' },
+    ...TEXAS_ITEMS.filter((i) => !/^Final wages/.test(i.value)),
+  ]
+
+  it('final base salary is owed anyway, so Money offered stays $0 either way and $22,400 if signed', () => {
+    for (const summarize of [summarizePayments, feSummarizePayments]) {
+      const s = summarize(null, LETTER_ITEMS as any)
+      expect(s.paidEitherWay).toBe(0)
+      expect(s.ifSigned).toBe(22400)
+      expect(s.owedAnyway.map((i: any) => i.amount).sort((a: number, b: number) => a - b)).toEqual([3200, 9870])
+    }
+    for (const classify of [classifyPaymentCategory, feClassify]) {
+      expect(classify('Final salary $3,200')).toBe('owed_anyway')
+      expect(classify('Base salary for the pay period October 26 through December 4 $3,200')).toBe('owed_anyway')
+    }
+  })
+
+  it('salary continuation and severance worded with salary are not moved to owed anyway', () => {
+    for (const classify of [classifyPaymentCategory, feClassify]) {
+      expect(classify('Salary continuation $20,000 paid either way')).toBe('either_way')
+      expect(classify('Severance: we will continue your base salary for 14 weeks $22,400', { condition: 'only if you sign' })).toBe('if_signed')
+      expect(classify('Transition Pay: continue your base salary, at $1,600.00 per week $22,400', { condition: 'only if you sign' })).toBe('if_signed')
+    }
+  })
+})
+
 describe('Round 7 #11 follow-up — 40+ rows on the US review screen', () => {
   it('rows the server leaves out are hidden in the offer section too (and still in the layoff section)', () => {
     const us = read('src/components/report/us/USReviewPage.tsx')
