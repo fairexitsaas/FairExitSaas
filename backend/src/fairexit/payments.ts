@@ -56,6 +56,12 @@ export interface ComputedPaymentsSummary {
 const OWED_ANYWAY_RE =
   /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|vacation\s*,?\s*\(?\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?)\b|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?|q[1-4]\s*(?:20\d\d\s*)?(?:sales\s*)?(?:commissions?|bonus(?:es)?)|(?:fy\s*'?\d{2,4}|fiscal\s*(?:year\s*)?'?\d{2,4})\s*(?:annual\s*)?(?:bonus(?:es)?|incentives?|commissions?)|incentive\s*,?\s*(?:for\s*)?(?:fy\s*'?\d{2,4}|fiscal\s*(?:year\s*)?'?\d{2,4})|final\s*pay\s*period)\b/i
 
+// Round 7 follow-up (Texas): wages, commission, bonus or PTO the letter says it will not pay are held or
+// forfeited (prompt v0.11.3 rule P1), never "paid either way" or "owed anyway". Items tied to signing keep
+// their signing group, and items Call A / Call B already grouped keep that group.
+const NOT_PAID_RE = /\b(not\s+payable|(?:will|shall)\s+not\s+be\s+paid|won'?t\s+be\s+paid|forfeit(?:ed|s)?|laps(?:e|es|ed))\b/i
+const SIGNING_WORDS_RE = /\b(sign(?:s|ed|ing)?|release)\b/i
+
 const OFFER_LABEL_EXCLUDE_OWED_RE =
   /\b(termination\s*pay|severance|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|notice\s*pay|goodwill|ex\s*-?\s*gratia|signing\s*(?:bonus|payment|award)|release\s*(?:payment|bonus)|stay\s*bonus|retention\s*bonus|retiring\s*allowance)\b/i
 
@@ -134,7 +140,7 @@ export function isOwedAnywayItem(text: string, hintCategory?: string | null): bo
 
 export function classifyPaymentCategory(
   labelAndText: string,
-  opts?: { bucket?: PaymentCategory; when?: string | null; condition?: string | null; note?: string | null },
+  opts?: { bucket?: PaymentCategory; when?: string | null; condition?: string | null; note?: string | null; quote?: string | null },
 ): PaymentCategory {
   const combined = `${labelAndText} ${opts?.condition || ''} ${opts?.when || ''}`.trim()
   const explicitWhen = (opts?.when || opts?.condition || '').trim().toLowerCase()
@@ -145,6 +151,13 @@ export function classifyPaymentCategory(
     isNonCashProviderCredit(combined)
   ) {
     return 'non_cash'
+  }
+
+  if (!opts?.bucket) {
+    const notPaidText = `${combined} ${opts?.quote || ''}`
+    if (NOT_PAID_RE.test(notPaidText) && !SIGNING_WORDS_RE.test(notPaidText) && !OFFER_LABEL_EXCLUDE_OWED_RE.test(labelAndText)) {
+      return 'held_or_forfeited'
+    }
   }
 
   if (
@@ -237,6 +250,7 @@ export function parseCallAPaymentFact(fact: {
   }
   const category = classifyPaymentCategory(`${label} ${condition || combinedText}`, {
     condition: condition || undefined,
+    quote: fact.quote ?? null,
   })
 
   return {

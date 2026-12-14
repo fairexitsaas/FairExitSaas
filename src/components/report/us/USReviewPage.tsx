@@ -3288,7 +3288,7 @@ export default function USReviewPage({
             </div>
 
             <div className="space-y-2.5">
-              {items.filter((item) => item.section === "offer").map((item) => (
+              {items.filter((item) => item.section === "offer").filter((item) => !item.hiddenByServer).map((item) => (
                 <USItemCard
                   key={item.id}
                   item={item}
