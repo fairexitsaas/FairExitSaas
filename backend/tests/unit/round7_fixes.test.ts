@@ -14,6 +14,10 @@ import { renderReportHtml, reportNumbers, type ReportJson } from '../../src/fair
 import { mockCallA } from '../../src/fairexit/mocks'
 import { flowService } from '../../src/services/flow.service'
 import { caseService } from '../../src/services/case.service'
+import { reviewService } from '../../src/services/review.service'
+import { documentService } from '../../src/services/document.service'
+import { extractionService } from '../../src/services/extraction.service'
+import { factsRepository } from '../../src/repositories/facts.repository'
 import { PROMPT_VERSION, systemPromptCallB } from '../../src/fairexit/prompts'
 import type { CaseRow } from '../../src/fairexit/types'
 
@@ -229,5 +233,72 @@ describe('Round 7 prompt — v0.11.3', () => {
     expect(b).toContain('R-A. take_back')
     expect(b).not.toContain('=== NOTES FOR THE SITE')
     expect(fs.existsSync(path.join(ROOT, 'backend/prompts/report-prompt-v0.9.txt'))).toBe(false)
+  })
+})
+
+describe('Round 7 follow-up — rows not found in the documents', () => {
+  const caseFor = (status = 'checking') => {
+    const j = buildJurisdiction('CA-FED')!
+    let c = {
+      id: '88888888-8888-8888-8888-888888888888', public_id: 'FX-R7F', user_id: null, token_hashes: ['h'], platform: 'web',
+      country: 'CA', jurisdiction_code: 'CA-FED', jurisdiction: j, covered: true, industry: null, status,
+      contract_status: 'none', answers: { province: 'FED', federal: 'yes', age: 40, years: 5, salary: 90000 },
+      call_a: { facts: [
+        { key: 'vacation_on_notice', value: 'not mentioned', document: 'letter', quote: null, where: 'page 1, whole letter checked', confidence: 'high' },
+        { key: 'last_day', value: '2026-12-04', document: 'letter', quote: 'December 4, 2026', where: 'page 1', confidence: 'high' },
+      ], missing: ['sign_by'] },
+      check_state: { rows: {}, agreed: false, attested: false }, documents: [],
+    } as unknown as CaseRow
+    vi.spyOn(caseService, 'update').mockImplementation(async (_id: any, patch: any) => { c = { ...c, ...patch } as CaseRow; return c })
+    vi.spyOn(caseService, 'get').mockImplementation(async () => c)
+    vi.spyOn(documentService, 'viewDocById').mockResolvedValue(null as any)
+    vi.spyOn(extractionService, 'getExtractedFacts').mockResolvedValue({ facts: [], missing: [] } as any)
+    vi.spyOn(factsRepository, 'getCorrectedFacts').mockResolvedValue({} as any)
+    vi.spyOn(factsRepository, 'saveCorrectedFact').mockResolvedValue(undefined as any)
+    return () => c
+  }
+  const row = (c: CaseRow, key: string) =>
+    flowService.checkModel(c).groups.flatMap((g: any) => g.rows || []).find((r: any) => r.key === key)
+
+  it('Confirm all keeps the found "Not mentioned" and saves an empty "Decide by" as Not in documents', async () => {
+    const get = caseFor()
+    await flowService.confirmAllRows(get())
+    const rows = (get().check_state as any).rows
+    expect(rows.vacation_on_notice.status).toBe('confirmed')
+    expect(rows.vacation_on_notice.value).toBe('not_mentioned')
+    expect(rows.sign_by.status).toBe('not_in_docs')
+    const signBy = row(get(), 'sign_by')
+    expect(signBy.counted).toBe(true)
+    expect(signBy.display).toBe('Not in your documents')
+  })
+
+  it('"Yes" on an empty document row saves Not in documents, so the build no longer stops on it', async () => {
+    const get = caseFor()
+    const before = row(get(), 'sign_by')
+    expect(before.counted).toBe(false)
+    expect(before.display).toBe('Not in your documents')
+    const res: any = await reviewService.saveUserCorrection(get().id, { key: 'sign_by', action: 'confirm', value: 'Not answered' })
+    expect(res.success).toBe(true)
+    expect((get().check_state as any).rows.sign_by.status).toBe('not_in_docs')
+    const srv = res.review.reviewModel.groups.flatMap((g: any) => g.rows || []).find((r: any) => r.key === 'sign_by')
+    expect(srv.counted).toBe(true)
+  })
+
+  it('a row that cannot be saved returns an error instead of success; an unknown key is still only logged', async () => {
+    const get = caseFor('building')
+    await expect(reviewService.saveUserCorrection(get().id, { key: 'sign_by', action: 'confirm', value: 'Not answered' })).rejects.toThrow(/being built/)
+    const get2 = caseFor()
+    const ok: any = await reviewService.saveUserCorrection(get2().id, { key: 'no_such_row', action: 'confirm', value: 'x' })
+    expect(ok.success).toBe(true)
+  })
+
+  it('review pages: the tick follows the server and a "Yes" the server did not count is un-ticked', () => {
+    for (const f of ['src/components/report/ca/CanadaReviewPage.tsx', 'src/components/report/us/USReviewPage.tsx']) {
+      const src = read(f)
+      expect(src).toContain('confirmed: srvOk,')
+      expect(src).not.toContain('confirmed: srvOk && !stillBlank')
+      expect(src).toMatch(/const checkServerSave = [\s\S]*?if \(!srv\.counted\) \{\s*markNotSaved/)
+      expect((src.match(/\.then\(\(res\) => checkServerSave\(/g) || []).length).toBe(3)
+    }
   })
 })

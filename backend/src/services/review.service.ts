@@ -215,25 +215,16 @@ export const reviewService = {
         // If user attempted 'confirm' on a row where the document didn't have a value:
         if (action === 'confirm' && (err?.message?.includes('no value to confirm') || err?.statusCode === 422)) {
           const isPlaceholder = isPlaceholderValue(input.value);
-          if (!isPlaceholder) {
-            try {
-              rowResult = await flowService.rowAction(c, targetKey, {
-                action: 'change',
-                value: input.value,
-                agreed: input.agreed,
-              });
-            } catch (fallbackErr: any) {
-              logger.info('Could not apply fallback change for unextracted row', {
-                targetKey,
-                value: input.value,
-                reason: fallbackErr?.message,
-              });
-            }
-          } else {
-            logger.info('Skipping confirm for empty document row', { targetKey });
-          }
-        } else {
+          // Round 7 follow-up: a failed save is returned as an error, never as success.
+          rowResult = await flowService.rowAction(c, targetKey, isPlaceholder
+            // Nothing was found in the documents: "Yes" saves the row as "Not in documents".
+            ? { action: 'not_in_docs' }
+            : { action: 'change', value: input.value, agreed: input.agreed });
+        } else if (err?.statusCode === 404) {
+          // A key with no check row on this page: nothing to save (unchanged behaviour).
           logger.warn('rowAction warning', { targetKey, action, error: err?.message });
+        } else {
+          throw err;
         }
       }
 

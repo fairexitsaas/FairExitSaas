@@ -225,7 +225,10 @@ describe('Round 6 #5 / #6 — labels, Confirm all, deadlines and dates', () => {
     const { ctx } = mk('US', 'US-TX', { deadline: 'short', salary: 80000 }, [])
     buildModel(ctx)
     autoConfirmAll(ctx, { skipBlankAndFlagged: true })
-    expect((ctx.check.rows as any).days_to_decide?.status ?? null).toBeNull()
+    // Round 7 follow-up (client): a row with nothing in the documents is saved as "Not in documents",
+    // never confirmed with the intake bucket "short".
+    expect((ctx.check.rows as any).days_to_decide?.status).toBe('not_in_docs')
+    expect((ctx.check.rows as any).days_to_decide?.value ?? null).toBeNull()
   })
 
   it('never prints "short days" and shows dates in full', () => {

@@ -1369,6 +1369,9 @@ export function missingCards(ctx: CheckCtx) {
 // ---------------------------------------------------------------------------
 // page model
 // ---------------------------------------------------------------------------
+/** Round 7 follow-up: what an empty document row reads on the check page. */
+export const NOT_IN_DOCS_TEXT = 'Not in your documents'
+
 function tagFor(o: CheckRowState): string | null {
   if (o.status === 'corrected') return 'You changed this'
   if (o.status === 'not_in_docs') return 'Not in documents'
@@ -1408,7 +1411,9 @@ export function buildModel(ctx: CheckCtx) {
         : undefined
     const rowDisplay = notAdded
       ? 'Not added'
-      : offerBreakdown?.hasConditionalSplit && !isCorrected
+      : d.source !== 'answers' && !d.ask && (value === null || value === undefined || value === '')
+        ? NOT_IN_DOCS_TEXT
+        : offerBreakdown?.hasConditionalSplit && !isCorrected
         ? formatOfferBreakdownDisplay(offerBreakdown, ctx.country, usWeeksSuffix)
         : display(ctx, d, value)
     const rowDocDisplay =
@@ -1540,7 +1545,12 @@ export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: bool
         // Round 6 #6: an intake bucket code ("short" / "mid" / "full") is not a filled "days" value.
         if (told?.v !== undefined && told?.v !== null && !isDaysBucketToken(d, told.v)) probe = told.v
       }
-      if (probe === null || probe === undefined || probe === '' || isPlaceholderValue(probe)) continue
+      if (probe === null || probe === undefined || probe === '' || isPlaceholderValue(probe)) {
+        // Round 7 follow-up: a document row with nothing found in the documents is saved as "Not in documents".
+        // Answer rows and rows that ask the person a question still wait for the person.
+        if (d.source !== 'answers' && !d.ask) setRow(ctx, d.key, null, 'not_in_docs')
+        continue
+      }
     }
     if (!o.status) {
       let v = current(ctx, d)

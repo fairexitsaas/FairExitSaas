@@ -387,6 +387,21 @@ export default function CanadaReviewPage({
     }
     setBuildError(`"${label}" was not saved. Please tap it again.`);
   };
+  // Round 7 follow-up: a "Yes" only stays ticked when the server's reply counts the row.
+  const checkServerSave = (res: any, itemId: string, factKey: string, label: string) => {
+    const groups = res?.review?.reviewModel?.groups;
+    if (!Array.isArray(groups)) return;
+    let srv: any = null;
+    for (const g of groups) for (const r of g?.rows || []) if (r?.key === factKey) srv = r;
+    if (!srv) return;
+    if (!srv.counted) {
+      markNotSaved(itemId, label);
+      return;
+    }
+    if (srv.status === "not_in_docs" && srv.display) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, value: srv.display } : i)));
+    }
+  };
   const isBlankReviewValue = (val: string | undefined | null) => {
     const s = String(val ?? "").trim().toLowerCase();
     return (
@@ -1273,7 +1288,7 @@ export default function CanadaReviewPage({
       if (!isItemConfirmed(it)) continue;
       const factKey = CA_KEY_MAP[it.id] || it.id;
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: it.value }).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: it.value }).then((res) => checkServerSave(res, it.id, factKey, it.label)).catch((err) => {
           console.error("Failed to re-save confirmed item:", factKey, err);
           markNotSaved(it.id, it.label);
         }),
@@ -1470,7 +1485,7 @@ export default function CanadaReviewPage({
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).then((res) => checkServerSave(res, id, factKey, item?.label || factKey)).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
           markNotSaved(id, item?.label || factKey);
         }),
@@ -1515,11 +1530,12 @@ export default function CanadaReviewPage({
         if (srv) {
           // Round 7 #3: any answer the server counts (confirmed, not sure, not in documents) stays ticked.
           const srvOk = srv.counted === true || srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
-          // Round 6 #6: "Confirm all" never ticks an item that is still blank on screen.
-          const stillBlank = !item.confirmed && isBlankReviewValue(item.value);
+          // Round 7 follow-up: the tick follows the server; an empty document row the server saved as
+          // "Not in documents" shows ticked with the server's text.
           return {
             ...item,
-            confirmed: srvOk && !stillBlank,
+            ...(srvOk && srv.display && (srv.status === "not_in_docs" || isBlankReviewValue(item.value)) ? { value: srv.display } : {}),
+            confirmed: srvOk,
             userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : item.userChangeAck,
           };
         }
@@ -2092,7 +2108,7 @@ export default function CanadaReviewPage({
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey)).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
           markNotSaved(id, currentItem?.label || factKey);
         }),
