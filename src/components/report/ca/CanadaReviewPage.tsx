@@ -43,6 +43,22 @@ interface CanadaReviewPageProps {
   onContinue?: (targetStep?: string) => void;
 }
 
+// Round 7 follow-up: a row the server holds as "waiting" (the second look found a different value in the
+// document) shows the "We looked again" card, also after a reload.
+function secondLookFrom(mr: any): Partial<ReviewItem> {
+  const p = mr?.pendingSecondLook;
+  if (!p || mr.status) return { secondLookPending: false };
+  return {
+    value: String(p.yourDisplay ?? p.yourValue ?? ""),
+    originalDocumentValue: String(p.documentDisplay || mr.docDisplay || (mr.docValue != null ? mr.docValue : "")),
+    userChanged: true,
+    userChangeAck: false,
+    showSecondLook: true,
+    confirmed: false,
+    secondLookPending: true,
+  };
+}
+
 interface ReviewItem {
   id: string;
   label: string;
@@ -68,6 +84,8 @@ interface ReviewItem {
   showPlausibilityAlert?: boolean;
   isReReading?: boolean;
   showSecondLook?: boolean;
+  /** Round 7 follow-up: the server holds this answer as "waiting" until the person picks a value. */
+  secondLookPending?: boolean;
   /** Round 7 #3: ticked again from this device's saved confirmations; still to be sent to the server. */
   localRestored?: boolean;
   section: "you" | "offer" | "contract";
@@ -388,18 +406,35 @@ export default function CanadaReviewPage({
     setBuildError(`"${label}" was not saved. Please tap it again.`);
   };
   // Round 7 follow-up: a "Yes" only stays ticked when the server's reply counts the row.
-  const checkServerSave = (res: any, itemId: string, factKey: string, label: string) => {
+  const serverRowFrom = (res: any, factKey: string): any => {
     const groups = res?.review?.reviewModel?.groups;
-    if (!Array.isArray(groups)) return;
+    if (!Array.isArray(groups)) return null;
     let srv: any = null;
     for (const g of groups) for (const r of g?.rows || []) if (r?.key === factKey) srv = r;
+    return srv;
+  };
+  const checkServerSave = (res: any, itemId: string, factKey: string, label: string, opts: { syncValue?: boolean } = {}) => {
+    const srv = serverRowFrom(res, factKey);
     if (!srv) return;
     if (!srv.counted) {
       markNotSaved(itemId, label);
       return;
     }
-    if (srv.status === "not_in_docs" && srv.display) {
-      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, value: srv.display } : i)));
+    if ((srv.status === "not_in_docs" || opts.syncValue) && srv.display) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, value: srv.display, ...(opts.syncValue ? { originalDocumentValue: srv.docDisplay || i.originalDocumentValue } : {}) } : i)));
+    }
+  };
+  // Round 7 follow-up: after a change, the server either saved it (the document says the same) or holds it
+  // as "waiting" (the document says something else): show the "We looked again" card only then.
+  const applyChangeReply = (res: any, itemId: string, factKey: string) => {
+    const srv = serverRowFrom(res, factKey);
+    if (!srv) return;
+    if (srv.counted) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, confirmed: true, userChanged: srv.status === "corrected", userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : i.userChangeAck, showSecondLook: false, secondLookPending: false } : i)));
+      return;
+    }
+    if (srv.pendingSecondLook) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, ...secondLookFrom(srv), value: i.value } : i)));
     }
   };
   const isBlankReviewValue = (val: string | undefined | null) => {
@@ -472,6 +507,9 @@ export default function CanadaReviewPage({
   }, [isBonusSelected]);
   const [bonusAmount, setBonusAmount] = useState<string>("");
   const [bonusSaved, setBonusSaved] = useState<boolean>(false);
+  // Round 7 follow-up: the "one more number" boxes ask only what the documents don't say.
+  const [workedHasDocValue, setWorkedHasDocValue] = useState<boolean>(false);
+  const [bonusDoc, setBonusDoc] = useState<{ value: number; display: string } | null>(null);
 
   // Modal for "See the words" citation preview
   const [activeCitation, setActiveCitation] = useState<{ title: string; text: string } | null>(null);
@@ -1140,6 +1178,7 @@ export default function CanadaReviewPage({
             confirmed,
             userChanged,
             userChangeAck,
+            ...(modelRow ? secondLookFrom(modelRow) : {}),
           };
         });
 
@@ -1176,6 +1215,7 @@ export default function CanadaReviewPage({
           confirmed: Boolean(mr.counted && mr.status !== 'corrected'),
           userChanged: mr.status === 'corrected',
           userChangeAck: mr.status === 'corrected' ? Boolean(mr.needsChangeAck === false) : false,
+          ...secondLookFrom(mr),
         }));
         const offerIdx = baseWithoutPayItems.findIndex((i) => i.id === "offerMoney");
         if (offerIdx === -1) return withSaved([...baseWithoutPayItems, ...dynamicPayItems]);
@@ -1200,6 +1240,20 @@ export default function CanadaReviewPage({
         const wv = workedRow.user_value ?? workedRow.value;
         if (wv !== null && wv !== undefined && wv !== '') setWorkingWeeks(String(wv));
       }
+      // Round 7 follow-up: when the letter gives the weeks worked, it is answered on its row, not in the box.
+      const workedModelRow = allModelRows.find((r: any) => r.key === 'working_notice_weeks');
+      setWorkedHasDocValue(Boolean(workedModelRow && workedModelRow.docValue !== null && workedModelRow.docValue !== undefined));
+      // Round 7 follow-up: when the documents give a bonus figure, the bonus box shows it and starts from it.
+      const bonusModelRow = allModelRows.find((r: any) => r.key === 'bonus_amount');
+      // A bonus box the server has no row for could never be saved.
+      if (allModelRows.length && !bonusModelRow) setHasBonusQuestion(false);
+      const bonusDocNum = bonusModelRow && bonusModelRow.docValue !== null && bonusModelRow.docValue !== undefined ? Number(bonusModelRow.docValue) : NaN;
+      if (Number.isFinite(bonusDocNum)) {
+        setBonusDoc({ value: bonusDocNum, display: bonusModelRow.docDisplay || `$${bonusDocNum.toLocaleString()}` });
+        if (!bonusRow?.status) setBonusAmount(String(bonusDocNum));
+      } else {
+        setBonusDoc(null);
+      }
     }).catch((e) => console.warn('Could not load review data:', e)).finally(() => setReviewLoaded(true));
   }, [caseId, cs, intakeOfferNum]);
 
@@ -1218,14 +1272,19 @@ export default function CanadaReviewPage({
   const unresolvedOfferConflict = hasOfferConflict && offerConflictChoice === null;
   const unresolvedContractConflict = hasContractConflict && contractConflictChoice === null;
   const unresolvedYearsConflict = hasYearsConflict && yearsConflictChoice === null;
+  // Round 7 follow-up: an open "We looked again" card must be picked before the report can be built.
+  const pendingSecondLookCount = items.filter((i) => i.secondLookPending).length;
   const unresolvedMismatchesCount =
+    pendingSecondLookCount +
     unresolvedMismatches.length +
     (unresolvedOfferConflict ? 1 : 0) +
     (unresolvedContractConflict ? 1 : 0) +
     (unresolvedYearsConflict ? 1 : 0);
   const hasBlockingMismatches = unresolvedMismatchesCount > 0;
   const mismatchHelperText =
-    payMismatch || unresolvedOfferConflict
+    pendingSecondLookCount > 0 && unresolvedMismatchesCount === pendingSecondLookCount
+      ? "Pick which value to use (above) to continue."
+      : payMismatch || unresolvedOfferConflict
       ? "Pick which pay is right (in red above) to continue."
       : ageMismatch
         ? "Pick which age is right (in red above) to continue."
@@ -1476,7 +1535,7 @@ export default function CanadaReviewPage({
     const newConfirmed = !item?.confirmed;
     setItems((prev) => {
       const updated = prev.map((i) =>
-        i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false } : i
+        i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false, secondLookPending: false } : i
       );
       return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
     });
@@ -1705,20 +1764,28 @@ export default function CanadaReviewPage({
 
   const handleSaveWorkingWeeks = (weeks: string) => {
     setWorkingWeeks(weeks);
-    setWorkingWeeksSaved(true);
     const numericVal = !weeks || weeks === "0" ? 0 : Number(weeks);
     const displayVal = numericVal === 0 ? "None" : `${weeks} weeks`;
-    setItems((prev) =>
-      prev.map((i) =>
-        i.id === "offerNoticeWorked" ? { ...i, value: displayVal, confirmed: true } : i
-      )
-    );
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
+      // Round 7 follow-up: "Saved" shows only once the server's reply counts the answer.
       const p = fairexit.saveReviewData(activeCaseId, {
         key: 'working_notice_weeks',
         action: 'change',
         value: Number.isFinite(numericVal) ? numericVal : 0,
+      }).then((res) => {
+        const srv = serverRowFrom(res, 'working_notice_weeks');
+        if (srv && !srv.counted) {
+          setWorkingWeeksSaved(false);
+          markNotSaved("offerNoticeWorked", "Notice you already worked");
+          return;
+        }
+        setWorkingWeeksSaved(true);
+        setItems((prev) =>
+          prev.map((i) =>
+            i.id === "offerNoticeWorked" ? { ...i, value: srv?.display || displayVal, confirmed: true } : i
+          )
+        );
       }).catch((err) => {
         console.error("Failed to save working weeks:", err);
         setWorkingWeeksSaved(false);
@@ -1730,12 +1797,26 @@ export default function CanadaReviewPage({
 
   const handleSaveBonus = (amount: string) => {
     setBonusAmount(amount);
-    setBonusSaved(true);
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
       const clean = Number(String(amount).replace(/[^0-9.]/g, "")) || 0;
+      // Round 7 follow-up: the documents' figure is confirmed as is; a different figure is saved as the
+      // person's own number (a rough number is fine), never replaced by the documents' figure.
+      const payload = !bonusDoc
+        ? { key: 'bonus_amount', action: 'change', value: clean }
+        : Math.abs(clean - bonusDoc.value) < 1
+          ? { key: 'bonus_amount', action: 'confirm', value: clean }
+          : { key: 'bonus_amount', action: 'keep_mine', value: clean, agreed: true };
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: 'bonus_amount', action: 'confirm', value: clean }).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, payload).then((res) => {
+          const srv = serverRowFrom(res, 'bonus_amount');
+          if (!srv || !srv.counted) {
+            setBonusSaved(false);
+            markNotSaved(null, "Bonus per year");
+            return;
+          }
+          setBonusSaved(true);
+        }).catch((err) => {
           console.error("Failed to save bonus:", err);
           setBonusSaved(false);
           markNotSaved(null, "Bonus per year");
@@ -1849,7 +1930,12 @@ export default function CanadaReviewPage({
       if (activeCaseId) {
         const factKey = CA_KEY_MAP[id] || id;
         trackPendingSave(
-          fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal }),
+          fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal })
+            .then((res) => applyChangeReply(res, id, factKey))
+            .catch((err) => {
+              console.error("Failed to save change:", factKey, err);
+              markNotSaved(id, item.label || factKey);
+            }),
           factKey,
         );
       }
@@ -2099,6 +2185,7 @@ export default function CanadaReviewPage({
           confirmed: true,
           isEditingInline: false,
           showSecondLook: false,
+          secondLookPending: false,
         };
       })
     );
@@ -2108,7 +2195,7 @@ export default function CanadaReviewPage({
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey)).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: currentItem?.secondLookPending ? 'use_document' : 'confirm', value: currentItem?.originalDocumentValue }).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey, { syncValue: Boolean(currentItem?.secondLookPending) })).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
           markNotSaved(id, currentItem?.label || factKey);
         }),
@@ -2147,6 +2234,7 @@ export default function CanadaReviewPage({
           confirmed: true,
           isEditingInline: false,
           showSecondLook: false,
+          secondLookPending: false,
         };
       });
       return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
@@ -2169,7 +2257,10 @@ export default function CanadaReviewPage({
             value: backendKeepVal,
             agreed: true,
           }),
-        ),
+        ).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey)).catch((err) => {
+          console.error("Failed to keep value:", factKey, err);
+          markNotSaved(id, currentItem?.label || factKey);
+        }),
         factKey,
       );
     }
@@ -2711,18 +2802,20 @@ export default function CanadaReviewPage({
               )}
 
               {/* SECTION 2: We need one more number (Missing numbers) */}
+              {(!workedHasDocValue || hasBonusQuestion) && (
               <div className="mb-8">
                 <div className="flex items-baseline gap-2 mb-3">
                   <h2 className="font-sans font-[700] text-[17px] text-[#062C55]">
                     We need one more number
                   </h2>
                   <span className="font-sans font-normal text-[12.5px] text-[#5A6B78]">
-                    your documents don&apos;t say
+                    {workedHasDocValue && bonusDoc ? "check this number" : "your documents don’t say"}
                   </span>
                 </div>
 
                 <div className="space-y-3.5">
-                  {/* Card 1: Working notice weeks */}
+                  {/* Card 1: Working notice weeks (only when the letter does not say) */}
+                  {!workedHasDocValue && (
                   <div className="bg-white border border-[#E7E4DD] border-l-4 border-l-[#2F6AA3] rounded-[14px] p-5 sm:p-6 shadow-xs">
                     <span className="font-sans font-[800] text-[11.5px] tracking-[1px] text-[#2F6AA3] uppercase block mb-1">
                       ONE MORE NUMBER
@@ -2769,6 +2862,7 @@ export default function CanadaReviewPage({
                       Enter 0 if you stopped working right away.
                     </p>
                   </div>
+                  )}
 
                   {/* Card 2: Bonus each year (Only if user had bonus in answers) */}
                   {hasBonusQuestion && (
@@ -2779,6 +2873,11 @@ export default function CanadaReviewPage({
                       <p className="font-sans font-[700] text-[15px] sm:text-[16px] text-[#062C55] mb-3.5">
                         About how much was your bonus each year?
                       </p>
+                      {bonusDoc && (
+                        <p className="font-sans text-[13px] text-[#5A6B78] -mt-2 mb-3">
+                          Your documents say {bonusDoc.display}. Save it, or enter your own number.
+                        </p>
+                      )}
 
                       <div className="flex flex-wrap items-center gap-2.5">
                         <div className="relative">
@@ -2820,6 +2919,7 @@ export default function CanadaReviewPage({
                   )}
                 </div>
               </div>
+              )}
             </>
           )}
 
@@ -3420,7 +3520,10 @@ function ItemCard({
       {offerConflictPanel && !item.isEditingInline ? (
         offerConflictPanel
       ) : (item.userChanged || item.showSecondLook) && !item.isEditingInline ? (
-        <div className="bg-[#FAF9F5] border border-[#E7E4DD] border-l-4 border-l-[#B07A00] rounded-[8px] p-3.5 sm:p-4 mt-3.5 animate-in fade-in duration-200">
+        <div
+          data-unresolved-mismatch={item.secondLookPending ? "true" : undefined}
+          className="bg-[#FAF9F5] border border-[#E7E4DD] border-l-4 border-l-[#B07A00] rounded-[8px] p-3.5 sm:p-4 mt-3.5 animate-in fade-in duration-200"
+        >
           <p className="font-sans text-[13.5px] text-[#062C55] mb-3">
             We looked again. {item.source ? `${item.source} says:` : "Your letter says:"}{" "}
             <span className="font-semibold">

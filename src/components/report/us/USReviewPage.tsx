@@ -52,6 +52,22 @@ interface USReviewPageProps {
   onContinue?: (targetStep?: string) => void;
 }
 
+// Round 7 follow-up: a row the server holds as "waiting" (the second look found a different value in the
+// document) shows the "We looked again" card, also after a reload.
+function secondLookFrom(mr: any): Partial<USReviewItem> {
+  const p = mr?.pendingSecondLook;
+  if (!p || mr.status) return { secondLookPending: false };
+  return {
+    value: String(p.yourDisplay ?? p.yourValue ?? ""),
+    originalDocumentValue: String(p.documentDisplay || mr.docDisplay || (mr.docValue != null ? mr.docValue : "")),
+    userChanged: true,
+    userChangeAck: false,
+    showSecondLook: true,
+    confirmed: false,
+    secondLookPending: true,
+  };
+}
+
 interface USReviewItem {
   id: string;
   label: string;
@@ -76,6 +92,8 @@ interface USReviewItem {
   showPlausibilityAlert?: boolean;
   isReReading?: boolean;
   showSecondLook?: boolean;
+  /** Round 7 follow-up: the server holds this answer as "waiting" until the person picks a value. */
+  secondLookPending?: boolean;
   /** Round 7 #3: ticked again from this device's saved confirmations; still to be sent to the server. */
   localRestored?: boolean;
   /** Round 7 #11: the server does not ask this (the 40+ questions for someone under 40). */
@@ -360,18 +378,35 @@ export default function USReviewPage({
     setBuildError(`"${label}" was not saved. Please tap it again.`);
   };
   // Round 7 follow-up: a "Yes" only stays ticked when the server's reply counts the row.
-  const checkServerSave = (res: any, itemId: string, factKey: string, label: string) => {
+  const serverRowFrom = (res: any, factKey: string): any => {
     const groups = res?.review?.reviewModel?.groups;
-    if (!Array.isArray(groups)) return;
+    if (!Array.isArray(groups)) return null;
     let srv: any = null;
     for (const g of groups) for (const r of g?.rows || []) if (r?.key === factKey) srv = r;
+    return srv;
+  };
+  const checkServerSave = (res: any, itemId: string, factKey: string, label: string, opts: { syncValue?: boolean } = {}) => {
+    const srv = serverRowFrom(res, factKey);
     if (!srv) return;
     if (!srv.counted) {
       markNotSaved(itemId, label);
       return;
     }
-    if (srv.status === "not_in_docs" && srv.display) {
-      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, value: srv.display } : i)));
+    if ((srv.status === "not_in_docs" || opts.syncValue) && srv.display) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, value: srv.display, ...(opts.syncValue ? { originalDocumentValue: srv.docDisplay || i.originalDocumentValue } : {}) } : i)));
+    }
+  };
+  // Round 7 follow-up: after a change, the server either saved it (the document says the same) or holds it
+  // as "waiting" (the document says something else): show the "We looked again" card only then.
+  const applyChangeReply = (res: any, itemId: string, factKey: string) => {
+    const srv = serverRowFrom(res, factKey);
+    if (!srv) return;
+    if (srv.counted) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, confirmed: true, userChanged: srv.status === "corrected", userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : i.userChangeAck, showSecondLook: false, secondLookPending: false } : i)));
+      return;
+    }
+    if (srv.pendingSecondLook) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, ...secondLookFrom(srv), value: i.value } : i)));
     }
   };
   const isBlankReviewValue = (val: string | undefined | null) => {
@@ -1230,6 +1265,7 @@ export default function USReviewPage({
             confirmed,
             userChanged,
             userChangeAck,
+            ...(modelRow ? secondLookFrom(modelRow) : {}),
           };
         });
 
@@ -1342,6 +1378,7 @@ export default function USReviewPage({
           confirmed: Boolean(mr.counted && mr.status !== 'corrected'),
           userChanged: mr.status === 'corrected',
           userChangeAck: mr.status === 'corrected' ? Boolean(mr.needsChangeAck === false) : false,
+          ...secondLookFrom(mr),
         }));
         const offerIdx = nextItems.findIndex((i) => i.id === "offerMoney");
         if (offerIdx === -1) return withSaved([...nextItems, ...dynamicPayItems]);
@@ -1371,7 +1408,10 @@ export default function USReviewPage({
   const unresolvedServiceConflict = hasServiceConflict && serviceConflictChoice === null;
   const unresolvedNoticeConflict = hasNoticeConflict && noticeConflictChoice === null;
   const unresolvedNonCompeteConflict = hasNonCompeteConflict && nonCompeteConflictChoice === null;
+  // Round 7 follow-up: an open "We looked again" card must be picked before the report can be built.
+  const pendingSecondLookCount = items.filter((i) => i.secondLookPending).length;
   const unresolvedMismatchesCount =
+    pendingSecondLookCount +
     unresolvedMismatches.length +
     (unresolvedOfferConflict ? 1 : 0) +
     (unresolvedServiceConflict ? 1 : 0) +
@@ -1379,7 +1419,9 @@ export default function USReviewPage({
     (unresolvedNonCompeteConflict ? 1 : 0);
   const hasBlockingMismatches = unresolvedMismatchesCount > 0;
   const mismatchHelperText =
-    payMismatch || unresolvedOfferConflict
+    pendingSecondLookCount > 0 && unresolvedMismatchesCount === pendingSecondLookCount
+      ? "Pick which value to use (above) to continue."
+      : payMismatch || unresolvedOfferConflict
       ? "Pick which pay is right (in red above) to continue."
       : ageMismatch
         ? "Pick which age is right (in red above) to continue."
@@ -1631,7 +1673,7 @@ export default function USReviewPage({
     const newConfirmed = !item?.confirmed;
     setItems((prev) => {
       const updated = prev.map((i) =>
-        i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false } : i
+        i.id === id ? { ...i, confirmed: newConfirmed, userChanged: false, showSecondLook: false, secondLookPending: false } : i
       );
       return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
     });
@@ -2093,7 +2135,12 @@ export default function USReviewPage({
       if (activeCaseId) {
         const factKey = US_KEY_MAP[id] || id;
         trackPendingSave(
-          fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal }),
+          fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'change', value: backendInlineVal })
+            .then((res) => applyChangeReply(res, id, factKey))
+            .catch((err) => {
+              console.error("Failed to save change:", factKey, err);
+              markNotSaved(id, item.label || factKey);
+            }),
           factKey,
         );
       }
@@ -2334,6 +2381,7 @@ export default function USReviewPage({
           confirmed: true,
           isEditingInline: false,
           showSecondLook: false,
+          secondLookPending: false,
         };
       })
     );
@@ -2343,7 +2391,7 @@ export default function USReviewPage({
       const keyMap = US_KEY_MAP;
       const factKey = keyMap[id] || id;
       trackPendingSave(
-        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey)).catch((err) => {
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: currentItem?.secondLookPending ? 'use_document' : 'confirm', value: currentItem?.originalDocumentValue }).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey, { syncValue: Boolean(currentItem?.secondLookPending) })).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
           markNotSaved(id, currentItem?.label || factKey);
         }),
@@ -2382,6 +2430,7 @@ export default function USReviewPage({
           confirmed: true,
           isEditingInline: false,
           showSecondLook: false,
+          secondLookPending: false,
         };
       });
       return id.startsWith("payment_items_") ? applyPaymentItemsToOffer(updated) : updated;
@@ -2404,7 +2453,10 @@ export default function USReviewPage({
             value: backendKeepVal,
             agreed: true,
           }),
-        ),
+        ).then((res) => checkServerSave(res, id, factKey, currentItem?.label || factKey)).catch((err) => {
+          console.error("Failed to keep value:", factKey, err);
+          markNotSaved(id, currentItem?.label || factKey);
+        }),
         factKey,
       );
     }
@@ -3779,7 +3831,10 @@ function USItemCard({
       {offerConflictPanel && !item.isEditingInline ? (
         offerConflictPanel
       ) : (item.userChanged || item.showSecondLook) && !item.isEditingInline ? (
-        <div className="bg-[#FAF9F5] border border-[#E7E4DD] border-l-4 border-l-[#B07A00] rounded-[8px] p-3.5 sm:p-4 mt-3.5 animate-in fade-in duration-200">
+        <div
+          data-unresolved-mismatch={item.secondLookPending ? "true" : undefined}
+          className="bg-[#FAF9F5] border border-[#E7E4DD] border-l-4 border-l-[#B07A00] rounded-[8px] p-3.5 sm:p-4 mt-3.5 animate-in fade-in duration-200"
+        >
           <p className="font-sans text-[13.5px] text-[#062C55] mb-3">
             We looked again. {item.source ? `${item.source} says:` : "Your agreement says:"}{" "}
             <span className="font-semibold">

@@ -298,7 +298,8 @@ describe('Round 7 follow-up — rows not found in the documents', () => {
       expect(src).toContain('confirmed: srvOk,')
       expect(src).not.toContain('confirmed: srvOk && !stillBlank')
       expect(src).toMatch(/const checkServerSave = [\s\S]*?if \(!srv\.counted\) \{\s*markNotSaved/)
-      expect((src.match(/\.then\(\(res\) => checkServerSave\(/g) || []).length).toBe(3)
+      // Yes, re-sent rows and "Use …" (plus "Keep …" since the second-look follow-up) check the server's reply.
+      expect((src.match(/\.then\(\(res\) => checkServerSave\(/g) || []).length).toBeGreaterThanOrEqual(3)
     }
   })
 })
