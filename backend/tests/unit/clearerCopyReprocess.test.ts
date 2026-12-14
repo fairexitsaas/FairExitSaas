@@ -247,6 +247,16 @@ import { emailService } from '../../src/services/email.service'
 import { isRunning } from '../../src/utils/background'
 import { env } from '../../src/config/env'
 
+// Round 7 #3: attest no longer confirms rows. Before attesting, the person confirms every row:
+// "Confirm all", then "Not sure" on any required row still left (blank rows are never auto-ticked).
+async function confirmEveryRow(getCase: () => Promise<any>) {
+  await flowService.confirmAllRows(await getCase())
+  const model: any = flowService.checkModel(await getCase())
+  for (const r of model.groups.flatMap((g: any) => g.rows || [])) {
+    if (r.required && !r.counted) await flowService.rowAction(await getCase(), r.key, { action: 'not_sure' })
+  }
+}
+
 function validReportPayload(offerDisplay: string, glanceText: string) {
   return {
     cover: { role_line: 'Senior Analyst', place_line: 'Ontario, Canada', name_line: 'Alex Taylor' },
@@ -348,6 +358,7 @@ async function completeInitialReport(caseId: string, country: 'CA' | 'US') {
 
   await flowService.resolveConflict(await caseService.get(caseId), 'offer_amount', { choice: 'document' })
   await flowService.rowAction(await caseService.get(caseId), country === 'CA' ? 'notice_weeks' : 'days_to_decide', { action: 'confirm' })
+  await confirmEveryRow(() => caseService.get(caseId))
   await flowService.attest(await caseService.get(caseId), true)
   await flowService.startBuild(await caseService.get(caseId))
 
@@ -464,6 +475,7 @@ describe('Add a clearer copy: full reprocessing without repeat payment', () => {
     // Resolve updated conflicts, attest, and rebuild Call B -> new report
     await flowService.resolveConflict(await caseService.get(initialReady.id), 'age', { choice: 'document' })
     await flowService.resolveConflict(await caseService.get(initialReady.id), 'pay', { choice: 'document' })
+    await confirmEveryRow(() => caseService.get(initialReady.id))
     await flowService.attest(await caseService.get(initialReady.id), true)
 
     const buildStart = await flowService.startBuild(await caseService.get(initialReady.id))
@@ -519,6 +531,7 @@ describe('Add a clearer copy: full reprocessing without repeat payment', () => {
     expect(checked.country).toBe('US')
     expect(checked.jurisdiction_code).toBe('US-NY')
     await flowService.resolveConflict(checked, 'offer_amount', { choice: 'document' })
+    await confirmEveryRow(() => caseService.get(initialReady.id))
     await flowService.attest(await caseService.get(initialReady.id), true)
     await flowService.startBuild(await caseService.get(initialReady.id))
 
@@ -583,6 +596,7 @@ describe('Add a clearer copy: full reprocessing without repeat payment', () => {
 
     // 3. Simulate Call B storage failure -> must NOT replace previous report or mark new report ready
     await flowService.resolveConflict(await caseService.get(initialReady.id), 'offer_amount', { choice: 'document' })
+    await confirmEveryRow(() => caseService.get(initialReady.id))
     await flowService.attest(await caseService.get(initialReady.id), true)
     state.callB.mockResolvedValueOnce(validReportPayload('$50,000', 'Draft new report that failed PDF store.'))
     state.renderReportPdf.mockResolvedValueOnce(Buffer.from('PDF-V2-DRAFT'))
@@ -680,6 +694,7 @@ describe('Add a clearer copy: full reprocessing without repeat payment', () => {
     })
     expect(state.callA).toHaveBeenCalledTimes(1)
 
+    await confirmEveryRow(() => caseService.get(initialReady.id))
     await flowService.attest(await caseService.get(initialReady.id), true)
     let resolveB!: (val: any) => void
     state.callB.mockImplementationOnce(() => new Promise((r) => { resolveB = r }))

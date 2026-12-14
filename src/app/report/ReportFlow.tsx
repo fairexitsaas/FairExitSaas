@@ -169,8 +169,11 @@ export default function ReportFlow() {
     setView(null);
   }
   const serverStep = cs?.nextStep === "check" ? "review" : cs?.nextStep;
+  // Round 7 #3: a case whose report is built or being built reopens on the report, not on an older step from the link.
+  const serverReportStep = serverStep === "ready" || serverStep === "building";
   const resolvedUrlStep =
-    urlStep === "pay" && cs?.paid && hasCompletedPostPaymentCollection(cs)
+    (urlStep === "pay" && cs?.paid && hasCompletedPostPaymentCollection(cs)) ||
+    (serverReportStep && (urlStep === "review" || urlStep === "check" || urlStep === "upload" || urlStep === "reading" || urlStep === "pay"))
       ? serverStep
       : urlStep;
   const step = view || resolvedUrlStep || cs?.nextStep;

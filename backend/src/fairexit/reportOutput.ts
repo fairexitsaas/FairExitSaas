@@ -1422,8 +1422,10 @@ export function reportSections(r: ReportJson, m: RenderMeta, totalPages?: number
     const amt = typeof mn.still_due_amount === 'number' && Number.isFinite(mn.still_due_amount) ? mn.still_due_amount : mn.amount
     if (typeof amt !== 'number' || !Number.isFinite(amt) || amt <= 0) return null
     const listed = [...pmtUncond, ...pmtOwed]
+    // Round 7 #7: money paid either way that already covers the minimum includes it (Manitoba: $6,720 covers $4,480).
     const sameAmount = listed.some((it) => typeof it.amount === 'number' && Math.abs(it.amount - amt) <= 1) ||
-      Math.abs(pmtSummary.paidEitherWay - amt) <= 1
+      pmtUncond.some((it) => typeof it.amount === 'number' && it.amount >= amt - 1) ||
+      pmtSummary.paidEitherWay >= amt - 1
     const statutoryListed = listed.some((it) =>
       /\b(legal\s*minimum|statutory|termination\s*pay|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|instead\s*of\s*notice|notice\s*pay|warn)\b/i.test(String(it.label || '')))
     if (sameAmount || statutoryListed) return null

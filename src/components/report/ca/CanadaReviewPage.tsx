@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl } from "@/lib/report-storage";
+import { getReportInputs, saveReportInputs, ReportInputs, isBonusInOtherPay, pickExtractedFact, buildReportStepUrl, readConfirmedAnswers, writeConfirmedAnswers } from "@/lib/report-storage";
 import { ROLE_OPTIONS, resolveRoleOption } from "@/lib/roles";
 import { resolveDocumentOfferFromFacts, summarizePayments } from "@/lib/payments";
 import {
@@ -68,6 +68,8 @@ interface ReviewItem {
   showPlausibilityAlert?: boolean;
   isReReading?: boolean;
   showSecondLook?: boolean;
+  /** Round 7 #3: ticked again from this device's saved confirmations; still to be sent to the server. */
+  localRestored?: boolean;
   section: "you" | "offer" | "contract";
 }
 
@@ -369,12 +371,21 @@ export default function CanadaReviewPage({
   const [yearsConflictBusy, setYearsConflictBusy] = useState(false);
   const [yearsConflictError, setYearsConflictError] = useState("");
   const pendingSavesRef = useRef<Promise<unknown>[]>([]);
+  // Round 7 #3: true once the server's review data loaded, so the saved confirmations can be merged and kept.
+  const reviewLoadOkRef = useRef(false);
   const inFlightChangeByKeyRef = useRef<Record<string, Promise<unknown>>>({});
   const trackPendingSave = (p: Promise<unknown>, factKey?: string) => {
     const safe = p.catch(() => null);
     pendingSavesRef.current.push(safe);
     if (factKey) inFlightChangeByKeyRef.current[factKey] = safe;
     return safe;
+  };
+  // Round 7 #3: a confirmation the server did not save is un-ticked and the person is told to tap it again.
+  const markNotSaved = (itemId: string | null, label: string) => {
+    if (itemId) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, confirmed: false, userChangeAck: i.userChanged ? false : i.userChangeAck } : i)));
+    }
+    setBuildError(`"${label}" was not saved. Please tap it again.`);
   };
   const isBlankReviewValue = (val: string | undefined | null) => {
     const s = String(val ?? "").trim().toLowerCase();
@@ -460,7 +471,8 @@ export default function CanadaReviewPage({
       section: "you",
       label: "Province",
       value: (() => {
-        const v = answers.provinceName || data.provinceName || (cs?.jurisdiction as any)?.name || data.province || "Ontario";
+        // Round 7 #8: the case's region comes first; this browser's stored answers only when there is no case; no Ontario guess.
+        const v = (cs?.jurisdiction as any)?.name || answers.provinceName || (cs ? "" : data.provinceName || data.province) || "";
         return /^(fed|ca-fed|federally regulated \(canada labour code\))$/i.test(String(v).trim()) ? "Federal (Canada Labour Code)" : v;
       })(),
       source: "From your answers",
@@ -958,7 +970,8 @@ export default function CanadaReviewPage({
             if (modelRow.sourceLine) {
               src = modelRow.sourceLine;
             }
-            if (modelRow.status === 'confirmed') confirmed = true;
+            // Round 7 #3: every answered row the server counts (confirmed, not sure, not in documents) shows ticked.
+            if (modelRow.counted && modelRow.status !== 'corrected') confirmed = true;
             if (modelRow.status === 'corrected') {
               userChanged = true;
               userChangeAck = Boolean(modelRow.needsChangeAck === false);
@@ -1105,6 +1118,8 @@ export default function CanadaReviewPage({
                 }
               : {}),
             ...(item.id === 'years' ? { isLegacyDecimal: yearsLegacy } : {}),
+            // Round 7 #3: only rows the server shows and requires count toward "confirmed".
+            ...(allModelRows.length ? { isOptional: !(modelRow && modelRow.required) } : {}),
             source: src,
             citation: cit,
             confirmed,
@@ -1113,9 +1128,27 @@ export default function CanadaReviewPage({
           };
         });
 
+        // Round 7 #3: tick again the answers this device saved as confirmed, when the value is unchanged.
+        // Open red boxes stay as they are.
+        const blockedIds = new Set<string>([
+          ...(offerConflictDetected ? ['offerMoney'] : []),
+          ...(yearsConflictDetected ? ['years'] : []),
+          ...(mmRows.age && !resolvedMismatchKeysRef.current.has('age') && findMismatches({ age: mmRows.age }).length > 0 ? ['age'] : []),
+          ...(mmRows.annual_pay && !resolvedMismatchKeysRef.current.has('annual_pay') && findMismatches({ annual_pay: mmRows.annual_pay }).length > 0 ? ['salary'] : []),
+          ...(conflicts.some((c: any) => c.key === 'min_only_clause') ? ['contractLimit'] : []),
+        ]);
+        const savedConfirmed = readConfirmedAnswers(activeCaseId);
+        const withSaved = (list: ReviewItem[]) =>
+          list.map((it) => {
+            const saved = savedConfirmed[it.id];
+            if (!saved || it.confirmed || it.userChanged || blockedIds.has(it.id)) return it;
+            if (String(saved.value ?? '') !== String(it.value ?? '')) return it;
+            return { ...it, confirmed: true, localRestored: true };
+          });
+
         const baseWithoutPayItems = mapped.filter((i) => !/^payment_items_\d+$/.test(i.id));
         const paymentModelRows = allModelRows.filter((r: any) => /^payment_items_\d+$/.test(r.key));
-        if (!paymentModelRows.length) return baseWithoutPayItems;
+        if (!paymentModelRows.length) return withSaved(baseWithoutPayItems);
         const dynamicPayItems: ReviewItem[] = paymentModelRows.map((mr: any) => ({
           id: mr.key,
           section: "offer",
@@ -1125,18 +1158,33 @@ export default function CanadaReviewPage({
           source: mr.sourceLine || "Your letter",
           citation: mr.quote ? (mr.where ? `"${mr.quote}" · ${mr.where}` : `"${mr.quote}"`) : "",
           isOptional: true,
-          confirmed: mr.status === 'confirmed',
+          confirmed: Boolean(mr.counted && mr.status !== 'corrected'),
           userChanged: mr.status === 'corrected',
           userChangeAck: mr.status === 'corrected' ? Boolean(mr.needsChangeAck === false) : false,
         }));
         const offerIdx = baseWithoutPayItems.findIndex((i) => i.id === "offerMoney");
-        if (offerIdx === -1) return [...baseWithoutPayItems, ...dynamicPayItems];
-        return [
+        if (offerIdx === -1) return withSaved([...baseWithoutPayItems, ...dynamicPayItems]);
+        return withSaved([
           ...baseWithoutPayItems.slice(0, offerIdx + 1),
           ...dynamicPayItems,
           ...baseWithoutPayItems.slice(offerIdx + 1),
-        ];
+        ]);
       });
+      reviewLoadOkRef.current = true;
+
+      // Round 7 #3: bonus and notice-worked answers saved on the server show as saved after a reload.
+      const bonusRow = checkRows.bonus_amount;
+      if (bonusRow?.status && bonusRow.status !== 'corrected' || (bonusRow?.status === 'corrected' && bonusRow.change_ack)) {
+        setBonusSaved(true);
+        const bv = bonusRow.user_value ?? bonusRow.value;
+        if (bv !== null && bv !== undefined && bv !== '') setBonusAmount(String(bv));
+      }
+      const workedRow = checkRows.working_notice_weeks;
+      if (workedRow?.status && workedRow.status !== 'corrected' || (workedRow?.status === 'corrected' && workedRow.change_ack)) {
+        setWorkingWeeksSaved(true);
+        const wv = workedRow.user_value ?? workedRow.value;
+        if (wv !== null && wv !== undefined && wv !== '') setWorkingWeeks(String(wv));
+      }
     }).catch((e) => console.warn('Could not load review data:', e)).finally(() => setReviewLoaded(true));
   }, [caseId, cs, intakeOfferNum]);
 
@@ -1201,6 +1249,39 @@ export default function CanadaReviewPage({
     }
     return item.confirmed === true;
   };
+
+  // Round 7 #3: keep this case's confirmed answers on this device so a reload ticks them again.
+  useEffect(() => {
+    const activeCaseId = caseId || cs?.id;
+    if (!activeCaseId || !reviewLoaded || !reviewLoadOkRef.current) return;
+    const entries: Record<string, { value: string }> = {};
+    for (const it of items) {
+      if (isItemConfirmed(it)) entries[it.id] = { value: String(it.value ?? "") };
+    }
+    writeConfirmedAnswers(activeCaseId, entries);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, reviewLoaded, caseId, cs?.id, mismatchRows, offerConflictChoice, contractConflictChoice, yearsConflictChoice]);
+
+  // Round 7 #3: answers ticked again from this device but not yet confirmed on the server are sent once.
+  useEffect(() => {
+    const activeCaseId = caseId || cs?.id;
+    if (!activeCaseId || !reviewLoaded) return;
+    const toSend = items.filter((it) => it.localRestored);
+    if (!toSend.length) return;
+    setItems((prev) => prev.map((it) => (it.localRestored ? { ...it, localRestored: false } : it)));
+    for (const it of toSend) {
+      if (!isItemConfirmed(it)) continue;
+      const factKey = CA_KEY_MAP[it.id] || it.id;
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: it.value }).catch((err) => {
+          console.error("Failed to re-save confirmed item:", factKey, err);
+          markNotSaved(it.id, it.label);
+        }),
+        factKey,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewLoaded, items]);
 
   const isBonusRequired = Boolean(hasBonusQuestion);
   const isBonusConfirmed = isBonusRequired && Boolean(bonusSaved);
@@ -1391,6 +1472,7 @@ export default function CanadaReviewPage({
       trackPendingSave(
         fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
+          markNotSaved(id, item?.label || factKey);
         }),
         factKey,
       );
@@ -1398,11 +1480,7 @@ export default function CanadaReviewPage({
   };
 
   const handleConfirmAll = async () => {
-    if (hasBlockingMismatches) {
-      setConflictBlockNotice(mismatchHelperText);
-      scrollToFirstUnresolvedMismatch();
-      return;
-    }
+    // Round 7 #3: confirm everything else even when red boxes are open; the red boxes stay for the person to pick.
     const activeCaseId = caseId || cs?.id;
     let confirmAllRes: any = null;
     if (activeCaseId) {
@@ -1435,7 +1513,8 @@ export default function CanadaReviewPage({
         const factKey = CA_KEY_MAP[item.id] || item.id;
         const srv = srvRows.get(factKey);
         if (srv) {
-          const srvOk = srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
+          // Round 7 #3: any answer the server counts (confirmed, not sure, not in documents) stays ticked.
+          const srvOk = srv.counted === true || srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
           // Round 6 #6: "Confirm all" never ticks an item that is still blank on screen.
           const stillBlank = !item.confirmed && isBlankReviewValue(item.value);
           return {
@@ -1444,10 +1523,11 @@ export default function CanadaReviewPage({
             userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : item.userChangeAck,
           };
         }
+        // Round 7 #3: no server row means the server does not ask for it; a plain note is not a flag.
+        if (srvRows.size > 0) return item;
         const blank = isBlankReviewValue(item.value);
         const flagged = Boolean(
-          item.warningNote ||
-            item.showSecondLook ||
+          item.showSecondLook ||
             item.userChanged ||
             (item.id === "age" && ageMismatch) ||
             (item.id === "salary" && payMismatch) ||
@@ -1462,8 +1542,13 @@ export default function CanadaReviewPage({
         };
       })
     );
-    setConflictBlockNotice("");
     setBuildError("");
+    if (hasBlockingMismatches) {
+      setConflictBlockNotice(mismatchHelperText);
+      scrollToFirstUnresolvedMismatch();
+    } else {
+      setConflictBlockNotice("");
+    }
   };
 
   const handleChooseYearsConflict = async (choice: "contract" | "told") => {
@@ -1618,7 +1703,11 @@ export default function CanadaReviewPage({
         key: 'working_notice_weeks',
         action: 'change',
         value: Number.isFinite(numericVal) ? numericVal : 0,
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error("Failed to save working weeks:", err);
+        setWorkingWeeksSaved(false);
+        markNotSaved("offerNoticeWorked", "Notice you already worked");
+      });
       pendingSavesRef.current.push(p);
     }
   };
@@ -1629,7 +1718,14 @@ export default function CanadaReviewPage({
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
       const clean = Number(String(amount).replace(/[^0-9.]/g, "")) || 0;
-      fairexit.saveReviewData(activeCaseId, { key: 'bonus_amount', action: 'confirm', value: clean }).catch(() => {});
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: 'bonus_amount', action: 'confirm', value: clean }).catch((err) => {
+          console.error("Failed to save bonus:", err);
+          setBonusSaved(false);
+          markNotSaved(null, "Bonus per year");
+        }),
+        'bonus_amount',
+      );
     }
   };
 
@@ -1995,7 +2091,13 @@ export default function CanadaReviewPage({
     if (activeCaseId) {
       const keyMap = CA_KEY_MAP;
       const factKey = keyMap[id] || id;
-      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).catch(() => {});
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).catch((err) => {
+          console.error("Failed to confirm item:", factKey, err);
+          markNotSaved(id, currentItem?.label || factKey);
+        }),
+        factKey,
+      );
     }
   };
 
@@ -3066,8 +3168,8 @@ export default function CanadaReviewPage({
         onClose={() => setShowChangeRegionModal(false)}
         caseId={caseId || (cs?.id as string) || ""}
         currentCountry="CA"
-        currentRegion={items.find(i => i.id === 'province')?.value || answers.provinceName || data.provinceName || (cs?.jurisdiction as any)?.name || data.province || "Ontario"}
-        suggestedCountry={locationMismatch?.documentCountry || (locationMismatch?.docPlace?.includes("CA") || locationMismatch?.documentPlace?.includes("Canada") ? "CA" : locationMismatch?.docPlace?.includes("US") || locationMismatch?.documentPlace?.includes("United States") ? "US" : null)}
+        currentRegion={items.find(i => i.id === 'province')?.value || (cs?.jurisdiction as any)?.name || answers.provinceName || (cs ? "" : data.provinceName || data.province) || ""}
+        suggestedCountry={locationMismatch?.documentCountry || (/\bcanada\b/i.test(`${locationMismatch?.documentPlace || ""} ${locationMismatch?.docPlace || ""}`) ? "CA" : /\b(?:US|USA|United States)\b/.test(`${locationMismatch?.documentPlace || ""} ${locationMismatch?.docPlace || ""}`) ? "US" : null)}
         suggestedRegion={locationMismatch?.documentRegion || locationMismatch?.docPlace || locationMismatch?.documentPlace}
         onSuccess={(result, updatedRegion) => {
           handleJurisdictionChanged(updatedRegion || locationMismatch?.documentRegion || locationMismatch?.docPlace || locationMismatch?.documentPlace || undefined, result);

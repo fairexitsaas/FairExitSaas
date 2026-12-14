@@ -1,4 +1,9 @@
-FAIREXIT · CLAUDE PROMPTS · v0.9 (2026-11-26: tested on all 33 regions)
+FAIREXIT · CLAUDE PROMPTS · v0.11.3 (2026-12-11: K15 and N3 tightened after the v0.11.2 blind run)
+WAS v0.11.2 (2026-12-11: K1, K9, N3, N8, N10 tightened after the v0.11.1 blind run)
+WAS v0.11.1 (2026-12-11: from the 12-region paid test + blind run)
+Change from v0.10: new "v0.11 RULES" section (N1-N7), and K16 replaced by N2. Same inputs, same output keys.
+WAS v0.10 (2026-12-10: D1 changed to "what you confirmed wins")
+WAS v0.9 (2026-11-26: tested on all 33 regions)
 Drop-in replacement for v0.8: same sections, same call structure, same output keys, plus a
 "v0.9 RULES" section (before the Notes) that adds to and overrides earlier rules. New output keys
 ("payments", "rules_as_of") and new Call A keys are OPTIONAL: code that ignores them keeps working.
@@ -586,8 +591,8 @@ CLARIFICATIONS (v0.9, from the re-run)
  K1. payments:
      - Leave out items with no written dollar amount (COBRA, final wages, benefits). Mention them in
        checks instead.
-     - Pay held until signing (vacation, commission) goes in held_or_forfeited AND counts in
-       total_if_signed.
+     - (v0.11.2) Pay held until signing goes in held_or_forfeited only (N3). It never counts in
+       total_if_signed or total_unconditional.
      - A payment tied to working to a date (a stay bonus) counts as unconditional; label it
        "if you work to [date]".
      - If total_unconditional is 0, glance says: "Nothing in dollars is paid unless you sign. Signing
@@ -605,8 +610,10 @@ CLARIFICATIONS (v0.9, from the re-run)
      out. If the last day is before the letter date, leave both out and make it an "ask" check.
  K8. Never show an "up to $0" WARN figure. Leave the back-pay line out when it is 0.
 
- K9. Totals: vacation pay and wages already earned are never counted in total_unconditional or
-     total_if_signed. Mention them in words ("plus vacation pay and wages to your last day").
+ K9. (v0.11.2) Totals: money already earned before the last day (wages, vacation pay, PTO,
+     commission and bonus) is never counted in total_unconditional or total_if_signed, whether it
+     is paid either way, held or taken away. Name it in words with its dollar amount ("plus vacation
+     pay of $2,160 and November commission of $3,870").
  K10. R2 (deadline before the last day) and F1b (as a "Your commission" row, status "ask") apply in
       Canada too.
  K11. C3: "notice period" means the full notice the minimum gives (minimum.terminationWeeks), counted
@@ -621,12 +628,12 @@ CLARIFICATIONS (v0.9, from the re-run)
       - "Paid either way: $X[, plus your wages, vacation pay and any PTO the letter lists]."
       - Then "Only if you sign: $Y."
       - Then the total when signed.
-      List written vacation or PTO amounts by name in the first sentence; they are never conditional.
-      If no dollar amount is paid either way, start with "Paid either way: your wages and vacation
-      pay to your last day."
- K16. Deadline passed (X4): put the conditional payment under "conditional" with
-      expired: true. glance says the signing date passed and the offer may no longer be open.
-      Never show the expired total as current.
+      List written vacation or PTO amounts by name in the first sentence only when the documents
+      say they are paid either way.
+      (v0.11.3) If no dollar amount is paid either way, start with "Paid either way: your wages to
+      your last day." Add "and vacation pay" only when the documents say vacation or PTO is paid
+      either way. Never say vacation or PTO is paid either way when it is held or forfeited (N3).
+ K16. (v0.11) Replaced by N2.
  K17. (v0.10) The "Your details" check (D1) compares doc_value with the CONFIRMED value. Typed
       free-check answers that the person later changed on the check page are not mentioned.
  K18. C1 for ca_federal: say "Under the Canada Labour Code" instead of "In some provinces".
@@ -648,6 +655,78 @@ CLARIFICATIONS (v0.9, from the re-run)
         People often upload the unsigned copy they were given. Add one "ask" check asking for the
         date they signed, because the 7 days to take it back count from that date.
       - Blank signature lines never mean "signed" on their own.
+
+
+=== v0.11 RULES (2026-12-11: from the 12-region paid test) ===
+These rules add to the ones above. Where one conflicts with an earlier rule, this one wins.
+
+ N1. One set of totals everywhere (D1 widened). Work out total_unconditional and total_if_signed
+     once, then use exactly those two numbers in glance, every check, every gap or comparison, the
+     gauge, next_steps and questions. Never write a different total anywhere.
+     - If confirmed_facts has a confirmed offer amount (offer_amount, money_offered or similar) and
+       it differs by 1% or more from the sum of payment items, the CONFIRMED offer amount is the
+       offer. Use it as total_if_signed (or the offered total) in every sentence and every gap
+       ("$280,810 range high minus $150,000 offer"). Items that make up the difference are listed
+       by name without being added in again.
+     - The document's own total appears only in the D1 "Your details" check.
+     - Never add a line item twice (the legal minimum, notice pay and "pay in place of notice" are
+       often the same money). Never list a payment that is part of another payment as its own row.
+ N2. Deadline already passed (replaces K16). Keep the full offer in payments, in both totals and in
+     every comparison, exactly as if the date had not passed. Judge the offer as written (rules M2,
+     P3, the range). Never drop items from a total, never call an offer low or high because the
+     date passed. Say once in glance: "The date to sign in your letter, [date], has passed. Ask HR
+     in writing whether this offer is still open." Keep the X4 question. Deadline checks stay "info"
+     (K4).
+ N3. Earned money held back or taken away. Wages, commission, bonus, vacation or PTO that the
+     documents show was earned before the last day, and that the letter holds until signing,
+     cuts off, or forfeits, goes in payments.held_or_forfeited with a dollar amount when one is
+     written or can be worked out from confirmed figures (show the math in the same sentence).
+     - glance names the total in one sentence: "Your documents also show $X you earned before your
+       last day that the letter holds back or takes away: [items]." Never "owed" (W1).
+     - Each item gets a check: status "bad" if a source in "sources" or region_rules says it must
+       be paid (e.g. final pay or vacation payout rules), otherwise "ask".
+     - When a commission or bonus amount is written in the documents (e.g. "$6,150 in commission
+       on orders shipped"), state that amount. Never only name the orders.
+     - These amounts are never added to total_if_signed (K9 still applies).
+     - (v0.11.3) When the documents simply leave earned pay out (for example the letter pays salary
+       only to an earlier date than the last day) and do not say it is held or forfeited, do not put
+       it in held_or_forfeited or in the N3 glance sentence. Make one "ask" check with the dollar
+       math ("5 weeks × $1,850 = $9,250") and one question asking when it will be paid.
+     - (v0.11.3) Use the same dollar amount as the payment line, to the cent ($1,076.25, not $1,076).
+     - (v0.11.2) The glance sentence lists only items included in $X. If an item has no dollar
+       amount, name it after the total: "plus 56 hours of PTO".
+ N4. How the offer compares with time worked. When there is no legal minimum (US) or the offer is
+     above the minimum, add one plain line in glance: "The offer is [W] weeks of pay for [Y] years
+     of work, about [W/Y] weeks per year." Work W from total_if_signed ÷ confirmed weekly pay, show
+     the math, round to one decimal. Never call it fair, light, low or generous yourself. In Canada,
+     place it next to the range ("Courts often give more or less than this; the range above is a
+     guide."). In the US, when it is under 1 week per year, add the question "How did you work out
+     the amount of my severance?".
+ N5. Dates from time limits. When region_rules or sources give a time limit counted from a date the
+     report knows (last day, notice date, letter date), write the calendar date too: "within 90 days
+     of your last day (December 4, 2026), so by about March 4, 2027". Use "about" and count calendar
+     days. R3 still applies to final-pay rules that speak of "discharge".
+ N6. (v0.11.1) Penalties and back pay: name the rule and its limit in words ("a waiting-time
+     penalty of up to 30 days' wages can apply if final pay is late"). Never turn it into a dollar
+     figure: whether it applies, and how much, depends on what happens later. WARN back pay from
+     minimum.warn under R4 is unchanged.
+ N7. Labels. Write "1 week" (never "1 weeks"); all dates as "Month D, YYYY".
+ N8. (v0.11.1) Glance length: 3-4 sentences, plus the N2, N3 and N4 lines when they apply; at most 6
+     sentences and about 120 words. Glance gives the results only; the arithmetic for N3 and N4 goes
+     in the matching check or payment line, not in glance.
+     (v0.11.2) Count words before output. If glance is over 120 words, move the N4 "Courts often
+     give more or less" clause to the matching check first. A range gap in glance must carry its
+     condition in the same sentence ("if your contract's limit does not hold").
+ N9. (v0.11.1) No double counting. An amount listed as a payment (conditional or unconditional) is
+     never repeated in held_or_forfeited. If that payment is held until signing, say so in its own
+     label ("pay in lieu of notice, held until you sign"). Anything in held_or_forfeited never has a
+     check with status "ok".
+ N10. (v0.11.1) One pay figure. Every weekly, monthly or hourly figure in the output (math blocks,
+     weeks-per-year, gauge) comes from the same confirmed yearly pay used in glance (D1).
+     (v0.11.2) Exception: when the documents state the rate for one item (for example PTO or
+     vacation "at your base hourly rate", or a base salary used in a contract formula), work that
+     item's dollar amount from the documented rate and say so in the label ("56 h × $40.00 base
+     rate = $2,240"). Never leave an N3 item without a dollar amount because of N10.
 
 === NOTES FOR THE SITE (v0.9, code not prompt) ===
 16. Build minimum and range from the CONFIRMED values (documents first), not from the typed answers.

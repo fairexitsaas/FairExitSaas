@@ -82,8 +82,8 @@ describe('Outstanding Issues 1–5 + Prompt Integrity + Round 4 L8', () => {
     ;(env as any).US_PAID_REPORT = origUsPrice
   })
 
-  it('Prompt integrity: report-prompt-v0.9.txt hash remains completely unchanged', () => {
-    expect(promptSha256()).toBe('4924b57519a50db5b23d459ad010b9b5b6411f80bdc3865ff7feea6ef13568ab')
+  it('Prompt integrity: report-prompt-v0.11.3.txt hash remains completely unchanged (Round 7)', () => {
+    expect(promptSha256()).toBe('91e5a385c1049594493d035e02a9c6bb2b9019f900b88059efe7b37790b88fbc')
   })
 
   // ═════════════════════════════════════════════════════════════════════════

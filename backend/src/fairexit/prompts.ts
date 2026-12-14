@@ -2,7 +2,7 @@
  * FairExit Prompts Loader
  *
  * Loads the client-provided unified FairExit prompt file:
- *   - backend/prompts/report-prompt-v0.9.txt (Call A, Call A2, Call B + v0.9 RULES)
+ *   - backend/prompts/report-prompt-v0.11.3.txt (Call A, Call A2, Call B + v0.9 and v0.11 RULES)
  *
  * SHA-256 hashes are tracked to verify prompt integrity and stored with AI execution logs.
  */
@@ -11,14 +11,14 @@ import path from 'path'
 import crypto from 'crypto'
 import type { Jurisdiction } from './jurisdictions'
 
-export const PROMPT_VERSION = 'v0.9'
+export const PROMPT_VERSION = 'v0.11.3'
 
 export type PromptKey = 'A1' | 'A2' | 'B'
 
 export const PROMPT_FILES = {
-  A1: 'report-prompt-v0.9.txt',
-  A2: 'report-prompt-v0.9.txt',
-  B: 'report-prompt-v0.9.txt',
+  A1: 'report-prompt-v0.11.3.txt',
+  A2: 'report-prompt-v0.11.3.txt',
+  B: 'report-prompt-v0.11.3.txt',
 } as const
 
 interface CachedPrompt {

@@ -712,10 +712,8 @@ export const flowService = {
   async confirmAllRows(c: CaseRow) {
     this.assertCheckable(c)
     const ctx = ctxOf(c)
-    const openMismatch = CP.conflicts(ctx).find((x) => x.key === 'age' || x.key === 'pay')
-    if (openMismatch) {
-      throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
-    }
+    // Round 7 #3: Confirm all confirms every row except the red-box mismatches, which stay open for the
+    // person to choose (no longer refused while a mismatch is open).
     CP.autoConfirmAll(ctx, { skipBlankAndFlagged: true })
     const saved = await saveCtx(c, ctx)
     return CP.buildModel(ctxOf(saved))
@@ -733,7 +731,8 @@ export const flowService = {
     if (openMismatch) {
       throw ApiError.unprocessable(`Resolve the mismatch for ${openMismatch.title.toLowerCase()} before continuing`)
     }
-    CP.autoConfirmAll(ctx, { skipPending: true })
+    // Round 7 #3: the final agreement never confirms rows by itself. The report is built only from rows
+    // the person confirmed (buildReport checks that every required row is confirmed on the server).
     ctx.check.attested = true
     ctx.check.attested_at = new Date().toISOString()
     const saved = await saveCtx(c, ctx)
@@ -752,6 +751,8 @@ export const flowService = {
       const provCode = code.slice(3)
       answers.province = provCode
       answers.provinceName = j.name
+      // Round 7 #10: the federal answer follows the new region (CA-FED = Canada Labour Code).
+      answers.federal = provCode === 'FED' ? 'yes' : 'no'
       delete answers.usState
       delete answers.state
       delete answers.stateName
@@ -902,7 +903,10 @@ export const flowService = {
     }
     const model = CP.buildModel(ctx)
     if (!ctx.check.attested) throw ApiError.unprocessable('Tick the final agreement before building your report')
-    if (!model.build.allRequiredConfirmed) throw ApiError.unprocessable(model.build.label)
+    if (!model.build.allRequiredConfirmed) {
+      const left = model.groups.flatMap((g: any) => g.rows || []).filter((r: any) => r.required && !r.counted).map((r: any) => r.label)
+      throw ApiError.unprocessable(left.length ? `${model.build.label}: ${left.join(', ')}` : model.build.label)
+    }
 
     const preparationStartedAt = Date.now()
     const { input, jurisdiction, engine, rulesAsOf } = buildCallBInput(c, ctx)

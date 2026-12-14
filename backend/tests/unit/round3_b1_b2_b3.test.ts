@@ -40,9 +40,9 @@ function makeCase(country: 'CA' | 'US', jCode: string, answers: Record<string, a
 }
 
 describe('Round 3 B1: report prompt v0.9', () => {
-  it('loads verbatim report-prompt-v0.9.txt across all AI calls and strips NOTES FOR THE SITE', () => {
-    expect(PROMPT_VERSION).toBe('v0.9')
-    const expectedHash = '4924b57519a50db5b23d459ad010b9b5b6411f80bdc3865ff7feea6ef13568ab'
+  it('loads verbatim report-prompt-v0.11.3.txt (Round 7) across all AI calls and strips NOTES FOR THE SITE', () => {
+    expect(PROMPT_VERSION).toBe('v0.11.3')
+    const expectedHash = '91e5a385c1049594493d035e02a9c6bb2b9019f900b88059efe7b37790b88fbc'
     expect(promptSha256('A1')).toBe(expectedHash)
     expect(promptSha256('A2')).toBe(expectedHash)
     expect(promptSha256('B')).toBe(expectedHash)

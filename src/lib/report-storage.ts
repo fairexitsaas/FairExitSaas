@@ -260,7 +260,17 @@ export function detectIsUS(opts?: {
   const { country, cs, data, searchParams } = opts || {};
   const countryStr = typeof country === "string" ? country.toUpperCase() : null;
 
-  // 1. URL parameters (Highest priority: explicit URL parameters override ambient/stale state)
+  // 1. Case from server (cs). Round 7 #8: a saved case's country wins over the link and over browser storage.
+  if (cs?.country === "CA" || cs?.jurisdiction?.country === "CA") return false;
+  if (typeof cs?.jurisdiction_code === "string" && cs.jurisdiction_code.toUpperCase().startsWith("CA")) return false;
+  if (isCAProvince(cs?.answers?.province) || isCAProvince(cs?.region) || isCAProvince(cs?.jurisdiction?.name)) return false;
+
+  if (cs?.country === "US" || cs?.jurisdiction?.country === "US") return true;
+  if (typeof cs?.jurisdiction_code === "string" && cs.jurisdiction_code.toUpperCase().startsWith("US")) return true;
+  if (typeof cs?.region === "string" && (cs.region.toLowerCase().startsWith("us") || isUSState(cs.region))) return true;
+  if (isUSState(cs?.answers?.usState) || isUSState(cs?.answers?.state) || isUSState(cs?.jurisdiction?.name)) return true;
+
+  // 2. URL parameters (used when there is no case yet)
   let sp = searchParams;
   if (!sp && typeof window !== "undefined") {
     try {
@@ -278,16 +288,6 @@ export function detectIsUS(opts?: {
     const stParam = sp.get("st") || sp.get("state");
     if (isUSState(stParam)) return true;
   }
-
-  // 2. Case from server (cs)
-  if (cs?.country === "CA" || cs?.jurisdiction?.country === "CA") return false;
-  if (typeof cs?.jurisdiction_code === "string" && cs.jurisdiction_code.toUpperCase().startsWith("CA")) return false;
-  if (isCAProvince(cs?.answers?.province) || isCAProvince(cs?.region) || isCAProvince(cs?.jurisdiction?.name)) return false;
-
-  if (cs?.country === "US" || cs?.jurisdiction?.country === "US") return true;
-  if (typeof cs?.jurisdiction_code === "string" && cs.jurisdiction_code.toUpperCase().startsWith("US")) return true;
-  if (typeof cs?.region === "string" && (cs.region.toLowerCase().startsWith("us") || isUSState(cs.region))) return true;
-  if (isUSState(cs?.answers?.usState) || isUSState(cs?.answers?.state) || isUSState(cs?.jurisdiction?.name)) return true;
 
   // 3. Explicit country override from caller / CountryContext
   if (countryStr === "CA") return false;
@@ -504,3 +504,46 @@ export function buildReportStepUrl(opts: {
   return `/report?${params.toString()}`;
 }
 
+
+// ── Round 7 #3: confirmed review answers kept on this device, per case ──
+// Questions and answers come from the server; only the answers the person
+// confirmed are kept here so a reload can tick them again. Erased when a new
+// free check starts.
+const CONFIRMED_PREFIX = "fairexit_confirmed_";
+
+export type ConfirmedAnswerEntry = { value: string };
+
+export function readConfirmedAnswers(caseId?: string | null): Record<string, ConfirmedAnswerEntry> {
+  if (typeof window === "undefined" || !caseId) return {};
+  try {
+    const raw = window.localStorage.getItem(CONFIRMED_PREFIX + caseId);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeConfirmedAnswers(caseId: string | null | undefined, entries: Record<string, ConfirmedAnswerEntry>): void {
+  if (typeof window === "undefined" || !caseId) return;
+  try {
+    if (Object.keys(entries).length) window.localStorage.setItem(CONFIRMED_PREFIX + caseId, JSON.stringify(entries));
+    else window.localStorage.removeItem(CONFIRMED_PREFIX + caseId);
+  } catch {
+    // storage full or blocked: the server copy still holds the confirmations
+  }
+}
+
+export function clearAllConfirmedAnswers(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(CONFIRMED_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}

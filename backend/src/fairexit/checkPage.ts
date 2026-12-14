@@ -538,6 +538,7 @@ const US_ROWS: RowDef[] = [
   },
   {
     key: 'take_back', group: 'agr', label: '7 days to change your mind after signing', type: 'choice', source: 'agreement', options: TB, normalize: normTakeBack,
+    only: (ctx) => ageFortyOrOverOrUnknown(ctx),
     told: (a) => (a.revoke && a.revoke !== 'unsure' ? { v: a.revoke === 'yes' ? 'yes' : 'not_mentioned', t: a.revoke === 'yes' ? "it's there" : "it's not mentioned" } : null),
     toAnswers: (v, a) => { a.revoke = v === 'yes' ? 'yes' : 'no' },
   },
@@ -548,7 +549,7 @@ const US_ROWS: RowDef[] = [
   },
   {
     key: 'age_list', group: 'agr', label: 'List of ages and job titles', type: 'choice', source: 'agreement', options: LST, normalize: normAgeList,
-    required: (ctx) => isGroupLayoff(ctx.answers), only: (ctx) => isGroupLayoff(ctx.answers),
+    required: (ctx) => isGroupLayoff(ctx.answers), only: (ctx) => isGroupLayoff(ctx.answers) && ageFortyOrOverOrUnknown(ctx),
     told: (a) => (a.list && a.list !== 'unsure' ? { v: a.list === 'yes' ? 'given' : 'missing', t: a.list === 'yes' ? 'you got the list' : "you didn't get the list" } : null),
     toAnswers: (v, a) => { a.list = v === 'given' ? 'yes' : 'no' },
   },
@@ -590,6 +591,17 @@ const US_ROWS: RowDef[] = [
     toAnswers: (v, a) => { const n = Number(v); a.notice = n <= 1 ? 'none' : n <= 14 ? 'wk' : n < 60 ? 'mid' : 'full' },
   },
 ]
+
+/**
+ * Round 7 #11: the 7-day take-back and the list of ages are age-discrimination (40+) protections.
+ * They are shown when the person is 40 or over, or when the age is not known. Confirmed age first, then the answers.
+ */
+export function ageFortyOrOverOrUnknown(ctx: CheckCtx): boolean {
+  const raw = confirmedValue(ctx, 'age') ?? ctx.answers?.age
+  const n = Number(String(raw ?? '').replace(/[^0-9.]/g, ''))
+  if (raw === null || raw === undefined || String(raw).trim() === '' || !Number.isFinite(n) || n <= 0) return true
+  return n >= 40
+}
 
 export function isGroupLayoff(a: Record<string, any>): boolean {
   const g = String(a.groupLayoff ?? a.group_layoff ?? '').trim().toLowerCase()
@@ -954,7 +966,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
 }
 
 const NON_ANNUAL_RATE_RE = /\b(per\s*hour|\/\s*h(?:ou)?r|hourly|per\s*week|\/\s*wk|weekly|per\s*month|\/\s*mo|monthly|bi-?weekly|semi-?monthly|per\s*day|daily)\b/i
-const ANNUAL_RATE_RE = /\b(per\s*year|\/\s*y(?:ea)?r|a\s*year|annual(?:ly)?|base\s*salary|salary)\b/i
+const ANNUAL_RATE_RE = /\b(per\s*year|per\s*annum|\/\s*y(?:ea)?r|a\s*year|annual(?:ly)?|base\s*salary|salary)\b/i
 
 function parseAgeFactValue(raw: unknown): number | null {
   if (typeof raw === 'number') {
@@ -1003,6 +1015,13 @@ function parseAnnualPayFactValue(raw: unknown, quote?: unknown): number | null {
     if (NON_ANNUAL_RATE_RE.test(sRate)) return null
   }
   const matches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/gi))
+  // Round 7 #5: with two figures ("$182,000 per annum ($3,500 per week)") the one written as yearly is the pay.
+  if (matches.length > 1) {
+    for (const mm of matches) {
+      const v = Math.round(parseFloat(mm[1].replace(/,/g, '')) * (mm[2] ? 1000 : 1) * 100) / 100
+      if (Number.isFinite(v) && v > 0 && periodNearAmount(s, v) === 'year') return v
+    }
+  }
   if (matches.length > 0) {
     const last = matches[matches.length - 1]
     const val = Math.round(parseFloat(last[1].replace(/,/g, '')) * (last[2] ? 1000 : 1) * 100) / 100
@@ -1498,10 +1517,17 @@ function isDaysBucketToken(d: { type?: string }, v: unknown): boolean {
   return d.type === 'days' && typeof v === 'string' && /^(short|mid|full)$/i.test(v.trim())
 }
 
+/** Round 7 #3: mismatches the review screens show as red boxes (CanadaReviewPage / USReviewPage). */
+const RED_BOX_CONFLICT_KEYS = new Set(['age', 'pay', 'offer_amount', 'years', 'contract_start', 'min_only_clause', 'advance_notice', 'non_compete'])
+
 export function autoConfirmAll(ctx: CheckCtx, opts: { skipBlankAndFlagged?: boolean; skipPending?: boolean } = {}) {
   const defs = rowDefsFor(ctx).filter((d) => rowVisible(ctx, d))
-  // Round 5 #9: the "Confirm all" button must not confirm blank rows or rows with an open flag/conflict.
-  const flagged = opts.skipBlankAndFlagged ? new Set(conflicts(ctx).map((x) => x.key)) : new Set<string>()
+  // Round 5 #9: the "Confirm all" button must not confirm blank rows or rows with an open mismatch.
+  // Round 7 #3: only the mismatches the review screen shows as red boxes (the person must choose) are
+  // skipped; other answer-vs-document differences have no box on screen and are confirmed as shown.
+  const flagged = opts.skipBlankAndFlagged
+    ? new Set(conflicts(ctx).map((x) => x.key).filter((k) => RED_BOX_CONFLICT_KEYS.has(k)))
+    : new Set<string>()
   for (const d of defs) {
     if (noContractRow(ctx, d)) continue
     const o = rec(ctx, d.key)

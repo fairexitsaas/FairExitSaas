@@ -7,7 +7,7 @@
  *   owedAnyway    = sum(earned bonus / vacation pay / wages owed through last day) -- kept separate
  */
 
-import { detectPeriod } from "./payPeriod";
+import { detectPeriod, periodAtAmount } from "./payPeriod";
 
 export type PaymentCategory = "either_way" | "if_signed" | "owed_anyway" | "held_or_forfeited" | "non_cash";
 
@@ -47,8 +47,10 @@ export interface ComputedPaymentsSummary {
   expiredTotal?: number;
 }
 
+// Round 7 #6: earned quarter / fiscal-year bonuses and commissions and the final pay period are owed anyway;
+// career transition programs and legal fees are not cash to the person (see NON_CASH_PROVIDER_BENEFIT_RE).
 const OWED_ANYWAY_RE =
-  /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|vacation\s*,?\s*\(?\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?)\b|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?)\b/i;
+  /\b(owed\s*(?:to\s*you\s*)?anyway|already\s*owed|earned\s*(?:bonus|bonuses|commission|commissions|wages?|pay|incentive)|unpaid\s*(?:wages?|salary|bonus|bonuses|commission|commissions)|wages?\s*(?:owed|earned|due|through|to\s*(?:your\s*)?last\s*day)|final\s*wages|worked\s*hours|salary\s*(?:earned|owed|through|to\s*(?:your\s*)?last\s*day)|vacation\s*pay|accrued\s*vacation|unused\s*(?:vacation|pto)|pto\s*(?:payout|pay|balance)|vacation\s*(?:owed|balance|accrual|payout)|vacation\s*,?\s*\(?\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?)\b|(?:20\d\d|prior|past|last\s*year'?s?)\s*(?:earned\s*)?bonus|expense\s*reimbursements?|unreimbursed\s*expenses?|q[1-4]\s*(?:20\d\d\s*)?(?:sales\s*)?(?:commissions?|bonus(?:es)?)|(?:fy\s*'?\d{2,4}|fiscal\s*(?:year\s*)?'?\d{2,4})\s*(?:annual\s*)?(?:bonus(?:es)?|incentives?|commissions?)|incentive\s*,?\s*(?:for\s*)?(?:fy\s*'?\d{2,4}|fiscal\s*(?:year\s*)?'?\d{2,4})|final\s*pay\s*period)\b/i;
 
 const OFFER_LABEL_EXCLUDE_OWED_RE =
   /\b(termination\s*pay|severance|pay\s*in\s*lieu|in\s*lieu\s*of\s*notice|notice\s*pay|goodwill|ex\s*-?\s*gratia|signing\s*(?:bonus|payment|award)|release\s*(?:payment|bonus)|stay\s*bonus|retention\s*bonus|retiring\s*allowance)\b/i;
@@ -60,7 +62,7 @@ const EITHER_WAY_RE =
   /\b(paid\s*either\s*way|either\s*way|unconditional|even\s*if\s*you\s*(?:do\s*not|don'?t)\s*sign|regardless\s*of\s*signing|without\s*signing|statutory\s*(?:minimum|notice|termination|severance)|termination\s*pay|pay\s*in\s*lieu|notice\s*pay|stay\s*bonus|if\s*you\s*work\s*to)\b/i;
 
 const NON_CASH_PROVIDER_BENEFIT_RE =
-  /\b(career\s*coach(?:ing)?|outplacement|r[eé]sum[eé]\s*(?:service|services|review|writing|help|coaching)|paid\s+directly\s+to\s+(?:a\s+)?(?:career\s*coach|coach|vendor|provider|third\s*part|outplacement|service))\b/i;
+  /\b(career\s*coach(?:ing)?|career\s*transition|legal\s*(?:fees?|costs?)|outplacement|r[eé]sum[eé]\s*(?:service|services|review|writing|help|coaching)|paid\s+directly\s+to\s+(?:a\s+)?(?:career\s*coach|coach|vendor|provider|third\s*part|outplacement|service))\b/i;
 const DIRECT_CASH_OVERRIDE_RE =
   /\b(cash\s*(?:payout|payment|option|equivalent|in\s*lieu|instead)|paid\s*(?:directly\s*)?to\s*you)\b/i;
 
@@ -199,6 +201,12 @@ export function parseCallAPaymentFact(fact: {
   }
 
   const combinedText = `${raw} ${fact.quote || ""}`;
+  // Round 7 #7: an amount written as a weekly / monthly / hourly rate is not the payment's total (Texas
+  // "Transition Pay ($1,600.00 per week)"). The item stays listed, without that amount.
+  if (amount !== null) {
+    const ratePeriod = periodAtAmount(combinedText, amount);
+    if (ratePeriod && ratePeriod !== "year") amount = null;
+  }
   const category = classifyPaymentCategory(`${label} ${condition || combinedText}`, {
     condition: condition || undefined,
   });
@@ -333,7 +341,16 @@ export function summarizePayments(
     }
 
     if (!hasStructuredItems) {
-      for (const parsed of parsedCallA) pushToBucket(parsed.item, false);
+      // Round 7 #7: list each payment once; an item with no amount whose label matches a listed item is the same payment.
+      const amountLabels = parsedCallA
+        .filter((x) => x.item.amount !== null)
+        .map((x) => String(x.item.label || "").trim().toLowerCase())
+        .filter((l) => l.length >= 6);
+      for (const parsed of parsedCallA) {
+        const lbl = String(parsed.item.label || "").trim().toLowerCase();
+        if (parsed.item.amount === null && lbl && amountLabels.some((l) => l.startsWith(lbl) || lbl.startsWith(l))) continue;
+        pushToBucket(parsed.item, false);
+      }
     } else if (parsedCallA.length > 0) {
       const matchedCallBIndices = new Set<number>();
       const pendingCallA: typeof parsedCallA = [];

@@ -1,7 +1,7 @@
 /**
  * FairExit Call A Prompt Module
  *
- * Source of truth: backend/prompts/report-prompt-v0.9.txt
+ * Source of truth: backend/prompts/report-prompt-v0.11.3.txt
  *
  * This module exports the exact system prompt for Call A (Read the Documents),
  * ensuring zero unauthorized alterations to its instructions.

@@ -168,8 +168,9 @@ export default function USFlow() {
         roleFactor: selectedRole.factor,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),
         ...(yearsTextVal ? { yearsText: yearsTextVal } : {}),
-        usState: state.usState || "California",
-        state: state.usState || "California",
+        // Round 7 #8: never save a guessed state; the state comes from the person's answer.
+        usState: state.usState || "",
+        state: state.usState || "",
         ...(latest || {}),
         ...(skipGrpSave ? { list: "" } : {}),
       };
@@ -201,8 +202,8 @@ export default function USFlow() {
         : state;
       saveReportInputs({
         country: "US",
-        state: state.usState || "California",
-        provinceName: state.usState || "California",
+        state: state.usState || "",
+        provinceName: state.usState || "",
         age: Number(state.age) || 0,
         years: effectiveYrs,
         ...(yInt !== null ? { yearsWhole: yInt, months: mInt ?? 0 } : {}),

@@ -60,17 +60,26 @@ export function periodNearAmount(text: unknown, amount?: number | null): Period 
     const m = t.match(amountPattern(amount))
     if (m && m.index != null) {
       const after = t.slice(m.index + m[0].length, m.index + m[0].length + 40)
-      const afterClause = after.split(/[.;]|,\s+(?=[a-z])/i)[0]
+      // Round 7 #5: a second figure in brackets has its own period ("$182,000 per annum ($3,500 per week)").
+      const afterClause = after.split(/[.;)]|\(\s*\$|,\s+(?=[a-z])/i)[0]
       const pAfter = detectPeriod(afterClause)
       if (pAfter) return pAfter
       const before = t.slice(Math.max(0, m.index - 40), m.index)
-      const beforeClause = before.split(/[.;]/).pop() || ''
+      const beforeClause = before.split(/[.;(]/).pop() || ''
       const pBefore = detectPeriod(beforeClause)
       if (pBefore) return pBefore
       return null
     }
   }
   return detectPeriod(t)
+}
+
+/** Round 7 #7: the period written right at this amount ("$1,600.00 per week"), or null when the amount is not in the text. */
+export function periodAtAmount(text: unknown, amount: number | null | undefined): Period | null {
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) return null
+  const t = stripPayFrequency(String(text ?? ''))
+  if (!amountPattern(amount).test(t)) return null
+  return periodNearAmount(t, amount)
 }
 
 // Sanity check before showing a mismatch on the review screen.

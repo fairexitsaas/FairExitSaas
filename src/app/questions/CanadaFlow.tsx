@@ -305,13 +305,13 @@ function QuestionsContent() {
     const ageClean = String(state.age || "").trim();
     const ageNum = parseInt(ageClean, 10);
     const isAgeEmpty = !ageClean;
-    const isAgeOutOfRange = !isAgeEmpty && (isNaN(ageNum) || ageNum < 16 || ageNum > 99);
+    const isAgeOutOfRange = !isAgeEmpty && (isNaN(ageNum) || ageNum < 15 || ageNum > 90);
     if (isAgeEmpty) {
       errors.age = true;
       if (!msg) msg = "Please enter your age.";
     } else if (isAgeOutOfRange) {
       errors.age = true;
-      if (!msg) msg = "Age must be between 16 and 99.";
+      if (!msg) msg = "Age must be between 15 and 90.";
     }
 
     // 2. Years + Months of service validation (C2)
@@ -362,14 +362,14 @@ function QuestionsContent() {
     const salClean = String(state.salary || "").replace(/[^0-9.]/g, "");
     const salNum = parseFloat(salClean);
     const isSalEmpty = !salClean;
-    const isSalOutOfRange = !isSalEmpty && (isNaN(salNum) || salNum < 500 || salNum > 1000000000);
+    const isSalOutOfRange = !isSalEmpty && (isNaN(salNum) || salNum < 1000 || salNum > 1000000000);
 
     if (isSalEmpty) {
       errors.salary = true;
       if (!msg) msg = "Please enter your annual pay.";
     } else if (isSalOutOfRange) {
       errors.salary = true;
-      if (!msg) msg = "Annual pay must be at least $500.";
+      if (!msg) msg = "Annual pay must be at least $1,000.";
     }
 
     if (opts?.requireRole && !String(state.roleKey || "").trim()) {
@@ -379,7 +379,7 @@ function QuestionsContent() {
 
     if (errors.age && (errors.years || errors.months)) {
       if (isAgeOutOfRange && (isDurationInvalid || isYearsExceedAge)) {
-        msg = "Please enter a valid age (16–99) and duration of service (Years 0–70, Months 0–11).";
+        msg = "Please enter a valid age (15–90) and duration of service (Years 0–70, Months 0–11).";
       }
     }
 
@@ -398,7 +398,8 @@ function QuestionsContent() {
     const rawRoleSrc = latest || state;
     const selectedRole = rawRoleSrc.roleKey ? resolveRoleOption(rawRoleSrc) : null;
     if (!caseSaving.current) {
-      const prov = state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : (state.federal === "yes" ? "FED" : "ON");
+      // Round 7 #10: federal wins over any province left in the form.
+      const prov = state.federal === "yes" ? "FED" : state.province && state.province !== "OTHER" && state.province !== "Other" ? state.province : "ON";
       const yInt = parseValidWholeInt(state.yearsWhole);
       const mInt = state.months.trim() === "" ? (yInt !== null ? 0 : null) : parseValidWholeInt(state.months);
       const yrsNum = parseFloat(state.years) || (yInt !== null ? toDecimalYears(yInt, mInt ?? 0) : 0);
@@ -452,13 +453,13 @@ function QuestionsContent() {
           est = marketAdjust(est, state.market);
         }
       } catch {}
-      const provName = PROVINCE_NAMES[state.province] || state.province || "Ontario";
+      const provName = state.federal === "yes" ? PROVINCE_NAMES.FED : PROVINCE_NAMES[state.province] || state.province || "Ontario";
       const isLegacyDur = state.years !== "" && state.yearsWhole === "" && state.months === "";
       const yearsTextVal = formatDurationValue(effectiveYrs, state.yearsWhole, state.months, "long", { preserveLegacyDecimal: isLegacyDur });
 
       saveReportInputs({
         country: "CA",
-        province: state.province || (state.federal === "yes" ? "FED" : "ON"),
+        province: state.federal === "yes" ? "FED" : state.province || "ON",
         provinceName: provName,
         age: Number(state.age) || 0,
         years: effectiveYrs,
@@ -686,6 +687,7 @@ function QuestionsContent() {
   });
 
   const handleDurationChange = (nextYearsWhole: string, nextMonths: string) => {
+    setEditingBasics(true);
     const yTrim = nextYearsWhole.trim();
     const mTrim = nextMonths.trim();
     let nextYears = "";
@@ -1890,8 +1892,10 @@ function QuestionsContent() {
 
                   <div
                     onClick={() => {
-                      setState({ ...state, federal: "yes", payroll: "" });
+                      // Round 7 #10: federally regulated work is the Canada Labour Code, not a province.
+                      setState({ ...state, federal: "yes", payroll: "", province: "FED" });
                       saveAnswer("federal", "Yes");
+                      saveAnswer("province", PROVINCE_NAMES.FED);
                       setUserAnswers((prev) => {
                         const next = { ...prev };
                         delete next.payroll;
@@ -2406,7 +2410,18 @@ function QuestionsContent() {
                       <div className="flex justify-end mb-2">
                         <button
                           type="button"
-                          onClick={() => setEditingBasics(false)}
+                          onClick={() => {
+                            // Round 7 #4: the basics close only when saved here (or by Next), and only if valid.
+                            const validation = validateBasicsFields();
+                            if (!validation.isValid) {
+                              setFieldErrors(validation.errors);
+                              setErrorMessage(validation.message);
+                              return;
+                            }
+                            setFieldErrors({});
+                            setErrorMessage("");
+                            setEditingBasics(false);
+                          }}
                           className="text-xs font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3 py-0.5 hover:bg-[#f3faf6] cursor-pointer"
                         >
                           Done editing
@@ -2421,6 +2436,7 @@ function QuestionsContent() {
                         <select
                           value={state.province}
                           onChange={(e) => {
+                            setEditingBasics(true);
                             const val = e.target.value;
                             const switchedFromFed = state.province === "FED" && val !== "FED" && val !== "";
                             setState({
@@ -2484,6 +2500,8 @@ function QuestionsContent() {
                           value={state.age}
                           placeholder="e.g. 45"
                           onChange={(e) => {
+                            // Round 7 #4: typing keeps the form open; it closes only on Done editing or Next.
+                            setEditingBasics(true);
                             setState({ ...state, age: e.target.value });
                             if (fieldErrors.age) {
                               setFieldErrors((prev) => ({ ...prev, age: false }));
@@ -2573,6 +2591,7 @@ function QuestionsContent() {
                           value={state.salary}
                           placeholder="e.g. 90000"
                           onChange={(e) => {
+                            setEditingBasics(true);
                             setState({ ...state, salary: e.target.value });
                             if (fieldErrors.salary) {
                               setFieldErrors((prev) => ({ ...prev, salary: false }));
@@ -2791,7 +2810,18 @@ function QuestionsContent() {
                       <div className="flex justify-end mb-2">
                         <button
                           type="button"
-                          onClick={() => setEditingBasics(false)}
+                          onClick={() => {
+                            // Round 7 #4: the basics close only when saved here (or by Next), and only if valid.
+                            const validation = validateBasicsFields();
+                            if (!validation.isValid) {
+                              setFieldErrors(validation.errors);
+                              setErrorMessage(validation.message);
+                              return;
+                            }
+                            setFieldErrors({});
+                            setErrorMessage("");
+                            setEditingBasics(false);
+                          }}
                           className="text-xs font-bold text-[#0c7a60] border border-[#b9e6d4] bg-white rounded-full px-3 py-0.5 hover:bg-[#f3faf6] cursor-pointer"
                         >
                           Done editing
@@ -2806,6 +2836,7 @@ function QuestionsContent() {
                         <select
                           value={state.province}
                           onChange={(e) => {
+                            setEditingBasics(true);
                             const val = e.target.value;
                             const switchedFromFed = state.province === "FED" && val !== "FED" && val !== "";
                             setState({
@@ -2869,6 +2900,8 @@ function QuestionsContent() {
                           value={state.age}
                           placeholder="e.g. 45"
                           onChange={(e) => {
+                            // Round 7 #4: typing keeps the form open; it closes only on Done editing or Next.
+                            setEditingBasics(true);
                             setState({ ...state, age: e.target.value });
                             if (fieldErrors.age) {
                               setFieldErrors((prev) => ({ ...prev, age: false }));
@@ -2958,6 +2991,7 @@ function QuestionsContent() {
                           value={state.salary}
                           placeholder="e.g. 90000"
                           onChange={(e) => {
+                            setEditingBasics(true);
                             setState({ ...state, salary: e.target.value });
                             if (fieldErrors.salary) {
                               setFieldErrors((prev) => ({ ...prev, salary: false }));

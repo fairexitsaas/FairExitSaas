@@ -77,6 +77,17 @@ function makeCase(overrides: Partial<CaseRow> = {}): CaseRow {
   }
 }
 
+
+// Round 7 #3: attest no longer confirms rows. Before attesting, the person confirms every row:
+// "Confirm all", then "Not sure" on any required row still left (blank rows are never auto-ticked).
+async function confirmEveryRow(getCase: () => Promise<any>) {
+  await flowService.confirmAllRows(await getCase())
+  const model: any = flowService.checkModel(await getCase())
+  for (const r of model.groups.flatMap((g: any) => g.rows || [])) {
+    if (r.required && !r.counted) await flowService.rowAction(await getCase(), r.key, { action: 'not_sure' })
+  }
+}
+
 describe('FairExit Consolidated Corrections (2026-12-01)', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -367,6 +378,7 @@ describe('FairExit Consolidated Corrections (2026-12-01)', () => {
       expect(cleanCase.check_state.attested).toBe(false)
       expect(cleanCase.check_state.agreed).toBe(false)
       expect(Object.keys(cleanCase.check_state.rows || {}).length).toBeGreaterThan(0)
+      await confirmEveryRow(async () => cleanCase)
       await expect(flowService.startBuild(cleanCase)).rejects.toThrow()
 
       await flowService.attest(cleanCase, true)

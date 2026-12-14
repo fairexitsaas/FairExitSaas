@@ -13,6 +13,8 @@ import {
   pickContractSeveranceFact,
   isUsableContractSeveranceValue,
   buildReportStepUrl,
+  readConfirmedAnswers,
+  writeConfirmedAnswers,
 } from "@/lib/report-storage";
 import { resolveDocumentOfferFromFacts, formatUSConfirmationMoney, summarizePayments } from "@/lib/payments";
 import {
@@ -74,6 +76,10 @@ interface USReviewItem {
   showPlausibilityAlert?: boolean;
   isReReading?: boolean;
   showSecondLook?: boolean;
+  /** Round 7 #3: ticked again from this device's saved confirmations; still to be sent to the server. */
+  localRestored?: boolean;
+  /** Round 7 #11: the server does not ask this (the 40+ questions for someone under 40). */
+  hiddenByServer?: boolean;
   section: "you" | "offer" | "layoff";
   isOptional?: boolean;
 }
@@ -337,12 +343,21 @@ export default function USReviewPage({
   const nonCompeteResolvedLocallyRef = useRef<boolean>(false);
   const reviewRootRef = useRef<HTMLDivElement>(null);
   const pendingSavesRef = useRef<Promise<unknown>[]>([]);
+  // Round 7 #3: true once the server's review data loaded, so the saved confirmations can be merged and kept.
+  const reviewLoadOkRef = useRef(false);
   const inFlightChangeByKeyRef = useRef<Record<string, Promise<unknown>>>({});
   const trackPendingSave = (p: Promise<unknown>, factKey?: string) => {
     const safe = p.catch(() => null);
     pendingSavesRef.current.push(safe);
     if (factKey) inFlightChangeByKeyRef.current[factKey] = safe;
     return safe;
+  };
+  // Round 7 #3: a confirmation the server did not save is un-ticked and the person is told to tap it again.
+  const markNotSaved = (itemId: string | null, label: string) => {
+    if (itemId) {
+      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, confirmed: false, userChangeAck: i.userChanged ? false : i.userChangeAck } : i)));
+    }
+    setBuildError(`"${label}" was not saved. Please tap it again.`);
   };
   const isBlankReviewValue = (val: string | undefined | null) => {
     const s = String(val ?? "").trim().toLowerCase();
@@ -487,8 +502,9 @@ export default function USReviewPage({
       id: "state",
       section: "you",
       label: "State",
-      value: answers.state || data.state || (cs?.jurisdiction as any)?.name || "California",
-      originalDocumentValue: answers.state || data.state || (cs?.jurisdiction as any)?.name || "California",
+      // Round 7 #8: the case's state comes first; this browser's stored answers only when there is no case; no California guess.
+      value: (cs?.jurisdiction as any)?.name || answers.state || (cs ? "" : data.state) || "",
+      originalDocumentValue: (cs?.jurisdiction as any)?.name || answers.state || (cs ? "" : data.state) || "",
       source: "From your answers",
       confirmed: false,
     },
@@ -1144,6 +1160,9 @@ export default function USReviewPage({
             }
           }
 
+          // Round 7 #3: every answered row the server counts (confirmed, not sure, not in documents) shows ticked.
+          if (modelRow?.counted && modelRow.status !== 'corrected') confirmed = true;
+
           if (item.id === 'offerMoney' && offerConflictDetected) {
             if (intakeOffVal) val = intakeOffVal;
             else if (docOffVal) val = docOffVal;
@@ -1186,6 +1205,10 @@ export default function USReviewPage({
                 }
               : {}),
             ...(item.id === 'years' ? { isLegacyDecimal: yearsLegacy } : {}),
+            // Round 7 #3: only rows the server shows and requires count toward "confirmed".
+            ...(allModelRows.length ? { isOptional: !(modelRow && modelRow.required) } : {}),
+            // Round 7 #11: the 7-day take-back and the list of ages show only when the server shows them.
+            ...(allModelRows.length && (item.id === 'revocationPeriod' || item.id === 'agesTitlesList') ? { hiddenByServer: !modelRow } : {}),
             source: src,
             citation: cit,
             warningNote,
@@ -1253,8 +1276,8 @@ export default function USReviewPage({
             citation: formulaFact?.quote
               ? (formulaFact.where ? `"${formulaFact.quote}" · ${formulaFact.where}` : `"${formulaFact.quote}"`)
               : (formulaModelRow?.quote ? `"${formulaModelRow.quote}"` : ""),
-            isOptional: false,
-            confirmed: formulaConfirmed,
+            isOptional: allModelRows.length ? !(formulaModelRow && formulaModelRow.required) : false,
+            confirmed: formulaConfirmed || Boolean(formulaModelRow?.counted && formulaModelRow.status !== 'corrected'),
             userChanged: formulaUserChanged,
             userChangeAck: formulaUserChangeAck,
           };
@@ -1271,8 +1294,27 @@ export default function USReviewPage({
           }
         }
 
+        // Round 7 #3: tick again the answers this device saved as confirmed, when the value is unchanged.
+        // Open red boxes stay as they are.
+        const blockedIds = new Set<string>([
+          ...(offerConflictDetected ? ['offerMoney'] : []),
+          ...(serviceConflictDetected ? ['years'] : []),
+          ...(nonCompeteConflictDetected ? ['nonCompete'] : []),
+          ...(conflicts.some((c: any) => c.key === 'advance_notice') ? ['advanceNotice'] : []),
+          ...(mmRows.age && !resolvedMismatchKeysRef.current.has('age') && findMismatches({ age: mmRows.age }).length > 0 ? ['age'] : []),
+          ...(mmRows.annual_pay && !resolvedMismatchKeysRef.current.has('annual_pay') && findMismatches({ annual_pay: mmRows.annual_pay }).length > 0 ? ['salary'] : []),
+        ]);
+        const savedConfirmed = readConfirmedAnswers(activeCaseId);
+        const withSaved = (list: USReviewItem[]) =>
+          list.map((it) => {
+            const saved = savedConfirmed[it.id];
+            if (!saved || it.confirmed || it.userChanged || blockedIds.has(it.id)) return it;
+            if (String(saved.value ?? '') !== String(it.value ?? '')) return it;
+            return { ...it, confirmed: true, localRestored: true };
+          });
+
         const paymentModelRows = allModelRows.filter((r: any) => /^payment_items_\d+$/.test(r.key));
-        if (!paymentModelRows.length) return nextItems;
+        if (!paymentModelRows.length) return withSaved(nextItems);
         const dynamicPayItems: USReviewItem[] = paymentModelRows.map((mr: any) => ({
           id: mr.key,
           section: "offer",
@@ -1282,18 +1324,19 @@ export default function USReviewPage({
           source: mr.sourceLine || "Your agreement",
           citation: mr.quote ? (mr.where ? `"${mr.quote}" · ${mr.where}` : `"${mr.quote}"`) : "",
           isOptional: true,
-          confirmed: mr.status === 'confirmed',
+          confirmed: Boolean(mr.counted && mr.status !== 'corrected'),
           userChanged: mr.status === 'corrected',
           userChangeAck: mr.status === 'corrected' ? Boolean(mr.needsChangeAck === false) : false,
         }));
         const offerIdx = nextItems.findIndex((i) => i.id === "offerMoney");
-        if (offerIdx === -1) return [...nextItems, ...dynamicPayItems];
-        return [
+        if (offerIdx === -1) return withSaved([...nextItems, ...dynamicPayItems]);
+        return withSaved([
           ...nextItems.slice(0, offerIdx + 1),
           ...dynamicPayItems,
           ...nextItems.slice(offerIdx + 1),
-        ];
+        ]);
       });
+      reviewLoadOkRef.current = true;
     }).catch((e) => console.warn('Could not load US review data:', e)).finally(() => setReviewLoaded(true));
   }, [caseId, cs, intakeOfferNum]);
 
@@ -1363,6 +1406,39 @@ export default function USReviewPage({
     }
     return item.confirmed === true;
   };
+
+  // Round 7 #3: keep this case's confirmed answers on this device so a reload ticks them again.
+  useEffect(() => {
+    const activeCaseId = caseId || cs?.id;
+    if (!activeCaseId || !reviewLoaded || !reviewLoadOkRef.current) return;
+    const entries: Record<string, { value: string }> = {};
+    for (const it of items) {
+      if (isItemConfirmed(it)) entries[it.id] = { value: String(it.value ?? "") };
+    }
+    writeConfirmedAnswers(activeCaseId, entries);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, reviewLoaded, caseId, cs?.id, mismatchRows, offerConflictChoice, serviceConflictChoice, noticeConflictChoice, nonCompeteConflictChoice, lastDayWorkSaved]);
+
+  // Round 7 #3: answers ticked again from this device but not yet confirmed on the server are sent once.
+  useEffect(() => {
+    const activeCaseId = caseId || cs?.id;
+    if (!activeCaseId || !reviewLoaded) return;
+    const toSend = items.filter((it) => it.localRestored);
+    if (!toSend.length) return;
+    setItems((prev) => prev.map((it) => (it.localRestored ? { ...it, localRestored: false } : it)));
+    for (const it of toSend) {
+      if (!isItemConfirmed(it)) continue;
+      const factKey = US_KEY_MAP[it.id] || it.id;
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: it.value }).catch((err) => {
+          console.error("Failed to re-save confirmed item:", factKey, err);
+          markNotSaved(it.id, it.label);
+        }),
+        factKey,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewLoaded, items]);
 
   const totalCount = requiredItems.length;
   const confirmedCount = Math.min(
@@ -1551,6 +1627,7 @@ export default function USReviewPage({
       trackPendingSave(
         fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: item?.value }).catch((err) => {
           console.error("Failed to confirm item:", factKey, err);
+          markNotSaved(id, item?.label || factKey);
         }),
         factKey,
       );
@@ -1558,11 +1635,7 @@ export default function USReviewPage({
   };
 
   const handleConfirmAll = async () => {
-    if (hasBlockingMismatches) {
-      setConflictBlockNotice(mismatchHelperText);
-      scrollToFirstUnresolvedMismatch();
-      return;
-    }
+    // Round 7 #3: confirm everything else even when red boxes are open; the red boxes stay for the person to pick.
     const activeCaseId = caseId || cs?.id;
     let confirmAllRes: any = null;
     if (activeCaseId) {
@@ -1595,7 +1668,8 @@ export default function USReviewPage({
         const factKey = US_KEY_MAP[item.id] || item.id;
         const srv = srvRows.get(factKey);
         if (srv) {
-          const srvOk = srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
+          // Round 7 #3: any answer the server counts (confirmed, not sure, not in documents) stays ticked.
+          const srvOk = srv.counted === true || srv.status === "confirmed" || (srv.status === "corrected" && !srv.needsChangeAck);
           // Round 6 #6: "Confirm all" never ticks an item that is still blank on screen.
           const stillBlank = !item.confirmed && isBlankReviewValue(item.value);
           return {
@@ -1604,10 +1678,11 @@ export default function USReviewPage({
             userChangeAck: srv.status === "corrected" ? !srv.needsChangeAck : item.userChangeAck,
           };
         }
+        // Round 7 #3: no server row means the server does not ask for it; a plain note is not a flag.
+        if (srvRows.size > 0) return item;
         const blank = isBlankReviewValue(item.value);
         const flagged = Boolean(
-          item.warningNote ||
-            item.showSecondLook ||
+          item.showSecondLook ||
             item.userChanged ||
             (item.id === "age" && ageMismatch) ||
             (item.id === "salary" && payMismatch) ||
@@ -1622,8 +1697,13 @@ export default function USReviewPage({
         };
       })
     );
-    setConflictBlockNotice("");
     setBuildError("");
+    if (hasBlockingMismatches) {
+      setConflictBlockNotice(mismatchHelperText);
+      scrollToFirstUnresolvedMismatch();
+    } else {
+      setConflictBlockNotice("");
+    }
   };
 
   const handleChooseServiceConflict = async (choice: "contract" | "told" | "custom", customVal?: string) => {
@@ -1858,7 +1938,14 @@ export default function USReviewPage({
     );
     const activeCaseId = caseId || cs?.id;
     if (activeCaseId) {
-      fairexit.saveReviewData(activeCaseId, { key: 'last_day', action: 'change', value: finalVal }).catch(() => {});
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: 'last_day', action: 'change', value: finalVal }).catch((err) => {
+          console.error("Failed to save last day:", err);
+          setLastDayWorkSaved(false);
+          markNotSaved("lastDayAgreement", "Last day of work");
+        }),
+        'last_day',
+      );
     }
     refreshAgeMismatchFromLastDay(finalVal);
   };
@@ -2239,7 +2326,13 @@ export default function USReviewPage({
     if (activeCaseId) {
       const keyMap = US_KEY_MAP;
       const factKey = keyMap[id] || id;
-      fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).catch(() => {});
+      trackPendingSave(
+        fairexit.saveReviewData(activeCaseId, { key: factKey, action: 'confirm', value: currentItem?.originalDocumentValue }).catch((err) => {
+          console.error("Failed to confirm item:", factKey, err);
+          markNotSaved(id, currentItem?.label || factKey);
+        }),
+        factKey,
+      );
     }
   };
 
@@ -3187,7 +3280,7 @@ export default function USReviewPage({
             </div>
 
             <div className="space-y-2.5">
-              {items.filter((item) => item.section === "layoff").map((item) => (
+              {items.filter((item) => item.section === "layoff").filter((item) => !item.hiddenByServer).map((item) => (
                 <USItemCard
                   key={item.id}
                   item={item}
@@ -3434,8 +3527,8 @@ export default function USReviewPage({
         onClose={() => setShowChangeRegionModal(false)}
         caseId={caseId || (cs?.id as string) || ""}
         currentCountry="US"
-        currentRegion={items.find(i => i.id === 'state')?.value || answers.state || data.state || (cs?.jurisdiction as any)?.name || "California"}
-        suggestedCountry={locationMismatch?.documentCountry || (locationMismatch?.docPlace?.includes("CA") || locationMismatch?.documentPlace?.includes("Canada") ? "CA" : locationMismatch?.docPlace?.includes("US") || locationMismatch?.documentPlace?.includes("United States") ? "US" : null)}
+        currentRegion={items.find(i => i.id === 'state')?.value || (cs?.jurisdiction as any)?.name || answers.state || (cs ? "" : data.state) || ""}
+        suggestedCountry={locationMismatch?.documentCountry || (/\bcanada\b/i.test(`${locationMismatch?.documentPlace || ""} ${locationMismatch?.docPlace || ""}`) ? "CA" : /\b(?:US|USA|United States)\b/.test(`${locationMismatch?.documentPlace || ""} ${locationMismatch?.docPlace || ""}`) ? "US" : null)}
         suggestedRegion={locationMismatch?.documentRegion || locationMismatch?.docPlace || locationMismatch?.documentPlace}
         onSuccess={(result, updatedRegion) => {
           handleJurisdictionChanged(updatedRegion || locationMismatch?.documentRegion || locationMismatch?.docPlace || locationMismatch?.documentPlace || undefined, result);

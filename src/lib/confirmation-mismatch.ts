@@ -128,7 +128,7 @@ function parseAgeNumber(raw: unknown): number | null {
 }
 
 const NON_ANNUAL_RE = /\b(per\s*hour|\/\s*h(?:ou)?r|hourly|per\s*week|\/\s*wk|weekly|per\s*month|\/\s*mo|monthly|bi-?weekly|semi-?monthly|per\s*day|daily)\b/i;
-const ANNUAL_RE = /\b(per\s*year|\/\s*y(?:ea)?r|a\s*year|annual(?:ly)?|base\s*salary|salary)\b/i;
+const ANNUAL_RE = /\b(per\s*year|per\s*annum|\/\s*y(?:ea)?r|a\s*year|annual(?:ly)?|base\s*salary|salary)\b/i;
 
 function parseAnnualDollarAmount(raw: unknown, quote?: unknown): number | null {
   if (typeof raw === "number") {
@@ -144,6 +144,13 @@ function parseAnnualDollarAmount(raw: unknown, quote?: unknown): number | null {
   if (NON_ANNUAL_RE.test(s) && !ANNUAL_RE.test(s)) return null;
 
   const matches = Array.from(s.matchAll(/\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand)?/gi));
+  // Round 7 #5: with two figures ("$182,000 per annum ($3,500 per week)") the one written as yearly is the pay.
+  if (matches.length > 1) {
+    for (const mm of matches) {
+      const v = Math.round(parseFloat(mm[1].replace(/,/g, "")) * (mm[2] ? 1000 : 1) * 100) / 100;
+      if (Number.isFinite(v) && v > 0 && periodNearAmount(s, v) === "year") return v;
+    }
+  }
   if (matches.length > 0) {
     const last = matches[matches.length - 1];
     const base = parseFloat(last[1].replace(/,/g, ""));

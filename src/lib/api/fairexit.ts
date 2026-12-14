@@ -4,6 +4,7 @@
  * Case tokens are kept in localStorage (no account needed).
  */
 import { sanitizeErrorMessage } from '@/lib/notifications'
+import { clearAllConfirmedAnswers } from '@/lib/report-storage'
 
 export type Country = 'CA' | 'US'
 export type Platform = 'web' | 'ios' | 'android'
@@ -352,6 +353,8 @@ export function answersFromFlowState(state: Record<string, unknown>): Record<str
 export async function saveFreeCheck(country: Country, state: Record<string, unknown>): Promise<string> {
   const answers = answersFromFlowState(state)
   console.log(`[FairExit API] Free check saving (${country}). User answers for report:`, answers)
+  // Round 7 #3: a new free check starts clean; confirmations saved on this device for earlier checks are erased.
+  clearAllConfirmedAnswers()
   const r = await fairexit.createCase(country, answers)
   caseStore.set(r.caseId, r.caseToken)
   return r.caseId

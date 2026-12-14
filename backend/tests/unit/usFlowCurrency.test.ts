@@ -91,9 +91,10 @@ describe('US Flow Currency & Architecture Regression Tests', () => {
       expect(usFlowContent).toContain('/report?case=${id}&step=upload&country=US')
     })
 
-    it('USFlow saves country: "US" with California fallback for state', () => {
+    it('USFlow saves country: "US" with the chosen state and no California guess (Round 7 #8)', () => {
       expect(usFlowContent).toContain('country: "US"')
-      expect(usFlowContent).toContain('state: state.usState || "California"')
+      expect(usFlowContent).toContain('state: state.usState || ""')
+      expect(usFlowContent).not.toContain('state: state.usState || "California"')
     })
 
     it('questions page routes to USFlow when country is US', () => {

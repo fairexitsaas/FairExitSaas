@@ -65,7 +65,8 @@ export default function ChangeJurisdictionModal({
     if (matchedSuggested) return matchedSuggested;
     const matchedCurrent = matchRegion(currentRegion, initialCountry);
     if (matchedCurrent) return matchedCurrent;
-    return initialCountry === "CA" ? "Ontario" : "California";
+    // Round 7 #8: no Ontario / California guess; the person picks.
+    return "";
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -77,7 +78,7 @@ export default function ChangeJurisdictionModal({
       setCountry(initCountry);
       const matchedSuggested = matchRegion(suggestedRegion, initCountry);
       const matchedCurrent = matchRegion(currentRegion, initCountry);
-      setRegion(matchedSuggested || matchedCurrent || (initCountry === "CA" ? "Ontario" : "California"));
+      setRegion(matchedSuggested || matchedCurrent || "");
       setErrorMessage("");
       setIsSubmitting(false);
     }
@@ -88,9 +89,9 @@ export default function ChangeJurisdictionModal({
   const handleCountryChange = (newCountry: "CA" | "US") => {
     setCountry(newCountry);
     if (newCountry === "CA") {
-      setRegion(suggestedCountry === "CA" && suggestedRegion ? suggestedRegion : "Ontario");
+      setRegion(suggestedCountry === "CA" && suggestedRegion ? suggestedRegion : "");
     } else {
-      setRegion(suggestedCountry === "US" && suggestedRegion ? suggestedRegion : "California");
+      setRegion(suggestedCountry === "US" && suggestedRegion ? suggestedRegion : "");
     }
   };
 
@@ -197,6 +198,11 @@ export default function ChangeJurisdictionModal({
               onChange={(e) => setRegion(e.target.value)}
               className="w-full h-[42px] px-3.5 rounded-[10px] border border-[#D8D3C8] bg-white font-sans text-[14px] text-[#062C55] focus:outline-hidden focus:border-[#0C8F72] focus:ring-1 focus:ring-[#0C8F72]"
             >
+              {!region && (
+                <option value="" disabled>
+                  {country === "CA" ? "Choose a province" : "Choose a state"}
+                </option>
+              )}
               {(country === "CA" ? CA_PROVINCES : US_STATES).map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -219,7 +225,7 @@ export default function ChangeJurisdictionModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !region}
             className="px-5 py-2.5 rounded-[9px] bg-[#062C55] hover:bg-[#0C3B6E] text-white font-sans font-[700] text-[13.5px] transition shadow-xs flex items-center gap-2 disabled:opacity-50"
           >
             {isSubmitting ? (
