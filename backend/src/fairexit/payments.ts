@@ -118,11 +118,25 @@ export function parsePaymentAmount(raw: unknown): number | null {
  * Determine whether an item represents wages/vacation/earned bonus already owed
  * regardless of signing ("Owed to you anyway").
  */
+// Round 7 follow-up (California): salary or wages for a dated period ("Salary, October 12 to December 4, 2026")
+// is pay already earned, owed anyway. Salary continuation, severance and anything tied to signing are not.
+const EARNED_PAY_FOR_DATES_RE =
+  /\b(?:base\s+)?(?:salary|wages?)\s*(?:,\s*|\s+for\s+(?:the\s+)?(?:pay\s+)?(?:period\s+)?(?:of\s+|from\s+)?)(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}\b/i
+const SALARY_CONTINUATION_RE = /\bcontinu(?:e|es|ed|ing|ation|ance)\b/i
+
 export function isOwedAnywayItem(text: string, hintCategory?: string | null): boolean {
   const h = (hintCategory || '').trim().toLowerCase()
   if (h === 'owed_anyway' || h === 'owed') return true
   const trimmed = text.trim()
   if (!trimmed) return false
+  if (
+    EARNED_PAY_FOR_DATES_RE.test(trimmed) &&
+    !SALARY_CONTINUATION_RE.test(trimmed) &&
+    !SIGNING_WORDS_RE.test(`${trimmed} ${h}`) &&
+    !OFFER_LABEL_EXCLUDE_OWED_RE.test(trimmed)
+  ) {
+    return true
+  }
   if (OWED_ANYWAY_RE.test(trimmed)) {
     // Do not misclassify genuine termination/severance/signing items that happen to be phrased oddly,
     // EXCEPT explicit "vacation pay", "wages owed", "earned bonus", "owed anyway" which are ALWAYS owed anyway

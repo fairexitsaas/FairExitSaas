@@ -77,6 +77,36 @@ describe('Round 7 follow-up — Texas final base salary', () => {
   })
 })
 
+describe('Round 7 follow-up — California salary for a dated period', () => {
+  const CA_ITEMS = [
+    { key: 'payment_items', value: 'Salary, October 12 to December 4, 2026 | $5,700.00 | paid either way', quote: 'Your salary for the pay period of October 12 through December 4, 2026, $5,700.00 gross, will be included in the Company\'s next regular payroll' },
+    { key: 'payment_items', value: 'Separation Payment | $17,100.00 | only if you sign', quote: 'the Company will pay you six (6) weeks of base salary, $17,100.00 gross, in a lump sum, if you sign and return the enclosed Confidential Separation Agreement' },
+  ]
+
+  it('"Salary, October 12 to December 4, 2026" is owed anyway: $0 either way, $17,100 if signed', () => {
+    for (const summarize of [summarizePayments, feSummarizePayments]) {
+      const s = summarize(null, CA_ITEMS as any)
+      expect(s.paidEitherWay).toBe(0)
+      expect(s.conditionalAdded).toBe(17100)
+      expect(s.ifSigned).toBe(17100)
+      expect(s.owedAnyway.map((i: any) => i.amount)).toEqual([5700])
+    }
+    for (const classify of [classifyPaymentCategory, feClassify]) {
+      expect(classify('Wages, Nov 1 to Nov 15, 2026 $2,000')).toBe('owed_anyway')
+      expect(classify('Base salary for the period of Sept 1 to Sept 30 $8,000')).toBe('owed_anyway')
+    }
+  })
+
+  it('salary continuation, severance and dated salary tied to signing keep their groups', () => {
+    for (const classify of [classifyPaymentCategory, feClassify]) {
+      expect(classify('Salary continuation, January 5 to April 10, 2027 $20,000 paid either way')).toBe('either_way')
+      expect(classify('We will continue your salary for the period January 5 to April 10, 2027 $20,000 paid either way')).toBe('either_way')
+      expect(classify('Salary, January 5 to April 10, 2027 $20,000', { condition: 'only if you sign' })).toBe('if_signed')
+      expect(classify('Severance pay, salary for January 5 to April 10 $20,000 paid either way')).toBe('either_way')
+    }
+  })
+})
+
 describe('Round 7 #11 follow-up — 40+ rows on the US review screen', () => {
   it('rows the server leaves out are hidden in the offer section too (and still in the layoff section)', () => {
     const us = read('src/components/report/us/USReviewPage.tsx')
