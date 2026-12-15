@@ -16,14 +16,28 @@ const newsreader = Newsreader({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://fairexit.io'),
   title: {
     default: 'FairExit — Know your worth. Challenge your severance offer.',
     template: '%s | FairExit',
   },
   description:
     'Free severance check for Canada and layoff rights check for the United States.',
-  
-    robots: { index: false, follow: false },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: 'website',
+    siteName: 'FairExit',
+    url: 'https://fairexit.io',
+    title: 'FairExit — Know your worth. Challenge your severance offer.',
+    description:
+      'Free severance check for Canada and layoff rights check for the United States.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'FairExit — Know your worth. Challenge your severance offer.',
+    description:
+      'Free severance check for Canada and layoff rights check for the United States.',
+  },
 }
 
 export default function RootLayout({

@@ -6,6 +6,7 @@ import LoginForm from '@/components/auth/LoginForm'
 export const metadata: Metadata = {
   title: 'Log In — FairExit',
   description: 'Log in to your FairExit account.',
+  robots: { index: false, follow: false },
 }
 
 export default function LoginPage() {

@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
+    const noIndexHeader = {
+      key: 'X-Robots-Tag',
+      value: 'noindex, nofollow',
+    };
     return [
       {
         source: '/lawyer-request/:path*',
@@ -31,8 +35,19 @@ const nextConfig: NextConfig = {
             key: 'Referrer-Policy',
             value: 'no-referrer',
           },
+          noIndexHeader,
         ],
       },
+      { source: '/lawyer-request', headers: [noIndexHeader] },
+      { source: '/admin', headers: [noIndexHeader] },
+      { source: '/admin/:path*', headers: [noIndexHeader] },
+      { source: '/dashboard', headers: [noIndexHeader] },
+      { source: '/report', headers: [noIndexHeader] },
+      { source: '/report/:path*', headers: [noIndexHeader] },
+      { source: '/r/:path*', headers: [noIndexHeader] },
+      { source: '/auth/:path*', headers: [noIndexHeader] },
+      { source: '/login', headers: [noIndexHeader] },
+      { source: '/signup', headers: [noIndexHeader] },
     ];
   },
   async redirects() {

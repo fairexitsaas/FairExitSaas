@@ -5,6 +5,7 @@ import SignupForm from '@/components/auth/SignupForm'
 export const metadata: Metadata = {
   title: 'Sign Up — FairExit',
   description: 'Create a new FairExit account.',
+  robots: { index: false, follow: false },
 }
 
 export default function SignupPage() {
