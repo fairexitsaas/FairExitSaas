@@ -252,7 +252,12 @@ export default function ReportFlow() {
           setPaymentStatus("confirmed");
           setShowPaymentSuccessBanner(true);
           const cur = isUS ? "USD" : "CAD";
-          notifySuccess(`Payment successful! Your $59 ${cur} payment has been confirmed.`);
+          const paidCents = res?.case?.payment?.amountCents;
+          const paidCur = res?.case?.payment?.currency || cur;
+          const amountLabel = typeof paidCents === "number"
+            ? `$${(paidCents / 100).toFixed(paidCents % 100 === 0 ? 0 : 2)} ${paidCur}`
+            : `$59 ${cur}`;
+          notifySuccess(`Payment successful! Your ${amountLabel} payment has been confirmed.`);
 
           const fresh = await refresh();
           const targetCase = fresh || res?.case;

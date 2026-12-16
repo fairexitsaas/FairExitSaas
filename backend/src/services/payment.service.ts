@@ -106,6 +106,11 @@ export async function resolvePriceForCase(c: CaseRow): Promise<{
   }
 }
 
+function isCheckoutSessionSettled(session: { payment_status?: string | null; status?: string | null }): boolean {
+  if (session.payment_status === 'paid') return true
+  return session.payment_status === 'no_payment_required' && session.status !== 'open' && session.status !== 'expired'
+}
+
 export const paymentService = {
   price(c: CaseRow) {
     const cur = currencyFor(c).toUpperCase()
@@ -160,6 +165,7 @@ export const paymentService = {
     const session = await stripe.checkout.sessions.create(
       {
         mode: 'payment',
+        allow_promotion_codes: true,
         allowed_payment_method_types: ['card', 'link'],
         client_reference_id: c.id,
         customer_email: c.email || undefined,
@@ -255,7 +261,7 @@ export const paymentService = {
       const sessionCaseId = s.client_reference_id || s.metadata?.case_id
       if (sessionCaseId !== c.id) throw ApiError.forbidden('This payment belongs to another report')
 
-      if (s.payment_status === 'paid') {
+      if (isCheckoutSessionSettled(s)) {
         const expectedCurrency = currencyFor(c).toLowerCase()
         if (s.currency && s.currency.toLowerCase() !== expectedCurrency) {
           throw ApiError.unprocessable(`Payment currency mismatch: expected ${expectedCurrency}, got ${s.currency}`)
@@ -269,6 +275,9 @@ export const paymentService = {
           {
             session: s.id,
             payment_intent: s.payment_intent,
+            payment_status: s.payment_status,
+            amount_subtotal: s.amount_subtotal ?? null,
+            amount_discount: s.total_details?.amount_discount ?? null,
             customer: s.customer,
             customer_email: s.customer_details?.email,
           }
@@ -319,7 +328,7 @@ export const paymentService = {
           logger.warn('[STRIPE][WEBHOOK] Checkout session missing caseId', { sessionId: o.id })
           break
         }
-        if (o.payment_status !== 'paid') {
+        if (!isCheckoutSessionSettled(o)) {
           logger.info('[STRIPE][WEBHOOK] Checkout session not paid yet', { sessionId: o.id, status: o.payment_status })
           break
         }
@@ -337,10 +346,18 @@ export const paymentService = {
           })
           break
         }
-        if (o.amount_total && o.amount_total < env.REPORT_PRICE_CENTS) {
+        const discountCents = typeof o.total_details?.amount_discount === 'number' ? o.total_details.amount_discount : 0
+        const hasStripeDiscount = discountCents > 0 || (Array.isArray(o.discounts) && o.discounts.length > 0)
+        if (
+          typeof o.amount_subtotal === 'number'
+            ? o.amount_subtotal < env.REPORT_PRICE_CENTS
+            : !hasStripeDiscount && o.amount_total != null && o.amount_total < env.REPORT_PRICE_CENTS
+        ) {
           logger.error('[STRIPE][WEBHOOK] Amount less than minimum price in webhook', {
             caseId,
             amount: o.amount_total,
+            amountSubtotal: o.amount_subtotal ?? null,
+            discountCents,
             expected: env.REPORT_PRICE_CENTS,
           })
           break
@@ -354,6 +371,9 @@ export const paymentService = {
           {
             session_id: o.id,
             payment_intent: o.payment_intent,
+            payment_status: o.payment_status,
+            amount_subtotal: o.amount_subtotal ?? null,
+            amount_discount: o.total_details?.amount_discount ?? null,
             event_id: evt.id,
             customer: o.customer,
             customer_email: o.customer_details?.email,
