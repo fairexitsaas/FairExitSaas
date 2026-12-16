@@ -1,7 +1,13 @@
 import type { Metadata } from 'next'
 import { DM_Sans, Newsreader } from 'next/font/google'
+import Script from 'next/script'
 import './globals.css'
 import Provider from './Provider'
+
+const GTM_ID = 'GTM-KS36MR2R'
+const isGtmEnabled =
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production')
 
 const dmSans = DM_Sans({
   variable: '--font-dm-sans',
@@ -59,7 +65,26 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col bg-[#f6f4ef] text-[#17242f] font-sans">
+        {isGtmEnabled && (
+          <noscript>
+            <iframe
+              src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+              height="0"
+              width="0"
+              style={{ display: 'none', visibility: 'hidden' }}
+            />
+          </noscript>
+        )}
         <Provider>{children}</Provider>
+        {isGtmEnabled && (
+          <Script id="google-tag-manager" strategy="beforeInteractive">
+            {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','${GTM_ID}');`}
+          </Script>
+        )}
       </body>
     </html>
   )
