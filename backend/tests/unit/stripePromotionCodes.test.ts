@@ -240,6 +240,106 @@ describe('Stripe Promotion Code Support', () => {
     expect(markPaidSpy).not.toHaveBeenCalled()
   })
 
+  // Issue 1: a $0 session unlocks the report only once Stripe reports the checkout "complete".
+  const STATUS_TABLE: Array<[string, string | null | undefined, boolean]> = [
+    ['paid', 'complete', true],
+    ['paid', 'open', true], // existing paid behaviour is kept
+    ['no_payment_required', 'complete', true],
+    ['no_payment_required', 'open', false],
+    ['no_payment_required', 'expired', false],
+    ['no_payment_required', null, false],
+    ['no_payment_required', undefined, false],
+    ['no_payment_required', 'some_future_status', false],
+    ['unpaid', 'complete', false],
+    ['unpaid', 'open', false],
+  ]
+
+  it.each(STATUS_TABLE)('confirmStripe: payment_status %s with session status %s -> accepted %s', async (paymentStatus, status, accepted) => {
+    const markPaidSpy = vi.spyOn(paymentService, 'markPaid').mockResolvedValue({
+      paid: true,
+      alreadyPaid: false,
+      case: { ...baseCase, status: 'paid', paid_at: new Date().toISOString() },
+    })
+    setStripe({
+      checkout: {
+        sessions: {
+          retrieve: vi.fn().mockResolvedValue({
+            id: 'cs_test_table',
+            status,
+            payment_status: paymentStatus,
+            amount_subtotal: 5900,
+            amount_total: paymentStatus === 'no_payment_required' ? 0 : 5900,
+            total_details: { amount_discount: paymentStatus === 'no_payment_required' ? 5900 : 0 },
+            currency: 'usd',
+            client_reference_id: baseCase.id,
+          }),
+        },
+      },
+    } as any)
+
+    const res = await paymentService.confirmStripe(baseCase, { sessionId: 'cs_test_table' })
+    expect(res.paid).toBe(accepted)
+    if (accepted) expect(markPaidSpy).toHaveBeenCalledTimes(1)
+    else expect(markPaidSpy).not.toHaveBeenCalled()
+  })
+
+  it.each(STATUS_TABLE)('webhook: payment_status %s with session status %s -> accepted %s', async (paymentStatus, status, accepted) => {
+    const markPaidSpy = vi.spyOn(paymentService, 'markPaid').mockResolvedValue({
+      paid: true,
+      alreadyPaid: false,
+      case: { ...baseCase, status: 'paid', paid_at: new Date().toISOString() },
+    })
+    vi.spyOn(caseService, 'get').mockResolvedValue(baseCase)
+
+    await paymentService.handleStripeEvent({
+      id: 'evt_table',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_table',
+          status,
+          payment_status: paymentStatus,
+          amount_subtotal: 5900,
+          amount_total: paymentStatus === 'no_payment_required' ? 0 : 5900,
+          total_details: { amount_discount: paymentStatus === 'no_payment_required' ? 5900 : 0, amount_tax: 0 },
+          currency: 'usd',
+          client_reference_id: baseCase.id,
+        },
+      },
+    })
+    if (accepted) expect(markPaidSpy).toHaveBeenCalledTimes(1)
+    else expect(markPaidSpy).not.toHaveBeenCalled()
+  })
+
+  it('a normal Canadian CAD 59 payment is still accepted', async () => {
+    const caCase = { ...baseCase, id: '33333333-3333-4333-8333-333333333333', country: 'CA', jurisdiction_code: 'CA-ON' } as CaseRow
+    const markPaidSpy = vi.spyOn(paymentService, 'markPaid').mockResolvedValue({
+      paid: true,
+      alreadyPaid: false,
+      case: { ...caCase, status: 'paid', paid_at: new Date().toISOString() },
+    })
+    setStripe({
+      checkout: {
+        sessions: {
+          retrieve: vi.fn().mockResolvedValue({
+            id: 'cs_test_cad',
+            status: 'complete',
+            payment_status: 'paid',
+            amount_subtotal: 5900,
+            amount_total: 5900,
+            total_details: { amount_discount: 0, amount_tax: 0 },
+            currency: 'cad',
+            client_reference_id: caCase.id,
+          }),
+        },
+      },
+    } as any)
+
+    const res = await paymentService.confirmStripe(caCase, { sessionId: 'cs_test_cad' })
+    expect(res.paid).toBe(true)
+    expect(markPaidSpy).toHaveBeenCalledWith(caCase.id, 'stripe', 'cs_test_cad', 5900, 'CAD', expect.objectContaining({ payment_status: 'paid' }))
+  })
+
   it('webhook accepts partial discount, 100% discount, discounted missing subtotal, and undiscounted payments', async () => {
     const markPaidSpy = vi.spyOn(paymentService, 'markPaid').mockResolvedValue({
       paid: true,

@@ -108,7 +108,8 @@ export async function resolvePriceForCase(c: CaseRow): Promise<{
 
 function isCheckoutSessionSettled(session: { payment_status?: string | null; status?: string | null }): boolean {
   if (session.payment_status === 'paid') return true
-  return session.payment_status === 'no_payment_required' && session.status !== 'open' && session.status !== 'expired'
+  // A $0 session (100% promo code) unlocks the report only once Stripe reports the checkout complete.
+  return session.payment_status === 'no_payment_required' && session.status === 'complete'
 }
 
 export const paymentService = {
