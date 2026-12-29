@@ -423,7 +423,13 @@ export const emailService = {
     return send(toEmail, `New lawyer request ${publicId} (${region})`, `A new lawyer request ${publicId} for ${region} is waiting in the ops dashboard.`)
   },
 
-  opsNewLawyerEarlyAccess(params: { name: string; firm: string; region: string; country: 'CA' | 'US'; email: string }) {
+  opsNewLawyerEarlyAccess(params: {
+    name: string
+    firm: string
+    region: string
+    country: 'CA' | 'US'
+    email: string
+  }): Promise<{ sent: boolean; error?: string; mocked?: boolean; reason?: string; id?: string }> {
     const toEmail = env.OPS_EMAIL || 'support@fairexit.io'
     if (env.EMAIL_MODE !== 'live' && !mockTransport) return Promise.resolve({ sent: false, reason: 'email_mode_mock' })
     if (!toEmail) return Promise.resolve({ sent: false, reason: 'no_ops_email' })
