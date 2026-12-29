@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useAdmin, LawyerRequestRecord } from "../AdminContext";
+import { useAdmin } from "../AdminContext";
+import { formatEnquiryTypeLabel, formatLawyerOption } from "@/lib/api/admin";
 
 export default function LawyerRequestsPage() {
   const {
@@ -26,6 +27,24 @@ export default function LawyerRequestsPage() {
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 25;
+
+  const hasActiveFilters =
+    Boolean(searchEmail.trim()) ||
+    countryFilter !== "all" ||
+    regionFilter !== "all" ||
+    enquiryTypeFilter !== "all" ||
+    statusFilter !== "all" ||
+    sortOrder !== "desc";
+
+  const resetFilters = () => {
+    setSearchEmail("");
+    setCountryFilter("all");
+    setRegionFilter("all");
+    setEnquiryTypeFilter("all");
+    setStatusFilter("all");
+    setSortOrder("desc");
+    setCurrentPage(1);
+  };
 
   // Extract unique regions for dropdown
   const availableRegions = useMemo(() => {
@@ -121,7 +140,7 @@ export default function LawyerRequestsPage() {
         r.phone || "—",
         r.country === "US" ? "United States" : "Canada",
         r.region,
-        r.enquiryType === "3_point_checklist" ? "3-Point Checklist" : "Ask a Lawyer",
+        formatEnquiryTypeLabel(r.enquiryType),
         r.sourcePage || "—",
         r.caseId || "—",
         r.consent ? "Consented" : "No",
@@ -133,46 +152,71 @@ export default function LawyerRequestsPage() {
   };
 
   const getEnquiryBadge = (type?: string) => {
+    const label = formatEnquiryTypeLabel(type);
     if (type === "3_point_checklist") {
       return (
         <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[#e8f5e9] text-[#2e7d32] border border-[#c8e6c9]">
-          3-Point Checklist
+          {label}
+        </span>
+      );
+    }
+    if (type === "lawyer_request_page") {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[#fff8e1] text-[#8f6000] border border-[#ffe082]">
+          {label}
         </span>
       );
     }
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[#e3f2fd] text-[#1565c0] border border-[#bbdefb]">
-        Ask a Lawyer
+        {label}
       </span>
     );
   };
 
+  const lawyerOptions = useMemo(
+    () =>
+      lawyers.map((l) => {
+        const label = formatLawyerOption(l.name, l.firm);
+        return { id: l.id, label };
+      }),
+    [lawyers],
+  );
+
   return (
     <section>
+      {/* Print-only summary header */}
+      <div className="hidden print:block mb-3">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-[#5a6b78]">
+          FairExit Admin · {filteredRequests.length} enquiries
+        </div>
+      </div>
+
       {/* Page Header */}
       <div className="flex items-end gap-4 flex-wrap mb-5">
         <div>
           <h1 className="font-serif font-semibold text-[30px] text-[#062c55] tracking-[-0.4px] leading-[1.1]">
             Lawyer Enquiries
           </h1>
-          <p className="text-[#5a6b78] text-[13.5px] mt-1 max-w-[75ch]">
-            People who clicked &quot;Ask a lawyer to contact me&quot; or requested a lawyer-related resource. The team
-            reviews the details, routes to an appropriate lawyer, and updates the status below.
+          <p className="text-[#5a6b78] text-[13.5px] mt-1 max-w-[75ch] print:hidden">
+            People who clicked &quot;Ask a lawyer to contact me&quot;, submitted /lawyer-request, or requested a lawyer-related resource. The team reviews the details, routes to an appropriate lawyer, and updates the status below.
           </p>
         </div>
         <div className="flex-1" />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <button
             type="button"
             onClick={onExportCSV}
-            className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
+            disabled={loading || filteredRequests.length === 0}
+            className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 disabled:opacity-60 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
           >
             Export CSV
           </button>
           <button
             type="button"
             onClick={handleExportPDF}
-            className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
+            disabled={loading || filteredRequests.length === 0}
+            className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 disabled:opacity-60 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
           >
             Export PDF
           </button>
@@ -180,18 +224,18 @@ export default function LawyerRequestsPage() {
       </div>
 
       {error && (
-        <div className="mb-4 p-3.5 rounded-[10px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-semibold">
+        <div className="mb-4 p-3.5 rounded-[10px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-semibold print:hidden">
           {error}
         </div>
       )}
 
       {/* Search & Filter Bar */}
-      <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-4 mb-4 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-4 mb-4 shadow-xs print:hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Search by Email */}
           <div className="col-span-1 sm:col-span-2">
             <label className="block text-[10.5px] font-extrabold uppercase text-[#5a6b78] mb-1">
-              Search Email / Name
+              Search Email / Name / ID
             </label>
             <input
               type="text"
@@ -200,7 +244,7 @@ export default function LawyerRequestsPage() {
                 setSearchEmail(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search by email..."
+              placeholder="Search by email, name, or REQ ID..."
               className="w-full h-[38px] border border-[#d6dbe0] rounded-[8px] px-3 text-[13px] text-[#17242f] placeholder-[#8a98a4] focus:outline-none focus:border-[#0eb28d]"
             />
           </div>
@@ -213,7 +257,8 @@ export default function LawyerRequestsPage() {
             <select
               value={countryFilter}
               onChange={(e) => {
-                setCountryFilter(e.target.value as any);
+                const v = e.target.value;
+                setCountryFilter(v === "CA" || v === "US" ? v : "all");
                 setCurrentPage(1);
               }}
               className="w-full h-[38px] border border-[#d6dbe0] rounded-[8px] px-2 text-[13px] bg-white text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
@@ -261,7 +306,30 @@ export default function LawyerRequestsPage() {
             >
               <option value="all">All Types</option>
               <option value="ask_lawyer">Ask a Lawyer</option>
+              <option value="lawyer_request_page">Lawyer Request Page</option>
               <option value="3_point_checklist">3-Point Checklist</option>
+            </select>
+          </div>
+
+          {/* Filter by Status */}
+          <div>
+            <label className="block text-[10.5px] font-extrabold uppercase text-[#5a6b78] mb-1">
+              Status
+            </label>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full h-[38px] border border-[#d6dbe0] rounded-[8px] px-2 text-[13px] bg-white text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+            >
+              <option value="all">All Statuses</option>
+              <option value="new">New</option>
+              <option value="sent">Sent to lawyer</option>
+              <option value="call_happened">Call happened</option>
+              <option value="retained">Retained</option>
+              <option value="closed_no_response">Closed · no response</option>
             </select>
           </div>
 
@@ -272,19 +340,38 @@ export default function LawyerRequestsPage() {
             </label>
             <select
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as any)}
+              onChange={(e) => {
+                setSortOrder(e.target.value === "asc" ? "asc" : "desc");
+                setCurrentPage(1);
+              }}
               className="w-full h-[38px] border border-[#d6dbe0] rounded-[8px] px-2 text-[13px] bg-white text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
             >
               <option value="desc">Newest First</option>
               <option value="asc">Oldest First</option>
             </select>
           </div>
+
+          {/* Count & Reset */}
+          <div className="flex items-end justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-[#5a6b78] h-[38px] inline-flex items-center">
+              {loading ? "Loading…" : `${filteredRequests.length} matching`}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="h-[38px] px-3 rounded-[8px] border border-[#d6dbe0] bg-[#faf9f6] hover:bg-[#f0ede6] text-[12.5px] font-bold text-[#062c55] cursor-pointer transition-colors"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Main Table Card */}
-      <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-5 shadow-xs">
-        <div className="overflow-x-auto -mx-5 px-5">
+      <div className="admin-print-card bg-white border border-[#e7e4dd] rounded-[12px] p-5 shadow-xs">
+        <div className="admin-print-scroll overflow-x-auto -mx-5 px-5">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr className="bg-[#faf9f6] border-y border-[#e7e4dd]">
@@ -312,7 +399,7 @@ export default function LawyerRequestsPage() {
                 <th className="text-left text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] whitespace-nowrap">
                   Lawyer
                 </th>
-                <th className="text-left text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] whitespace-nowrap">
+                <th className="text-left text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] whitespace-nowrap print:hidden">
                   Details
                 </th>
                 <th className="text-left text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] whitespace-nowrap">
@@ -343,7 +430,7 @@ export default function LawyerRequestsPage() {
                       <span className="text-[#5a6b78] text-[11.5px] block">
                         {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : req.daysAgo}
                       </span>
-                      <span className="text-[#8a98a4] text-[10.5px]">
+                      <span className="text-[#8a98a4] text-[10.5px] print:hidden">
                         {req.daysAgo}
                       </span>
                     </td>
@@ -401,7 +488,7 @@ export default function LawyerRequestsPage() {
                         value={req.status}
                         aria-label={`Status ${req.id}`}
                         onChange={(e) => handleStatusChange(req.id, e.target.value)}
-                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] max-w-[170px] focus:outline-none focus:border-[#0eb28d]"
+                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] max-w-[170px] focus:outline-none focus:border-[#0eb28d] print:border-0 print:p-0 print:appearance-none"
                       >
                         <option value="new">New</option>
                         <option value="sent">Sent to lawyer</option>
@@ -417,15 +504,15 @@ export default function LawyerRequestsPage() {
                         value={req.lawyer || "Choose…"}
                         aria-label={`Lawyer ${req.id}`}
                         onChange={(e) => handleLawyerChange(req.id, e.target.value)}
-                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] max-w-[190px] focus:outline-none focus:border-[#0eb28d]"
+                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] max-w-[190px] focus:outline-none focus:border-[#0eb28d] print:border-0 print:p-0 print:appearance-none"
                       >
                         <option value="Choose…">Choose…</option>
-                        {lawyers.map((l) => (
-                          <option key={l.id} value={`${l.name} · ${l.firm}`}>
-                            {l.name} · {l.firm}
+                        {lawyerOptions.map((opt) => (
+                          <option key={opt.id} value={opt.label}>
+                            {opt.label}
                           </option>
                         ))}
-                        {!lawyers.some((l) => `${l.name} · ${l.firm}` === req.lawyer) &&
+                        {!lawyerOptions.some((opt) => opt.label === req.lawyer) &&
                           req.lawyer &&
                           req.lawyer !== "Choose…" && (
                             <option value={req.lawyer}>{req.lawyer}</option>
@@ -434,7 +521,7 @@ export default function LawyerRequestsPage() {
                     </td>
 
                     {/* Summary Button */}
-                    <td className="p-[10px_12px] whitespace-nowrap">
+                    <td className="p-[10px_12px] whitespace-nowrap print:hidden">
                       <button
                         type="button"
                         onClick={() => setSummaryModalReq(req)}
@@ -452,8 +539,12 @@ export default function LawyerRequestsPage() {
                         placeholder="Add a note"
                         value={req.notes || ""}
                         onChange={(e) => handleNoteChange(req.id, e.target.value)}
-                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] w-[160px] focus:outline-none focus:border-[#0eb28d]"
+                        onBlur={(e) => handleNoteChange(req.id, e.target.value, true)}
+                        className="border border-[#d6dbe0] rounded-[7px] py-1 px-2 text-[12.5px] bg-white text-[#17242f] w-[160px] focus:outline-none focus:border-[#0eb28d] print:hidden"
                       />
+                      <span className="hidden print:inline text-[11px] text-[#17242f]">
+                        {req.notes || "—"}
+                      </span>
                     </td>
                   </tr>
                 ))
@@ -464,7 +555,7 @@ export default function LawyerRequestsPage() {
                       No lawyer enquiries found
                     </div>
                     <p className="text-[13px] text-[#5a6b78] max-w-[400px] mx-auto">
-                      {searchEmail || countryFilter !== "all" || regionFilter !== "all" || enquiryTypeFilter !== "all"
+                      {hasActiveFilters
                         ? "Try adjusting your search query or filters."
                         : "When visitors request a lawyer consultation or free checklist, their enquiries will appear here."}
                     </p>
@@ -477,7 +568,7 @@ export default function LawyerRequestsPage() {
 
         {/* Pagination controls */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#f0ede6] text-[13px]">
+          <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#f0ede6] text-[13px] print:hidden">
             <span className="text-[#5a6b78]">
               Showing {(currentPage - 1) * pageSize + 1} to{" "}
               {Math.min(currentPage * pageSize, filteredRequests.length)} of {filteredRequests.length} enquiries
@@ -507,7 +598,7 @@ export default function LawyerRequestsPage() {
         )}
 
         {/* Informational Callout */}
-        <div className="bg-[#faf9f6] border border-[#e7e4dd] rounded-[10px] p-3.5 text-[13px] mt-4">
+        <div className="bg-[#faf9f6] border border-[#e7e4dd] rounded-[10px] p-3.5 text-[13px] mt-4 print:hidden">
           <b className="text-[#062c55] font-bold">
             Lawyer Enquiry Routing & Confidentiality Policy
           </b>

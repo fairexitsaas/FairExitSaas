@@ -1450,3 +1450,61 @@ html.dark .us-needs-input.us-input-error {
   color: #fca5a5 !important;
 }
 
+/* Admin panel print / Export PDF styles (scoped strictly to html[data-admin="true"]) */
+@media print {
+  html[data-admin="true"],
+  html[data-admin="true"] body {
+    background: #ffffff !important;
+    color: #17242f !important;
+  }
+
+  html[data-admin="true"] aside,
+  html[data-admin="true"] .print\:hidden {
+    display: none !important;
+  }
+
+  html[data-admin="true"] main {
+    padding: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  html[data-admin="true"] .admin-print-card {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  html[data-admin="true"] .admin-print-scroll,
+  html[data-admin="true"] .overflow-x-auto {
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html[data-admin="true"] table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5px !important;
+    table-layout: auto !important;
+  }
+
+  html[data-admin="true"] thead {
+    display: table-header-group;
+  }
+
+  html[data-admin="true"] tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  html[data-admin="true"] th,
+  html[data-admin="true"] td {
+    white-space: normal !important;
+    word-break: break-word !important;
+    padding: 5px 6px !important;
+    vertical-align: top !important;
+  }
+}
+

@@ -2,19 +2,63 @@
 
 import React from 'react'
 import { useAdmin } from '../AdminContext'
+import { formatCentsValue, formatRevenueMap } from '@/lib/api/admin'
+
+function KpiSkeleton() {
+  return (
+    <div className="mt-2 space-y-2" aria-label="Loading">
+      <div className="h-7 w-16 rounded bg-[#eef0f2] animate-pulse" />
+      <div className="h-3 w-20 rounded bg-[#f4f3ef] animate-pulse" />
+    </div>
+  )
+}
 
 export default function ReportsPage() {
-  const { reports, overview, loading, error, handleExportCSV } = useAdmin()
+  const {
+    regionFilter,
+    setRegionFilter,
+    reports,
+    overview,
+    loading,
+    error,
+    refreshData,
+    handleExportCSV,
+  } = useAdmin()
+
+  const kpis = overview?.kpis ?? null
+  const rs = overview?.reportStatus ?? null
+
+  const hasPromoDiscounts =
+    kpis?.discountCents && Object.values(kpis.discountCents).some((v) => v > 0)
+  const hasRefundedAmount =
+    kpis?.refundedCents && Object.values(kpis.refundedCents).some((v) => v > 0)
 
   const onExportCSV = () => {
     handleExportCSV(
       'reports',
-      ['Report ID', 'User', 'Region', 'Status', 'Paid via', 'Amount', 'Date'],
-      reports.map((r) => [r.reportId, r.user, r.region || '—', r.status, r.paidVia, r.amount || '—', r.date || '—'])
+      ['Report ID', 'User', 'Region', 'Status', 'Paid via', 'Amount', 'Promo Discount', 'Refunded', 'Date'],
+      reports.map((r) => [
+        r.reportId,
+        r.user,
+        r.region || '—',
+        r.status,
+        r.paidVia,
+        r.amount || '—',
+        r.discountCents ? formatCentsValue(r.discountCents, r.currency || undefined) : '—',
+        r.refunded ? formatCentsValue(r.refundedCents || 0, r.currency || undefined) : 'No',
+        r.date || '—',
+      ]),
     )
   }
 
   const getStatusChip = (status: string) => {
+    if (status.includes('Refunded')) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold py-0.5 px-2.5 rounded-full bg-[#fbeceb] text-[#d42e2b] whitespace-nowrap">
+          {status}
+        </span>
+      )
+    }
     if (status.includes('Completed')) {
       return (
         <span className="inline-flex items-center gap-1 text-[11.5px] font-bold py-0.5 px-2.5 rounded-full bg-[#eef8f3] text-[#0c8f72] whitespace-nowrap">
@@ -43,28 +87,68 @@ export default function ReportsPage() {
     )
   }
 
-  const totalRevenueCents = overview?.kpis.revenueCents
-    ? Object.values(overview.kpis.revenueCents).reduce((sum, val) => sum + val, 0)
-    : 0
-  const formattedRevenue = `$${Math.round(totalRevenueCents / 100).toLocaleString()}`
-
   return (
     <section>
       {/* Page Header */}
-      <div className="flex items-end gap-4 flex-wrap mb-5">
+      <div className="flex items-end gap-3 flex-wrap mb-5">
         <div>
           <h1 className="font-serif font-semibold text-[30px] text-[#062c55] tracking-[-0.4px] leading-[1.1]">
             Reports
           </h1>
           <p className="text-[#5a6b78] text-[13.5px] mt-1 max-w-[70ch]">
-            Severance Reports sold. The report is a PDF the person downloads. Its report ID is printed on the last page, so a lawyer can tie it back to us later.
+            {overview?.month ? `${overview.month} KPIs · ` : ''}Severance Reports sold. Amounts reflect actual post-promo totals collected, with refunds tracked separately.
           </p>
         </div>
         <div className="flex-1" />
+        {/* Country Segment Filter */}
+        <div className="inline-flex bg-white border border-[#e7e4dd] rounded-[9px] p-[3px]">
+          <button
+            type="button"
+            onClick={() => setRegionFilter('both')}
+            className={`border-0 py-1.5 px-3 rounded-[7px] font-bold text-[12.5px] transition-colors cursor-pointer ${
+              regionFilter === 'both'
+                ? 'bg-[#062c55] text-white'
+                : 'bg-transparent text-[#5a6b78] hover:text-[#062c55]'
+            }`}
+          >
+            Both
+          </button>
+          <button
+            type="button"
+            onClick={() => setRegionFilter('ca')}
+            className={`border-0 py-1.5 px-3 rounded-[7px] font-bold text-[12.5px] transition-colors cursor-pointer ${
+              regionFilter === 'ca'
+                ? 'bg-[#062c55] text-white'
+                : 'bg-transparent text-[#5a6b78] hover:text-[#062c55]'
+            }`}
+          >
+            Canada
+          </button>
+          <button
+            type="button"
+            onClick={() => setRegionFilter('us')}
+            className={`border-0 py-1.5 px-3 rounded-[7px] font-bold text-[12.5px] transition-colors cursor-pointer ${
+              regionFilter === 'us'
+                ? 'bg-[#062c55] text-white'
+                : 'bg-transparent text-[#5a6b78] hover:text-[#062c55]'
+            }`}
+          >
+            US
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => refreshData()}
+          disabled={loading}
+          className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 disabled:opacity-60 rounded-[9px] py-2 px-3 font-bold text-[12.5px] shadow-xs cursor-pointer transition-colors"
+        >
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>
         <button
           type="button"
           onClick={onExportCSV}
-          className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
+          disabled={loading || reports.length === 0}
+          className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 disabled:opacity-60 rounded-[9px] py-2 px-3.5 font-bold text-[13px] shadow-xs cursor-pointer transition-colors"
         >
           Export CSV
         </button>
@@ -77,46 +161,104 @@ export default function ReportsPage() {
       )}
 
       {/* 4 KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-[18px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-[18px]">
         <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Sold this month
           </div>
-          <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
-            {loading ? '…' : (overview?.kpis.reportsBought ?? reports.length)}
-          </div>
+          {loading ? (
+            <KpiSkeleton />
+          ) : (
+            <>
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+                {kpis ? kpis.reportsBought.toLocaleString() : '—'}
+              </div>
+              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+                {kpis
+                  ? `${kpis.allTimePaidReports ?? reports.length} all-time${kpis.promoUsedCount ? ` · ${kpis.promoUsedCount} promo` : ''}`
+                  : 'Unavailable'}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
-            Revenue
+            Net revenue (this month)
           </div>
-          <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
-            {loading ? '…' : formattedRevenue}
-          </div>
+          {loading ? (
+            <KpiSkeleton />
+          ) : (
+            <>
+              <div className="text-[22px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.4px] leading-tight">
+                {kpis ? formatRevenueMap(kpis.revenueCents, '$0') : '—'}
+              </div>
+              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+                {kpis
+                  ? hasPromoDiscounts
+                    ? `Promos -${formatRevenueMap(kpis.discountCents)}`
+                    : 'After promos & refunds'
+                  : 'Unavailable'}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
-            Refunds
+            Refunds (this month)
           </div>
-          <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
-            {loading ? '…' : (overview?.kpis.refunds ?? 0)}
-          </div>
+          {loading ? (
+            <KpiSkeleton />
+          ) : (
+            <>
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+                {kpis ? kpis.refunds.toLocaleString() : '—'}
+              </div>
+              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+                {kpis
+                  ? hasRefundedAmount
+                    ? `-${formatRevenueMap(kpis.refundedCents)} refunded`
+                    : 'No refunds this month'
+                  : 'Unavailable'}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
-            Failed builds
+            Failed builds (this month)
           </div>
-          <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
-            {loading ? '…' : (overview?.reportStatus.failed ?? 0)}
-          </div>
+          {loading ? (
+            <KpiSkeleton />
+          ) : (
+            <>
+              <div className="text-[26px] font-extrabold text-[#d42e2b] mt-1 tabular-nums tracking-[-0.5px]">
+                {rs ? rs.failed.toLocaleString() : '—'}
+              </div>
+              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+                {kpis?.failedReportsCount !== undefined
+                  ? `${kpis.failedReportsCount} unresolved total`
+                  : rs
+                  ? 'Needs attention'
+                  : 'Unavailable'}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
       {/* Reports Table Card */}
       <div className="bg-white border border-[#e7e4dd] rounded-[12px] overflow-hidden shadow-xs">
+        <div className="flex items-baseline justify-between gap-2 px-4 py-3 border-b border-[#e7e4dd]">
+          <h2 className="text-[15px] font-extrabold text-[#062c55]">
+            All paid reports{' '}
+            <span className="text-[12px] font-semibold text-[#5a6b78] ml-1">
+              {loading ? '' : `${reports.length} total`}
+            </span>
+          </h2>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
             <thead>
@@ -137,7 +279,7 @@ export default function ReportsPage() {
                   Paid via
                 </th>
                 <th className="text-right text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] tabular-nums whitespace-nowrap">
-                  Amount
+                  Amount paid
                 </th>
                 <th className="text-right text-[10.5px] font-extrabold tracking-[0.7px] uppercase text-[#5a6b78] p-[9px_12px] tabular-nums whitespace-nowrap">
                   Date
@@ -154,7 +296,7 @@ export default function ReportsPage() {
               ) : reports.length > 0 ? (
                 reports.map((report, idx) => (
                   <tr
-                    key={report.reportId || idx}
+                    key={report.caseId}
                     className={`hover:bg-[#f7fbf9] transition-colors ${
                       idx < reports.length - 1 ? 'border-b border-[#f0ede6]' : ''
                     }`}
@@ -166,10 +308,20 @@ export default function ReportsPage() {
                     <td className="p-[10px_12px] text-[#17242f]">{report.region || '—'}</td>
                     <td className="p-[10px_12px]">{getStatusChip(report.status)}</td>
                     <td className="p-[10px_12px] text-[#5a6b78]">{report.paidVia}</td>
-                    <td className="p-[10px_12px] text-right tabular-nums text-[#17242f] font-medium">
-                      {report.amount || '—'}
+                    <td className="p-[10px_12px] text-right tabular-nums text-[#17242f] font-medium whitespace-nowrap">
+                      <div>{report.amount || '—'}</div>
+                      {report.discountCents ? (
+                        <div className="text-[11px] font-semibold text-[#0c8f72]">
+                          Promo -{formatCentsValue(report.discountCents, report.currency || undefined)}
+                        </div>
+                      ) : null}
+                      {report.refunded ? (
+                        <div className="text-[11px] font-semibold text-[#d42e2b]">
+                          Refunded -{formatCentsValue(report.refundedCents || 0, report.currency || undefined)}
+                        </div>
+                      ) : null}
                     </td>
-                    <td className="p-[10px_12px] text-right tabular-nums text-[#5a6b78]">
+                    <td className="p-[10px_12px] text-right tabular-nums text-[#5a6b78] whitespace-nowrap">
                       {report.date ? new Date(report.date).toLocaleDateString() : '—'}
                     </td>
                   </tr>
@@ -177,7 +329,7 @@ export default function ReportsPage() {
               ) : (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-[#5a6b78]">
-                    No severance reports purchased yet.
+                    {error ? 'Unable to load reports.' : 'No severance reports purchased yet.'}
                   </td>
                 </tr>
               )}

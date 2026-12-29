@@ -13,14 +13,14 @@ export default function AdminSidebar({
   isMobileDrawer?: boolean
 } = {}) {
   const pathname = usePathname()
-  const { lawyerRequests, currentUserEmail, authError, signOut } = useAdmin()
+  const { openLawyerRequestsCount, currentUserEmail, authError, signOut } = useAdmin()
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  const newRequestsCount = lawyerRequests.filter((r) => r.status === 'new').length
+  const newRequestsCount = openLawyerRequestsCount
 
   const navLinks = [
     {
@@ -72,8 +72,8 @@ export default function AdminSidebar({
   }
 
   const containerClasses = isMobileDrawer
-    ? 'w-full h-full bg-[#062c55] text-[#cfdcea] p-[22px_16px] flex flex-col gap-1 select-none overflow-y-auto'
-    : 'hidden md:flex w-[232px] shrink-0 bg-[#062c55] text-[#cfdcea] p-[22px_14px] sticky top-0 h-screen flex-col gap-1 select-none overflow-hidden z-30'
+    ? 'w-full h-full bg-[#062c55] text-[#cfdcea] p-[22px_16px] flex flex-col gap-1 select-none overflow-y-auto print:hidden'
+    : 'hidden md:flex print:hidden w-[232px] shrink-0 bg-[#062c55] text-[#cfdcea] p-[22px_14px] sticky top-0 h-screen flex-col gap-1 select-none overflow-hidden z-30'
 
   const displayInitial = mounted && currentUserEmail ? currentUserEmail.charAt(0).toUpperCase() : 'O'
   const displayName = mounted && currentUserEmail ? currentUserEmail.split('@')[0] : 'Operator'

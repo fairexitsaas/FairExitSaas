@@ -236,6 +236,27 @@ export const lawyerSchema = z.object({
 export const lawyerPatch = lawyerSchema.partial()
 export const idParams = z.object({ id: uuid })
 
+// ---- Lawyer / Attorney early access requests (/lawyers and /attorneys)
+export const lawyerEarlyAccessStatus = z.enum(['new', 'contacted', 'onboarded', 'declined'])
+export const lawyerEarlyAccessSchema = z.object({
+  country,
+  name: z.string().trim().min(1, 'Name is required').max(120),
+  firm: z.string().trim().min(1, 'Firm is required').max(160),
+  region: z.string().trim().min(1, 'Province or state is required').max(100),
+  email: z.string().trim().toLowerCase().email('Please enter a valid work email').max(254),
+})
+export const lawyerEarlyAccessPatch = z.object({
+  status: lawyerEarlyAccessStatus.optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+})
+export const lawyerEarlyAccessListQuery = z.object({
+  country: z.enum(['CA', 'US', 'all']).default('all'),
+  status: z.enum(['new', 'contacted', 'onboarded', 'declined', 'all']).optional(),
+  format: z.enum(['json', 'csv']).default('json'),
+  limit: queryInt(200, 1, 1000),
+  offset: queryInt(0, 0),
+})
+
 // ---- "Next steps" early-interest sign-ups
 const nextStepsServiceKeys = NEXT_STEPS_SERVICES.map((s) => s.key) as [string, ...string[]]
 const nextStepsTimingKeys = NEXT_STEPS_TIMINGS.map((t) => t.key) as [string, ...string[]]

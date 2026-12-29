@@ -1,7 +1,341 @@
 'use client'
 
-import React, { useState } from 'react'
-import { useAdmin } from './AdminContext'
+import React, { useMemo, useState } from 'react'
+import { useAdmin, type AddLawyerPrefill } from './AdminContext'
+import { formatEnquiryTypeLabel, type AdminLawyerInput, type LawyerStatus } from '@/lib/api/admin'
+import { nextStepsRegions } from '@/lib/next-steps'
+
+function AddLawyerForm({
+  prefill,
+  onClose,
+  onSubmit,
+}: {
+  prefill: AddLawyerPrefill | null
+  onClose: () => void
+  onSubmit: (data: AdminLawyerInput, earlyAccessId?: string) => Promise<void>
+}) {
+  const regions = useMemo(() => nextStepsRegions(), [])
+  const initialCountry: 'CA' | 'US' = prefill?.country === 'US' ? 'US' : 'CA'
+  const defaultCodeFor = (country: 'CA' | 'US') => (country === 'US' ? 'US-CA' : 'CA-ON')
+
+  const [name, setName] = useState(prefill?.name || '')
+  const [firm, setFirm] = useState(prefill?.firm || '')
+  const [country, setCountry] = useState<'CA' | 'US'>(initialCountry)
+  const [jurisdictionCode, setJurisdictionCode] = useState(() => {
+    if (prefill?.jurisdiction_code) {
+      const exists = regions.some((r) => r.code === prefill.jurisdiction_code)
+      if (exists) return prefill.jurisdiction_code
+    }
+    if (prefill?.earlyAccessId) return ''
+    return defaultCodeFor(initialCountry)
+  })
+  const [addressStreet, setAddressStreet] = useState(prefill?.address || '')
+  const [addressSuite, setAddressSuite] = useState('')
+  const [addressCityStateZip, setAddressCityStateZip] = useState('')
+  const [email, setEmail] = useState(prefill?.email || '')
+  const [phone, setPhone] = useState(prefill?.phone || '')
+  const [status, setStatus] = useState<LawyerStatus>(prefill?.status || 'active')
+  const [agreementSignedOn, setAgreementSignedOn] = useState(prefill?.agreement_signed_on || '')
+  const [monthlyMax, setMonthlyMax] = useState(prefill?.monthly_max ? String(prefill.monthly_max) : '')
+  const [notes, setNotes] = useState(prefill?.notes || '')
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+
+  const countryRegions = useMemo(
+    () => regions.filter((r) => r.group === (country === 'US' ? 'United States' : 'Canada')),
+    [regions, country],
+  )
+
+  const handleCountryChange = (nextCountry: 'CA' | 'US') => {
+    setCountry(nextCountry)
+    if (!jurisdictionCode.startsWith(`${nextCountry}-`)) {
+      setJurisdictionCode(defaultCodeFor(nextCountry))
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (submitting) return
+    setErrorMsg('')
+
+    const cleanName = name.trim()
+    if (!cleanName) {
+      setErrorMsg('Lawyer name is required.')
+      return
+    }
+    if (!/^(CA|US)-[A-Z]{2,3}$/.test(jurisdictionCode)) {
+      setErrorMsg('Please select a valid province or state.')
+      return
+    }
+
+    const cleanEmail = email.trim().toLowerCase()
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Please enter a valid email address or leave it blank.')
+      return
+    }
+
+    const parsedMax = monthlyMax.trim() ? Number(monthlyMax.trim()) : undefined
+    if (parsedMax !== undefined && (!Number.isInteger(parsedMax) || parsedMax <= 0)) {
+      setErrorMsg('Monthly max must be a positive whole number.')
+      return
+    }
+
+    const combinedAddress = [addressStreet.trim(), addressSuite.trim(), addressCityStateZip.trim()]
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 300)
+
+    const payload: AdminLawyerInput = {
+      name: cleanName,
+      country,
+      jurisdiction_code: jurisdictionCode,
+      status,
+      ...(firm.trim() ? { firm: firm.trim() } : {}),
+      ...(combinedAddress ? { address: combinedAddress } : {}),
+      ...(cleanEmail ? { email: cleanEmail } : {}),
+      ...(phone.trim() ? { phone: phone.trim() } : {}),
+      ...(agreementSignedOn ? { agreement_signed_on: agreementSignedOn } : {}),
+      ...(parsedMax !== undefined ? { monthly_max: parsedMax } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    }
+
+    setSubmitting(true)
+    try {
+      await onSubmit(payload, prefill?.earlyAccessId)
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save lawyer.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3 text-[13px]">
+      {prefill?.earlyAccessId && (
+        <div className="rounded-[9px] bg-[#eef8f3] border border-[#c7e6d6] px-3 py-2 text-[12px] text-[#0c7a60] font-medium">
+          Prefilled from early access request. Saving will add them to the roster and mark the request onboarded.
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-[9px] bg-red-50 border border-red-200 px-3 py-2 text-[12.5px] text-red-700 font-semibold"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Lawyer Name *
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="e.g. Jordan Ellis"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Firm Name
+          </label>
+          <input
+            type="text"
+            placeholder="e.g. Ellis Employment Law"
+            value={firm}
+            onChange={(e) => setFirm(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Country *
+          </label>
+          <select
+            value={country}
+            onChange={(e) => handleCountryChange(e.target.value === 'US' ? 'US' : 'CA')}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] bg-white focus:outline-none focus:border-[#0eb28d]"
+          >
+            <option value="CA">Canada</option>
+            <option value="US">United States</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            {country === 'US' ? 'State *' : 'Province *'}
+          </label>
+          <select
+            value={jurisdictionCode}
+            onChange={(e) => setJurisdictionCode(e.target.value)}
+            required
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] bg-white focus:outline-none focus:border-[#0eb28d]"
+          >
+            {!jurisdictionCode && (
+              <option value="">
+                {country === 'US' ? 'Select state…' : 'Select province…'}
+              </option>
+            )}
+            {countryRegions.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.name} ({r.code})
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Street Address
+          </label>
+          <input
+            type="text"
+            placeholder="120 Adelaide St W"
+            value={addressStreet}
+            onChange={(e) => setAddressStreet(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Suite / Unit
+          </label>
+          <input
+            type="text"
+            placeholder="Suite 2200"
+            value={addressSuite}
+            onChange={(e) => setAddressSuite(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+          City, Province/State, Postal/ZIP
+        </label>
+        <input
+          type="text"
+          placeholder={country === 'US' ? 'Austin TX 78701' : 'Toronto ON M5H 1T1'}
+          value={addressCityStateZip}
+          onChange={(e) => setAddressCityStateZip(e.target.value)}
+          className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Email
+          </label>
+          <input
+            type="email"
+            placeholder="intake@lawfirm.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Phone
+          </label>
+          <input
+            type="text"
+            placeholder="(416) 555-0100"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Status
+          </label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as LawyerStatus)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] bg-white focus:outline-none focus:border-[#0eb28d]"
+          >
+            <option value="active">Active</option>
+            <option value="paused">Paused · at monthly max</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Agreement signed
+          </label>
+          <input
+            type="date"
+            value={agreementSignedOn}
+            onChange={(e) => setAgreementSignedOn(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+            Monthly max
+          </label>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            placeholder="Optional"
+            value={monthlyMax}
+            onChange={(e) => setMonthlyMax(e.target.value)}
+            className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
+          Notes
+        </label>
+        <input
+          type="text"
+          placeholder="e.g. Prefers email intros, flat ad fee agreed"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
+        />
+      </div>
+
+      <div className="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          className="border border-[#e7e4dd] bg-white text-[#062c55] rounded-[9px] py-2 px-3.5 font-bold text-[13px] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="bg-[#062c55] text-white rounded-[9px] py-2 px-4 font-bold text-[13px] hover:bg-[#041d38] cursor-pointer disabled:opacity-60"
+        >
+          {submitting ? 'Saving…' : 'Save lawyer'}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 export default function AdminModals() {
   const {
@@ -10,64 +344,9 @@ export default function AdminModals() {
     setSummaryModalReq,
     addLawyerModalOpen,
     setAddLawyerModalOpen,
+    lawyerModalPrefill,
     handleAddLawyer,
   } = useAdmin()
-
-  // Add Lawyer form state
-  const [formData, setFormData] = useState({
-    name: '',
-    firm: '',
-    addressStreet: '',
-    addressSuite: '',
-    addressCityStateZip: '',
-    regionCountry: 'Ontario · Canada',
-    country: 'CA' as 'CA' | 'US',
-    email: '',
-    phone: '',
-    status: 'Active' as 'Active' | 'Paused · at monthly max',
-    agreementDate: 'Signed Oct 2026',
-    agreementType: 'flat ad fee',
-    notes: '',
-  })
-
-  const handleSubmitLawyer = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!formData.name.trim()) return
-
-    handleAddLawyer({
-      name: formData.name.trim(),
-      firm: formData.firm.trim() || 'Independent Counsel',
-      addressLines: [
-        formData.addressStreet.trim(),
-        formData.addressSuite.trim(),
-        formData.addressCityStateZip.trim(),
-      ].filter(Boolean),
-      regionCountry: formData.regionCountry,
-      email: formData.email.trim() || 'intake@…',
-      phone: formData.phone.trim() || '—',
-      status: formData.status,
-      agreementDate: formData.agreementDate.trim() || 'Signed Current Month',
-      agreementType: formData.agreementType.trim() || 'flat ad fee',
-      notes: formData.notes.trim() || '—',
-      country: formData.country,
-    })
-
-    setFormData({
-      name: '',
-      firm: '',
-      addressStreet: '',
-      addressSuite: '',
-      addressCityStateZip: '',
-      regionCountry: 'Ontario · Canada',
-      country: 'CA',
-      email: '',
-      phone: '',
-      status: 'Active',
-      agreementDate: 'Signed Oct 2026',
-      agreementType: 'flat ad fee',
-      notes: '',
-    })
-  }
 
   return (
     <>
@@ -75,7 +354,7 @@ export default function AdminModals() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed left-1/2 bottom-[22px] -translate-x-1/2 w-[calc(100vw-32px)] max-w-max text-center bg-[#062c55] text-white py-2.5 px-4 rounded-[10px] text-[13px] font-semibold z-50 shadow-lg animate-in fade-in duration-200"
+          className="print:hidden fixed left-1/2 bottom-[22px] -translate-x-1/2 w-[calc(100vw-32px)] max-w-max text-center bg-[#062c55] text-white py-2.5 px-4 rounded-[10px] text-[13px] font-semibold z-50 shadow-lg animate-in fade-in duration-200"
         >
           {toastMessage}
         </div>
@@ -84,7 +363,7 @@ export default function AdminModals() {
       {/* Summary Sent to Lawyer Modal */}
       {summaryModalReq && (
         <div
-          className="fixed inset-0 bg-[#062c55]/45 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+          className="print:hidden fixed inset-0 bg-[#062c55]/45 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setSummaryModalReq(null)}
         >
           <div
@@ -103,7 +382,7 @@ export default function AdminModals() {
               <li><b>Phone:</b> {summaryModalReq.phone || '—'}</li>
               <li><b>Region:</b> {summaryModalReq.region} ({summaryModalReq.country === 'US' ? 'United States' : 'Canada'})</li>
               <li><b>Assigned:</b> {summaryModalReq.lawyer || 'Unassigned'}</li>
-              <li><b>Enquiry Type:</b> {summaryModalReq.enquiryType === '3_point_checklist' ? '3-Point Checklist' : 'Ask a Lawyer'}</li>
+              <li><b>Enquiry Type:</b> {formatEnquiryTypeLabel(summaryModalReq.enquiryType)}</li>
               <li><b>Source Page:</b> {summaryModalReq.sourcePage || '—'}</li>
               <li><b>Case ID:</b> {summaryModalReq.caseId || '—'}</li>
               <li><b>Consent:</b> {summaryModalReq.consent ? 'Consented ✓' : 'Not recorded'}</li>
@@ -138,11 +417,11 @@ export default function AdminModals() {
       {/* Add a Lawyer Modal */}
       {addLawyerModalOpen && (
         <div
-          className="fixed inset-0 bg-[#062c55]/45 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+          className="print:hidden fixed inset-0 bg-[#062c55]/45 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setAddLawyerModalOpen(false)}
         >
           <div
-            className="bg-white rounded-[14px] w-full max-w-[500px] p-4 sm:p-[22px_22px_18px] shadow-[0_30px_60px_-20px_rgba(6,44,85,0.5)] border border-[#e7e4dd] max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-[14px] w-full max-w-[520px] p-4 sm:p-[22px_22px_18px] shadow-[0_30px_60px_-20px_rgba(6,44,85,0.5)] border border-[#e7e4dd] max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-serif text-[20px] sm:text-[22px] text-[#062c55] font-semibold mb-1">
@@ -152,172 +431,12 @@ export default function AdminModals() {
               Phase 1: Hand-kept list. Lawyer sign-up, invites and profiles are phase 2.
             </p>
 
-            <form onSubmit={handleSubmitLawyer} className="space-y-3 text-[13px]">
-              <div>
-                <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                  Lawyer Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Jordan Ellis"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                  Firm Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Ellis Employment Law"
-                  value={formData.firm}
-                  onChange={(e) => setFormData({ ...formData, firm: e.target.value })}
-                  className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Street Address
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="120 Adelaide St W"
-                    value={formData.addressStreet}
-                    onChange={(e) => setFormData({ ...formData, addressStreet: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Suite / Unit
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Suite 2200"
-                    value={formData.addressSuite}
-                    onChange={(e) => setFormData({ ...formData, addressSuite: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    City, Province/State, Postal
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Toronto ON M5H 1T1"
-                    value={formData.addressCityStateZip}
-                    onChange={(e) => setFormData({ ...formData, addressCityStateZip: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Province / State · Country
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ontario · Canada"
-                    value={formData.regionCountry}
-                    onChange={(e) => setFormData({ ...formData, regionCountry: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="intake@lawfirm.com"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Phone
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="(416) 555-0100"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as 'Active' | 'Paused · at monthly max' })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] bg-white focus:outline-none"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Paused · at monthly max">Paused · at monthly max</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                    Agreement
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Signed Oct 2026"
-                    value={formData.agreementDate}
-                    onChange={(e) => setFormData({ ...formData, agreementDate: e.target.value })}
-                    className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-extrabold uppercase tracking-[0.6px] text-[#5a6b78] mb-1">
-                  Notes
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Prefers email intros"
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="w-full border border-[#e7e4dd] rounded-[9px] p-[8px_11px] text-[13.5px] text-[#17242f] focus:outline-none focus:border-[#0eb28d]"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAddLawyerModalOpen(false)}
-                  className="border border-[#e7e4dd] bg-white text-[#062c55] rounded-[9px] py-2 px-3.5 font-bold text-[13px] hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="bg-[#062c55] text-white rounded-[9px] py-2 px-4 font-bold text-[13px] hover:bg-[#041d38] cursor-pointer"
-                >
-                  Save lawyer
-                </button>
-              </div>
-            </form>
+            <AddLawyerForm
+              key={lawyerModalPrefill?.earlyAccessId || 'new-lawyer'}
+              prefill={lawyerModalPrefill}
+              onClose={() => setAddLawyerModalOpen(false)}
+              onSubmit={handleAddLawyer}
+            />
           </div>
         </div>
       )}

@@ -9,12 +9,19 @@ export interface AdminKpis {
   freeChecks: number
   freeChecksChangePct: number | null
   reportsBought: number
+  allTimePaidReports?: number
   conversionPct: number
   revenueCents: Record<string, number>
+  grossRevenueCents?: Record<string, number>
+  refundedCents?: Record<string, number>
+  discountCents?: Record<string, number>
+  promoUsedCount?: number
   refunds: number
   lawyerRequests: number
   lawyerRequestsNotSent: number
+  openLawyerRequests?: number
   sentToLawyer: number
+  failedReportsCount?: number
 }
 
 export interface AdminReportStatus {
@@ -80,26 +87,116 @@ export interface AdminReportRecord {
   user: string
   region: string | null
   status: string
+  statusDetail?: string | null
   paidVia: string
+  amountCents?: number | null
+  currency?: string | null
+  discountCents?: number
+  refunded?: boolean
+  refundedCents?: number
   amount: string | null
   date: string | null
 }
+
+export type LawyerStatus = 'active' | 'paused' | 'inactive'
 
 export interface AdminLawyerRecord {
   id: string
   name: string
   firm: string | null
-  address_lines?: string[]
-  jurisdiction_code?: string
+  contact_name: string | null
+  address: string | null
+  jurisdiction_code: string
   country: 'CA' | 'US'
-  email: string
-  phone: string
-  status: 'active' | 'paused'
-  agreement_date?: string
-  agreement_type?: string
-  notes?: string
+  email: string | null
+  phone: string | null
+  status: LawyerStatus
+  agreement_signed_on: string | null
+  monthly_max: number | null
+  notes: string | null
   sentThisMonth: number
   created_at: string
+  updated_at?: string
+}
+
+export interface AdminLawyerInput {
+  name: string
+  firm?: string
+  contact_name?: string
+  address?: string
+  jurisdiction_code: string
+  country: 'CA' | 'US'
+  email?: string
+  phone?: string
+  status?: LawyerStatus
+  agreement_signed_on?: string
+  monthly_max?: number
+  notes?: string
+}
+
+export type LawyerEarlyAccessStatus = 'new' | 'contacted' | 'onboarded' | 'declined'
+
+export interface AdminLawyerEarlyAccessRecord {
+  id: string
+  country: 'CA' | 'US'
+  name: string
+  firm: string
+  region: string
+  jurisdiction_code: string | null
+  email: string
+  status: LawyerEarlyAccessStatus
+  notes: string | null
+  created_at: string
+  updated_at?: string
+}
+
+export function formatCentsValue(cents: number, currency?: string): string {
+  const abs = Math.abs(cents) / 100
+  const formatted = Number.isInteger(abs)
+    ? abs.toLocaleString('en-US')
+    : abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const sign = cents < 0 ? '-' : ''
+  return `${sign}$${formatted}${currency ? ` ${currency}` : ''}`
+}
+
+export function formatRevenueMap(map?: Record<string, number> | null, emptyLabel = '$0'): string {
+  if (!map) return emptyLabel
+  const entries = Object.entries(map).filter(([, v]) => Number.isFinite(v))
+  if (entries.length === 0) return emptyLabel
+  entries.sort(([a], [b]) => a.localeCompare(b))
+  if (entries.length === 1) {
+    const [cur, cents] = entries[0]
+    return formatCentsValue(cents, cur)
+  }
+  return entries.map(([cur, cents]) => formatCentsValue(cents, cur)).join(' · ')
+}
+
+export function formatLawyerOption(name: string, firm?: string | null): string {
+  const cleanFirm = (firm || '').trim()
+  return cleanFirm ? `${name} · ${cleanFirm}` : name
+}
+
+export function formatEnquiryTypeLabel(type?: string | null): string {
+  if (type === '3_point_checklist') return '3-Point Checklist'
+  if (type === 'lawyer_request_page') return 'Lawyer Request Page'
+  return 'Ask a Lawyer'
+}
+
+export function sanitizeCsvCell(val: string | number | boolean | null | undefined): string {
+  const raw = val === null || val === undefined ? '' : String(val)
+  const neutralized =
+    /^[=+\-@\t\r]/.test(raw) && !/^-\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw
+  return `"${neutralized.replace(/"/g, '""')}"`
+}
+
+export function buildSafeCsv(
+  headers: string[],
+  rows: (string | number | boolean | null | undefined)[][],
+): string {
+  return [
+    headers.map(sanitizeCsvCell).join(','),
+    ...rows.map((row) => row.map(sanitizeCsvCell).join(',')),
+  ].join('\n')
 }
 
 export interface AdminNextStepsStats {
@@ -137,6 +234,7 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
   const response = await fetch(`${base}${endpoint}`, {
     ...options,
     headers,
+    cache: 'no-store',
   })
 
   let json: { success?: boolean; message?: string; data?: T }
@@ -183,14 +281,30 @@ export const adminApi = {
       offset?: number
     } = {}
   ): Promise<AdminLeadRecord[]> {
-    const query = new URLSearchParams({ country })
-    if (filters.status && filters.status !== 'all') query.set('status', filters.status)
-    if (filters.enquiryType && filters.enquiryType !== 'all') query.set('enquiryType', filters.enquiryType)
-    if (filters.search) query.set('search', filters.search)
-    if (filters.region && filters.region !== 'all') query.set('region', filters.region)
-    if (filters.limit) query.set('limit', String(filters.limit))
-    if (filters.offset) query.set('offset', String(filters.offset))
-    return adminRequest<AdminLeadRecord[]>(`/admin/leads?${query.toString()}`)
+    const buildQuery = (limit: number, offset: number) => {
+      const query = new URLSearchParams({ country })
+      if (filters.status && filters.status !== 'all') query.set('status', filters.status)
+      if (filters.enquiryType && filters.enquiryType !== 'all') query.set('enquiryType', filters.enquiryType)
+      if (filters.search) query.set('search', filters.search)
+      if (filters.region && filters.region !== 'all') query.set('region', filters.region)
+      query.set('limit', String(limit))
+      query.set('offset', String(offset))
+      return query.toString()
+    }
+
+    if (filters.limit !== undefined) {
+      return adminRequest<AdminLeadRecord[]>(`/admin/leads?${buildQuery(filters.limit, filters.offset || 0)}`)
+    }
+
+    // Load all leads in chunks of 1000 so search, filters, pagination, and CSV export aren't capped at 200.
+    const pageSize = 1000
+    const all: AdminLeadRecord[] = []
+    for (let offset = filters.offset || 0; ; offset += pageSize) {
+      const batch = await adminRequest<AdminLeadRecord[]>(`/admin/leads?${buildQuery(pageSize, offset)}`)
+      all.push(...batch)
+      if (batch.length < pageSize) break
+    }
+    return all
   },
 
   async updateLead(
@@ -217,14 +331,14 @@ export const adminApi = {
     return adminRequest<AdminLawyerRecord[]>('/admin/lawyers')
   },
 
-  async createLawyer(data: Record<string, unknown>): Promise<AdminLawyerRecord> {
+  async createLawyer(data: AdminLawyerInput): Promise<AdminLawyerRecord> {
     return adminRequest<AdminLawyerRecord>('/admin/lawyers', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  async updateLawyer(id: string, data: Record<string, unknown>): Promise<AdminLawyerRecord> {
+  async updateLawyer(id: string, data: Partial<AdminLawyerInput>): Promise<AdminLawyerRecord> {
     return adminRequest<AdminLawyerRecord>(`/admin/lawyers/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -233,6 +347,26 @@ export const adminApi = {
 
   async deleteLawyer(id: string): Promise<{ deleted: boolean }> {
     return adminRequest<{ deleted: boolean }>(`/admin/lawyers/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getLawyerEarlyAccess(country: 'CA' | 'US' | 'all' = 'all'): Promise<AdminLawyerEarlyAccessRecord[]> {
+    return adminRequest<AdminLawyerEarlyAccessRecord[]>(`/admin/lawyer-early-access?country=${country}`)
+  },
+
+  async updateLawyerEarlyAccess(
+    id: string,
+    patch: { status?: LawyerEarlyAccessStatus; notes?: string | null },
+  ): Promise<AdminLawyerEarlyAccessRecord> {
+    return adminRequest<AdminLawyerEarlyAccessRecord>(`/admin/lawyer-early-access/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+  },
+
+  async deleteLawyerEarlyAccess(id: string): Promise<{ deleted: boolean }> {
+    return adminRequest<{ deleted: boolean }>(`/admin/lawyer-early-access/${id}`, {
       method: 'DELETE',
     })
   },

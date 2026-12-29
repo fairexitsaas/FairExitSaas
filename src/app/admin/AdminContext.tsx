@@ -1,13 +1,18 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import {
   adminApi,
+  buildSafeCsv,
+  formatLawyerOption,
   AdminOverviewResponse,
   AdminUserRecord,
   AdminLeadRecord,
   AdminReportRecord,
   AdminLawyerRecord,
+  AdminLawyerInput,
+  AdminLawyerEarlyAccessRecord,
+  LawyerEarlyAccessStatus,
 } from '@/lib/api/admin'
 import { createClient } from '@/lib/supabase/client'
 
@@ -20,6 +25,11 @@ export interface LawyerRequestRecord extends AdminLeadRecord {
 export type UserRecord = AdminUserRecord
 export type ReportRecord = AdminReportRecord
 export type LawyerRecord = AdminLawyerRecord
+export type LawyerEarlyAccessRecord = AdminLawyerEarlyAccessRecord
+
+export type AddLawyerPrefill = Partial<AdminLawyerInput> & {
+  earlyAccessId?: string
+}
 
 interface AdminContextType {
   regionFilter: RegionFilter
@@ -29,6 +39,9 @@ interface AdminContextType {
   lawyerRequests: LawyerRequestRecord[]
   reports: ReportRecord[]
   lawyers: LawyerRecord[]
+  lawyerEarlyAccess: LawyerEarlyAccessRecord[]
+  lawyerEarlyAccessError: string | null
+  openLawyerRequestsCount: number
   loading: boolean
   error: string | null
   authError: 'unauthorized' | 'forbidden' | null
@@ -41,10 +54,13 @@ interface AdminContextType {
   setSummaryModalReq: (req: LawyerRequestRecord | null) => void
   addLawyerModalOpen: boolean
   setAddLawyerModalOpen: (open: boolean) => void
+  lawyerModalPrefill: AddLawyerPrefill | null
+  openAddLawyerModal: (prefill?: AddLawyerPrefill | null) => void
   handleStatusChange: (id: string, newStatus: string) => Promise<void>
   handleLawyerChange: (id: string, newLawyer: string) => Promise<void>
-  handleNoteChange: (id: string, newNote: string) => Promise<void>
-  handleAddLawyer: (newLawyer: Record<string, unknown>) => Promise<void>
+  handleNoteChange: (id: string, newNote: string, flush?: boolean) => void
+  handleAddLawyer: (newLawyer: AdminLawyerInput, earlyAccessId?: string) => Promise<void>
+  handleEarlyAccessStatusChange: (id: string, newStatus: LawyerEarlyAccessStatus) => Promise<void>
   handleExportCSV: (filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) => void
   handleExportPDF: () => void
 }
@@ -72,6 +88,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [lawyerRequests, setLawyerRequests] = useState<LawyerRequestRecord[]>([])
   const [reports, setReports] = useState<ReportRecord[]>([])
   const [lawyers, setLawyers] = useState<LawyerRecord[]>([])
+  const [lawyerEarlyAccess, setLawyerEarlyAccess] = useState<LawyerEarlyAccessRecord[]>([])
+  const [lawyerEarlyAccessError, setLawyerEarlyAccessError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [authError, setAuthError] = useState<'unauthorized' | 'forbidden' | null>(null)
@@ -79,7 +97,29 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [summaryModalReq, setSummaryModalReq] = useState<LawyerRequestRecord | null>(null)
-  const [addLawyerModalOpen, setAddLawyerModalOpen] = useState(false)
+  const [addLawyerModalOpen, setAddLawyerModalOpenState] = useState(false)
+  const [lawyerModalPrefill, setLawyerModalPrefill] = useState<AddLawyerPrefill | null>(null)
+  const noteTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const noteSeqRef = useRef<Map<string, number>>(new Map())
+  const noteSavedRef = useRef<Map<string, string>>(new Map())
+
+  useEffect(() => {
+    const timers = noteTimersRef.current
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer)
+      timers.clear()
+    }
+  }, [])
+
+  const setAddLawyerModalOpen = useCallback((open: boolean) => {
+    setAddLawyerModalOpenState(open)
+    if (!open) setLawyerModalPrefill(null)
+  }, [])
+
+  const openAddLawyerModal = useCallback((prefill: AddLawyerPrefill | null = null) => {
+    setLawyerModalPrefill(prefill)
+    setAddLawyerModalOpenState(true)
+  }, [])
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg)
@@ -119,57 +159,78 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     let detectedUnauthorized = false
 
     try {
-      const [ovData, usersData, leadsData, reportsData, lawyersData] = await Promise.all([
+      const fetchErrors: string[] = []
+      const captureError = (label: string, err: unknown) => {
+        const status = (err as { status?: number })?.status
+        const msg = err instanceof Error ? err.message : String(err)
+        if (status === 403 || msg.includes('Admins only')) {
+          detectedForbidden = true
+          return
+        }
+        if (status === 401 || msg.includes('Sign in')) {
+          detectedUnauthorized = true
+          return
+        }
+        console.warn(`${label}:`, msg)
+        fetchErrors.push(`${label}: ${msg}`)
+      }
+
+      let earlyAccessErr: string | null = null
+      const [ovData, usersData, leadsData, reportsData, lawyersData, earlyAccessData] = await Promise.all([
         adminApi.getOverview(countryParam).catch((err) => {
-          if (err.status === 403 || String(err.message).includes('Admins only')) detectedForbidden = true
-          if (err.status === 401 || String(err.message).includes('Sign in')) detectedUnauthorized = true
-          console.warn('adminApi.getOverview:', err.message)
+          captureError('Overview', err)
           return null
         }),
         adminApi.getUsers(countryParam).catch((err) => {
-          if (err.status === 403 || String(err.message).includes('Admins only')) detectedForbidden = true
-          if (err.status === 401 || String(err.message).includes('Sign in')) detectedUnauthorized = true
-          console.warn('adminApi.getUsers:', err.message)
+          captureError('Users', err)
           return [] as UserRecord[]
         }),
-        adminApi.getLeads(countryParam).catch((err) => {
-          if (err.status === 403 || String(err.message).includes('Admins only')) detectedForbidden = true
-          if (err.status === 401 || String(err.message).includes('Sign in')) detectedUnauthorized = true
-          console.warn('adminApi.getLeads:', err.message)
+        adminApi.getLeads('all').catch((err) => {
+          captureError('Lawyer requests', err)
           return [] as AdminLeadRecord[]
         }),
         adminApi.getReports(countryParam).catch((err) => {
-          if (err.status === 403 || String(err.message).includes('Admins only')) detectedForbidden = true
-          if (err.status === 401 || String(err.message).includes('Sign in')) detectedUnauthorized = true
-          console.warn('adminApi.getReports:', err.message)
+          captureError('Reports', err)
           return [] as ReportRecord[]
         }),
         adminApi.getLawyers().catch((err) => {
-          if (err.status === 403 || String(err.message).includes('Admins only')) detectedForbidden = true
-          if (err.status === 401 || String(err.message).includes('Sign in')) detectedUnauthorized = true
-          console.warn('adminApi.getLawyers:', err.message)
+          captureError('Lawyers', err)
           return [] as LawyerRecord[]
+        }),
+        adminApi.getLawyerEarlyAccess().catch((err) => {
+          const status = (err as { status?: number })?.status
+          const msg = err instanceof Error ? err.message : String(err)
+          if (status === 403 || msg.includes('Admins only')) detectedForbidden = true
+          if (status === 401 || msg.includes('Sign in')) detectedUnauthorized = true
+          earlyAccessErr = msg || 'Failed to load early access requests.'
+          console.warn('adminApi.getLawyerEarlyAccess:', msg)
+          return [] as LawyerEarlyAccessRecord[]
         }),
       ])
 
       if (detectedForbidden) {
         setAuthError('forbidden')
+        setError(null)
       } else if (detectedUnauthorized) {
         setAuthError('unauthorized')
+        setError(null)
       } else {
         setAuthError(null)
+        setError(fetchErrors.length ? `Could not load latest data (${fetchErrors.join(' · ')})` : null)
       }
 
       setOverview(ovData)
       setUsers(usersData || [])
-      setLawyerRequests(
-        (leadsData || []).map((l) => ({
-          ...l,
-          daysAgo: formatDaysAgo(l.createdAt),
-        }))
-      )
+      const mappedLeads = (leadsData || []).map((l) => ({
+        ...l,
+        daysAgo: formatDaysAgo(l.createdAt),
+      }))
+      noteSavedRef.current = new Map(mappedLeads.map((l) => [l.id, l.notes || '']))
+      setLawyerRequests(mappedLeads)
       setReports(reportsData || [])
       setLawyers(lawyersData || [])
+      setLawyerEarlyAccess(earlyAccessData || [])
+      setLawyerEarlyAccessError(earlyAccessErr)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to connect to admin services.'
       setError(msg)
@@ -193,12 +254,22 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const refreshSummary = useCallback(async () => {
+    const [ovData, lawyersData] = await Promise.all([
+      adminApi.getOverview(countryParam).catch(() => null),
+      adminApi.getLawyers().catch(() => null),
+    ])
+    if (ovData) setOverview(ovData)
+    if (lawyersData) setLawyers(lawyersData)
+  }, [countryParam])
+
   const handleStatusChange = async (id: string, newStatus: string) => {
     try {
       setLawyerRequests((prev) =>
         prev.map((req) => (req.id === id ? { ...req, status: newStatus as any } : req))
       )
       await adminApi.updateLead(id, { status: newStatus })
+      await refreshSummary()
       showToast(`Updated status for request to "${newStatus}"`)
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to update status.')
@@ -208,41 +279,101 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const handleLawyerChange = async (id: string, newLawyer: string) => {
     try {
-      const lawyerObj = lawyers.find(
-        (l) => l.name === newLawyer || `${l.name} · ${l.firm}` === newLawyer
-      )
+      const lawyerObj =
+        newLawyer && newLawyer !== 'Choose…'
+          ? lawyers.find((l) => l.name === newLawyer || formatLawyerOption(l.name, l.firm) === newLawyer)
+          : undefined
       const lawyerId = lawyerObj ? lawyerObj.id : null
+      const displayLabel = lawyerObj ? formatLawyerOption(lawyerObj.name, lawyerObj.firm) : null
 
       setLawyerRequests((prev) =>
-        prev.map((req) => (req.id === id ? { ...req, lawyer: newLawyer, lawyerId } : req))
+        prev.map((req) => (req.id === id ? { ...req, lawyer: displayLabel, lawyerId } : req))
       )
       await adminApi.updateLead(id, { lawyerId })
-      showToast(`Assigned lawyer for request`)
+      await refreshSummary()
+      showToast(lawyerObj ? `Assigned lawyer: ${displayLabel}` : 'Unassigned lawyer')
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to assign lawyer.')
       await fetchData()
     }
   }
 
-  const handleNoteChange = async (id: string, newNote: string) => {
-    setLawyerRequests((prev) =>
-      prev.map((req) => (req.id === id ? { ...req, notes: newNote } : req))
-    )
-    try {
-      await adminApi.updateLead(id, { notes: newNote })
-    } catch (err: unknown) {
-      console.warn('Failed to save lead note:', err)
+  const persistNote = useCallback(
+    async (id: string, noteValue: string) => {
+      const seq = (noteSeqRef.current.get(id) || 0) + 1
+      noteSeqRef.current.set(id, seq)
+      try {
+        await adminApi.updateLead(id, { notes: noteValue })
+        if (noteSeqRef.current.get(id) === seq) {
+          noteSavedRef.current.set(id, noteValue)
+        }
+      } catch (err: unknown) {
+        if (noteSeqRef.current.get(id) === seq) {
+          const rollback = noteSavedRef.current.get(id) ?? ''
+          setLawyerRequests((prev) =>
+            prev.map((req) => (req.id === id ? { ...req, notes: rollback } : req))
+          )
+          showToast(err instanceof Error ? `Could not save note: ${err.message}` : 'Could not save note.')
+        }
+      }
+    },
+    [showToast],
+  )
+
+  const handleNoteChange = useCallback(
+    (id: string, newNote: string, flush = false) => {
+      setLawyerRequests((prev) =>
+        prev.map((req) => (req.id === id ? { ...req, notes: newNote } : req))
+      )
+
+      const existing = noteTimersRef.current.get(id)
+      if (existing) {
+        clearTimeout(existing)
+        noteTimersRef.current.delete(id)
+      }
+
+      const lastSaved = noteSavedRef.current.get(id) ?? ''
+      if (flush) {
+        if (newNote !== lastSaved) void persistNote(id, newNote)
+        return
+      }
+
+      const timer = setTimeout(() => {
+        noteTimersRef.current.delete(id)
+        if (newNote !== (noteSavedRef.current.get(id) ?? '')) {
+          void persistNote(id, newNote)
+        }
+      }, 600)
+      noteTimersRef.current.set(id, timer)
+    },
+    [persistNote],
+  )
+
+  const handleAddLawyer = async (newLawyerData: AdminLawyerInput, earlyAccessId?: string) => {
+    await adminApi.createLawyer(newLawyerData)
+    if (earlyAccessId) {
+      try {
+        await adminApi.updateLawyerEarlyAccess(earlyAccessId, { status: 'onboarded' })
+      } catch (err: unknown) {
+        console.warn('Failed to mark early access request onboarded:', err)
+      }
     }
+    setAddLawyerModalOpen(false)
+    showToast(earlyAccessId ? 'Added lawyer to roster and marked request onboarded' : 'Added lawyer to roster')
+    await fetchData()
   }
 
-  const handleAddLawyer = async (newLawyerData: Record<string, unknown>) => {
+  const handleEarlyAccessStatusChange = async (id: string, newStatus: LawyerEarlyAccessStatus) => {
+    const previous = lawyerEarlyAccess
+    setLawyerEarlyAccess((prev) =>
+      prev.map((req) => (req.id === id ? { ...req, status: newStatus } : req))
+    )
     try {
-      await adminApi.createLawyer(newLawyerData)
-      setAddLawyerModalOpen(false)
-      showToast(`Added lawyer to roster`)
-      await fetchData()
+      await adminApi.updateLawyerEarlyAccess(id, { status: newStatus })
+      showToast(`Updated early access status to "${newStatus}"`)
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Failed to add lawyer.')
+      setLawyerEarlyAccess(previous)
+      showToast(err instanceof Error ? err.message : 'Failed to update early access request.')
     }
   }
 
@@ -251,27 +382,27 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     headers: string[],
     rows: (string | number | boolean | null | undefined)[][]
   ) => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [
-        headers.join(','),
-        ...rows.map((row) =>
-          row.map((val) => `"${String(val ?? '').replace(/"/g, '""')}"`).join(',')
-        ),
-      ].join('\n')
-    const encodedUri = encodeURI(csvContent)
+    const csv = buildSafeCsv(headers, rows)
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
+    link.setAttribute('href', url)
     link.setAttribute('download', `${filename}-${new Date().toISOString().slice(0, 10)}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     showToast(`Exported ${filename}.csv`)
   }
 
   const handleExportPDF = () => {
     window.print()
   }
+
+  const openLawyerRequestsCount =
+    regionFilter === 'both'
+      ? (overview?.kpis.openLawyerRequests ?? lawyerRequests.filter((r) => r.status === 'new').length)
+      : lawyerRequests.filter((r) => r.status === 'new').length
 
   return (
     <AdminContext.Provider
@@ -283,6 +414,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         lawyerRequests,
         reports,
         lawyers,
+        lawyerEarlyAccess,
+        lawyerEarlyAccessError,
+        openLawyerRequestsCount,
         loading,
         error,
         authError,
@@ -295,10 +429,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setSummaryModalReq,
         addLawyerModalOpen,
         setAddLawyerModalOpen,
+        lawyerModalPrefill,
+        openAddLawyerModal,
         handleStatusChange,
         handleLawyerChange,
         handleNoteChange,
         handleAddLawyer,
+        handleEarlyAccessStatusChange,
         handleExportCSV,
         handleExportPDF,
       }}

@@ -96,7 +96,7 @@ function AdminMainContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <main className="flex-1 p-4 sm:p-6 md:p-[26px_32px_60px] max-w-[1440px] w-full min-w-0 overflow-x-auto">
+    <main className="flex-1 p-4 sm:p-6 md:p-[26px_32px_60px] max-w-[1440px] w-full min-w-0 overflow-x-auto print:p-0 print:max-w-none print:overflow-visible">
       {children}
     </main>
   )
@@ -118,9 +118,9 @@ export default function AdminLayout({
 
   return (
     <AdminProvider>
-      <div data-admin="true" className="min-h-screen bg-[#f6f4ef] flex flex-col md:flex-row text-[#17242f] font-sans antialiased">
+      <div data-admin="true" className="min-h-screen bg-[#f6f4ef] flex flex-col md:flex-row text-[#17242f] font-sans antialiased print:block print:bg-white print:min-h-0">
         {/* Mobile Top Header (hidden on md+) */}
-        <header className="md:hidden flex items-center justify-between px-4 py-3 bg-[#062c55] text-white sticky top-0 z-30 shadow-sm">
+        <header className="md:hidden print:hidden flex items-center justify-between px-4 py-3 bg-[#062c55] text-white sticky top-0 z-30 shadow-sm">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -148,7 +148,7 @@ export default function AdminLayout({
 
         {/* Mobile Drawer (hidden on md+) */}
         {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="fixed inset-0 z-50 md:hidden print:hidden flex">
             {/* Backdrop */}
             <div
               className="fixed inset-0 bg-[#062c55]/60 backdrop-blur-xs animate-in fade-in duration-200"

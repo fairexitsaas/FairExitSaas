@@ -10,6 +10,7 @@ import { caseService } from '../services/case.service'
 import { flowService } from '../services/flow.service'
 import { jobsService } from '../services/jobs.service'
 import { leadService } from '../services/lead.service'
+import { lawyerEarlyAccessService } from '../services/lawyerEarlyAccess.service'
 import { nextStepsService } from '../services/nextSteps.service'
 import { promptInfo } from '../fairexit/prompts'
 
@@ -62,6 +63,19 @@ router.post('/lawyers', validate({ body: V.lawyerSchema }), h(async (req, res) =
 router.patch('/lawyers/:id', validate({ params: V.idParams, body: V.lawyerPatch }), h(async (req, res) => ApiResponse.ok(res, await adminService.updateLawyer(req.params.id, req.body))))
 router.delete('/lawyers/:id', validate({ params: V.idParams }), h(async (req, res) => {
   await adminService.deleteLawyer(req.params.id)
+  return ApiResponse.ok(res, { deleted: true })
+}))
+// Partner lawyer / attorney early access requests (/lawyers & /attorneys)
+router.get('/lawyer-early-access', validate({ query: V.lawyerEarlyAccessListQuery }), h(async (req, res) =>
+  out(req, res, await lawyerEarlyAccessService.list(req.query.country as any, {
+    status: req.query.status as string | undefined,
+    limit: Number(req.query.limit) || 200,
+    offset: Number(req.query.offset) || 0,
+  }), 'lawyer-early-access')))
+router.patch('/lawyer-early-access/:id', validate({ params: V.idParams, body: V.lawyerEarlyAccessPatch }), h(async (req, res) =>
+  ApiResponse.ok(res, await lawyerEarlyAccessService.update(req.params.id, req.body))))
+router.delete('/lawyer-early-access/:id', validate({ params: V.idParams }), h(async (req, res) => {
+  await lawyerEarlyAccessService.remove(req.params.id)
   return ApiResponse.ok(res, { deleted: true })
 }))
 router.get('/prompt', (_req: Request, res: Response) => ApiResponse.ok(res, promptInfo()))

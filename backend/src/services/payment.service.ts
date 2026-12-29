@@ -402,7 +402,31 @@ export const paymentService = {
       }
       case 'charge.refunded': {
         if (o.payment_intent) {
-          await db().from('payments').update({ status: 'refunded' }).eq('provider', 'stripe').contains('raw', { payment_intent: o.payment_intent })
+          const matched = await db()
+            .from('payments')
+            .select('id, amount_cents, raw')
+            .eq('provider', 'stripe')
+            .contains('raw', { payment_intent: o.payment_intent })
+          const refundedAt = new Date().toISOString()
+          const rows = Array.isArray(matched.data) ? matched.data : []
+          for (const row of rows) {
+            const refundedCents =
+              typeof o.amount_refunded === 'number'
+                ? o.amount_refunded
+                : (row.amount_cents ?? null)
+            await db()
+              .from('payments')
+              .update({
+                status: 'refunded',
+                raw: {
+                  ...(row.raw && typeof row.raw === 'object' ? row.raw : {}),
+                  amount_refunded_cents: refundedCents,
+                  refunded_full: o.refunded === true,
+                  refunded_at: refundedAt,
+                },
+              })
+              .eq('id', row.id)
+          }
         }
         break
       }

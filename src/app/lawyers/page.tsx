@@ -8,6 +8,7 @@ import FloatingActions from "@/components/landing/FloatingActions";
 import { CountryContext, CountryCode } from "@/context/CountryContext";
 import SiteVideoPlayer from "@/components/common/SiteVideoPlayer";
 import { getSiteVideoPath, getSiteVideoPosterPath } from "@/lib/site-videos";
+import { submitLawyerEarlyAccess } from "@/lib/lawyer-early-access";
 
 interface FaqItem {
   q: string;
@@ -100,17 +101,39 @@ export default function LawyersPage() {
     province: "",
     email: "",
   });
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [toastMsg, setToastMsg] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setToastMsg(
-      "Thanks — this is a concept page; in the live product this would reach our partnerships team."
-    );
-    setFormData({ name: "", firm: "", province: "", email: "" });
-    setTimeout(() => {
-      setToastMsg("");
-    }, 4500);
+    if (submitting) return;
+    setErrorMsg("");
+    setSubmitting(true);
+    try {
+      await submitLawyerEarlyAccess({
+        country: "CA",
+        name: formData.name,
+        firm: formData.firm,
+        region: formData.province,
+        email: formData.email,
+      });
+      setToastMsg(
+        "Thanks — your early access request has been received. Our partnerships team will follow up shortly."
+      );
+      setFormData({ name: "", firm: "", province: "", email: "" });
+      setTimeout(() => {
+        setToastMsg("");
+      }, 5000);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "We could not submit your request. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -646,11 +669,21 @@ export default function LawyersPage() {
                 />
               </div>
 
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="mb-3.5 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-sm font-semibold"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full bg-[#0eb28d] hover:bg-[#0c8f72] text-white font-bold text-[16px] py-3.5 px-6 rounded-xl shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)] active:scale-95 transition-all text-center cursor-pointer"
+                disabled={submitting}
+                className="w-full bg-[#0eb28d] hover:bg-[#0c8f72] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-[16px] py-3.5 px-6 rounded-xl shadow-[0_18px_40px_-18px_rgba(5,43,84,0.12)] active:scale-95 transition-all text-center cursor-pointer"
               >
-                Request early access →
+                {submitting ? "Sending…" : "Request early access →"}
               </button>
 
               <p className="text-xs text-[#5a6b78] dark:text-[#8ea5b8] mt-3 leading-relaxed">
