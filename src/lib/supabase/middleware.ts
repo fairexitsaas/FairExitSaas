@@ -61,10 +61,14 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Redirect authenticated users away from auth pages to home
+  // Redirect authenticated users away from auth pages to their intended destination (or home)
   if (user && isAuthPath) {
+    const rawNext = request.nextUrl.searchParams.get('redirectTo') || '/'
+    const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/'
     const url = request.nextUrl.clone()
-    url.pathname = '/'
+    const [nextPath, nextSearch] = safeNext.split('?')
+    url.pathname = nextPath || '/'
+    url.search = nextSearch ? `?${nextSearch}` : ''
     return NextResponse.redirect(url)
   }
 

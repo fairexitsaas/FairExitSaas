@@ -7,12 +7,14 @@ interface AppleSignInButtonProps {
   onError?: (error: string) => void
   disabled?: boolean
   text?: string
+  redirectTo?: string
 }
 
 export default function AppleSignInButton({
   onError,
   disabled = false,
   text = 'Continue with Apple',
+  redirectTo,
 }: AppleSignInButtonProps) {
   const [loading, setLoading] = useState(false)
 
@@ -22,10 +24,18 @@ export default function AppleSignInButton({
     try {
       // Must use createClient (createBrowserClient) so @supabase/ssr writes the PKCE code-verifier cookie
       const supabase = createClient()
+      const safeNext =
+        redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
+          ? redirectTo
+          : '/'
+      const callbackUrl =
+        safeNext === '/'
+          ? `${window.location.origin}/auth/callback`
+          : `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'apple',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: callbackUrl,
         },
       })
 

@@ -101,10 +101,12 @@ export default function LoginForm() {
         <GoogleSignInButton
           onError={(err) => setErrorMessage(err)}
           disabled={loading}
+          redirectTo={redirectTo}
         />
         <AppleSignInButton
           onError={(err) => setErrorMessage(err)}
           disabled={loading}
+          redirectTo={redirectTo}
         />
 
         <div className="relative my-5">
