@@ -97,7 +97,7 @@ function AdminMainContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <main className="flex-1 p-4 sm:p-6 md:p-[26px_32px_60px] max-w-[1440px] w-full min-w-0 overflow-x-auto print:p-0 print:max-w-none print:overflow-visible">
+    <main className="flex-1 p-4 sm:p-6 md:p-[26px_32px_60px] w-full min-w-0 overflow-x-auto print:p-0 print:max-w-none print:overflow-visible">
       {children}
     </main>
   )

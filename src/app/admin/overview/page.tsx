@@ -3,7 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { useAdmin } from '../AdminContext'
-import { formatRevenueMap } from '@/lib/api/admin'
+import { formatRevenueMap, getRevenueEntries } from '@/lib/api/admin'
 
 function KpiSkeleton() {
   return (
@@ -21,28 +21,16 @@ export default function OverviewPage() {
   const kpis = overview?.kpis ?? null
   const rs = overview?.reportStatus ?? null
 
-  const hasPromoDiscounts =
-    kpis?.discountCents && Object.values(kpis.discountCents).some((v) => v > 0)
-  const hasRefundedAmount =
-    kpis?.refundedCents && Object.values(kpis.refundedCents).some((v) => v > 0)
+  const revenueEntries = kpis ? getRevenueEntries(kpis.revenueCents) : []
+  const discountEntries = kpis ? getRevenueEntries(kpis.discountCents).filter((e) => e.cents > 0) : []
+  const refundedEntries = kpis ? getRevenueEntries(kpis.refundedCents).filter((e) => e.cents > 0) : []
+  const hasPromoDiscounts = discountEntries.length > 0
+  const hasRefundedAmount = refundedEntries.length > 0
 
   const reportTotal = rs
     ? rs.completed + rs.processing + rs.failed + rs.pendingPayment
     : 0
   const calcPct = (count: number) => (reportTotal > 0 ? Math.round((count / reportTotal) * 100) : 0)
-
-  const revenueDisplay = kpis ? formatRevenueMap(kpis.revenueCents, '$0') : '—'
-  const revenueSubParts: string[] = []
-  if (kpis) {
-    revenueSubParts.push(
-      hasRefundedAmount
-        ? `${kpis.refunds} ${kpis.refunds === 1 ? 'refund' : 'refunds'} (-${formatRevenueMap(kpis.refundedCents)})`
-        : `${kpis.refunds} ${kpis.refunds === 1 ? 'refund' : 'refunds'}`,
-    )
-    if (hasPromoDiscounts) {
-      revenueSubParts.push(`promos -${formatRevenueMap(kpis.discountCents)}`)
-    }
-  }
 
   return (
     <section>
@@ -110,9 +98,9 @@ export default function OverviewPage() {
       )}
 
       {/* 5 KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-[18px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-[18px]">
         {/* KPI 1: Free checks */}
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Free checks
           </div>
@@ -120,10 +108,10 @@ export default function OverviewPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.freeChecks.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#0c8f72] font-bold mt-0.5">
+              <div className="text-[12px] text-[#0c8f72] font-bold mt-1.5">
                 {kpis
                   ? kpis.freeChecksChangePct !== null
                     ? `${kpis.freeChecksChangePct >= 0 ? '+' : ''}${kpis.freeChecksChangePct}% vs last month`
@@ -135,7 +123,7 @@ export default function OverviewPage() {
         </div>
 
         {/* KPI 2: Reports bought */}
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Reports bought
           </div>
@@ -143,10 +131,10 @@ export default function OverviewPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.reportsBought.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+              <div className="text-[12px] text-[#5a6b78] mt-1.5">
                 {kpis
                   ? `${kpis.conversionPct}% of free checks${kpis.promoUsedCount ? ` · ${kpis.promoUsedCount} promo` : ''}`
                   : 'Unavailable'}
@@ -156,7 +144,7 @@ export default function OverviewPage() {
         </div>
 
         {/* KPI 3: Net revenue */}
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Net revenue
           </div>
@@ -164,18 +152,56 @@ export default function OverviewPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[22px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.4px] leading-tight">
-                {revenueDisplay}
-              </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
-                {kpis ? revenueSubParts.join(' · ') : 'Unavailable'}
+              {!kpis ? (
+                <div className="text-[26px] font-extrabold text-[#062c55] mt-1 leading-tight">—</div>
+              ) : revenueEntries.length === 0 ? (
+                <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
+                  $0
+                </div>
+              ) : (
+                <div className="mt-1 space-y-0.5">
+                  {revenueEntries.map((entry) => (
+                    <div
+                      key={entry.currency}
+                      className="flex items-baseline justify-between gap-2 whitespace-nowrap"
+                    >
+                      <span
+                        className={`${
+                          revenueEntries.length === 1 ? 'text-[26px]' : 'text-[20px]'
+                        } font-extrabold text-[#062c55] tabular-nums tracking-[-0.4px] leading-tight`}
+                      >
+                        {entry.formatted}
+                      </span>
+                      <span className="text-[11px] font-bold tracking-[0.5px] uppercase text-[#5a6b78] bg-[#f4f2ec] px-1.5 py-0.5 rounded">
+                        {entry.currency}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="text-[11.5px] text-[#5a6b78] mt-1.5 leading-snug">
+                {kpis ? (
+                  <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+                    <span className="whitespace-nowrap">
+                      {kpis.refunds} {kpis.refunds === 1 ? 'refund' : 'refunds'}
+                      {hasRefundedAmount ? ` (-${formatRevenueMap(kpis.refundedCents)})` : ''}
+                    </span>
+                    {hasPromoDiscounts && (
+                      <span className="whitespace-nowrap text-[#0c8f72] font-semibold">
+                        Promos: {discountEntries.map((d) => `-${d.formatted} ${d.currency}`).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  'Unavailable'
+                )}
               </div>
             </>
           )}
         </div>
 
         {/* KPI 4: Lawyer requests */}
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Lawyer requests
           </div>
@@ -183,10 +209,10 @@ export default function OverviewPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.lawyerRequests.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#b07a00] font-bold mt-0.5">
+              <div className="text-[12px] text-[#b07a00] font-bold mt-1.5">
                 {kpis
                   ? `${kpis.lawyerRequestsNotSent} not sent yet${
                       kpis.openLawyerRequests !== undefined && kpis.openLawyerRequests > kpis.lawyerRequestsNotSent
@@ -200,7 +226,7 @@ export default function OverviewPage() {
         </div>
 
         {/* KPI 5: Sent to a lawyer */}
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Sent to a lawyer
           </div>
@@ -208,10 +234,10 @@ export default function OverviewPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.sentToLawyer.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+              <div className="text-[12px] text-[#5a6b78] mt-1.5">
                 {kpis ? 'Updated by the team' : 'Unavailable'}
               </div>
             </>
@@ -220,7 +246,7 @@ export default function OverviewPage() {
       </div>
 
       {/* Grid: 2 Equal Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* Card 1: Report status this month */}
         <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-5 min-w-0">
           <h2 className="text-[15px] font-extrabold text-[#062c55] flex items-baseline gap-2.5 mb-3">
@@ -318,7 +344,7 @@ export default function OverviewPage() {
               Attention items are unavailable right now.
             </div>
           ) : overview.needsAttention.length > 0 ? (
-            <ul className="space-y-0 text-[13px]">
+            <ul className="space-y-0 text-[13px] max-h-[380px] overflow-y-auto pr-1">
               {overview.needsAttention.map((item, idx) => (
                 <li
                   key={`${item.type}-${item.ref || idx}`}

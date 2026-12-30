@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { useAdmin } from '../AdminContext'
-import { formatCentsValue, formatRevenueMap } from '@/lib/api/admin'
+import { formatCentsValue, formatRevenueMap, getRevenueEntries } from '@/lib/api/admin'
 
 function KpiSkeleton() {
   return (
@@ -28,8 +28,9 @@ export default function ReportsPage() {
   const kpis = overview?.kpis ?? null
   const rs = overview?.reportStatus ?? null
 
-  const hasPromoDiscounts =
-    kpis?.discountCents && Object.values(kpis.discountCents).some((v) => v > 0)
+  const revenueEntries = kpis ? getRevenueEntries(kpis.revenueCents) : []
+  const discountEntries = kpis ? getRevenueEntries(kpis.discountCents).filter((e) => e.cents > 0) : []
+  const hasPromoDiscounts = discountEntries.length > 0
   const hasRefundedAmount =
     kpis?.refundedCents && Object.values(kpis.refundedCents).some((v) => v > 0)
 
@@ -161,8 +162,8 @@ export default function ReportsPage() {
       )}
 
       {/* 4 KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-[18px]">
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-[18px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Sold this month
           </div>
@@ -170,10 +171,10 @@ export default function ReportsPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.reportsBought.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+              <div className="text-[12px] text-[#5a6b78] mt-1.5">
                 {kpis
                   ? `${kpis.allTimePaidReports ?? reports.length} all-time${kpis.promoUsedCount ? ` · ${kpis.promoUsedCount} promo` : ''}`
                   : 'Unavailable'}
@@ -182,7 +183,7 @@ export default function ReportsPage() {
           )}
         </div>
 
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Net revenue (this month)
           </div>
@@ -190,21 +191,51 @@ export default function ReportsPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[22px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.4px] leading-tight">
-                {kpis ? formatRevenueMap(kpis.revenueCents, '$0') : '—'}
-              </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
-                {kpis
-                  ? hasPromoDiscounts
-                    ? `Promos -${formatRevenueMap(kpis.discountCents)}`
-                    : 'After promos & refunds'
-                  : 'Unavailable'}
+              {!kpis ? (
+                <div className="text-[26px] font-extrabold text-[#062c55] mt-1 leading-tight">—</div>
+              ) : revenueEntries.length === 0 ? (
+                <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
+                  $0
+                </div>
+              ) : (
+                <div className="mt-1 space-y-0.5">
+                  {revenueEntries.map((entry) => (
+                    <div
+                      key={entry.currency}
+                      className="flex items-baseline justify-between gap-2 whitespace-nowrap"
+                    >
+                      <span
+                        className={`${
+                          revenueEntries.length === 1 ? 'text-[26px]' : 'text-[20px]'
+                        } font-extrabold text-[#062c55] tabular-nums tracking-[-0.4px] leading-tight`}
+                      >
+                        {entry.formatted}
+                      </span>
+                      <span className="text-[11px] font-bold tracking-[0.5px] uppercase text-[#5a6b78] bg-[#f4f2ec] px-1.5 py-0.5 rounded">
+                        {entry.currency}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="text-[11.5px] text-[#5a6b78] mt-1.5 leading-snug">
+                {kpis ? (
+                  hasPromoDiscounts ? (
+                    <span className="text-[#0c8f72] font-semibold">
+                      Promos: {discountEntries.map((d) => `-${d.formatted} ${d.currency}`).join(' · ')}
+                    </span>
+                  ) : (
+                    'After promos & refunds'
+                  )
+                ) : (
+                  'Unavailable'
+                )}
               </div>
             </>
           )}
         </div>
 
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Refunds (this month)
           </div>
@@ -212,10 +243,10 @@ export default function ReportsPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#062c55] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {kpis ? kpis.refunds.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+              <div className="text-[12px] text-[#5a6b78] mt-1.5">
                 {kpis
                   ? hasRefundedAmount
                     ? `-${formatRevenueMap(kpis.refundedCents)} refunded`
@@ -226,7 +257,7 @@ export default function ReportsPage() {
           )}
         </div>
 
-        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px]">
+        <div className="bg-white border border-[#e7e4dd] rounded-[12px] p-[14px_16px] flex flex-col justify-between min-w-0">
           <div className="text-[10.5px] font-extrabold tracking-[0.8px] uppercase text-[#5a6b78]">
             Failed builds (this month)
           </div>
@@ -234,10 +265,10 @@ export default function ReportsPage() {
             <KpiSkeleton />
           ) : (
             <>
-              <div className="text-[26px] font-extrabold text-[#d42e2b] mt-1 tabular-nums tracking-[-0.5px]">
+              <div className="text-[26px] font-extrabold text-[#d42e2b] mt-1 tabular-nums tracking-[-0.5px] leading-tight">
                 {rs ? rs.failed.toLocaleString() : '—'}
               </div>
-              <div className="text-[12px] text-[#5a6b78] mt-0.5">
+              <div className="text-[12px] text-[#5a6b78] mt-1.5">
                 {kpis?.failedReportsCount !== undefined
                   ? `${kpis.failedReportsCount} unresolved total`
                   : rs

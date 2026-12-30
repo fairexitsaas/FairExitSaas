@@ -159,6 +159,18 @@ export function formatCentsValue(cents: number, currency?: string): string {
   return `${sign}$${formatted}${currency ? ` ${currency}` : ''}`
 }
 
+export function getRevenueEntries(map?: Record<string, number> | null): Array<{ currency: string; formatted: string; cents: number }> {
+  if (!map) return []
+  return Object.entries(map)
+    .filter(([, v]) => Number.isFinite(v))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, cents]) => ({
+      currency,
+      cents,
+      formatted: formatCentsValue(cents),
+    }))
+}
+
 export function formatRevenueMap(map?: Record<string, number> | null, emptyLabel = '$0'): string {
   if (!map) return emptyLabel
   const entries = Object.entries(map).filter(([, v]) => Number.isFinite(v))
