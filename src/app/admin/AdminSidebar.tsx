@@ -1,9 +1,29 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import React, { useEffect, useRef, useState } from 'react'
+import Link, { useLinkStatus } from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import { useAdmin } from './AdminContext'
+
+function NavPendingSpinner({ badge }: { badge: string | null }) {
+  const { pending } = useLinkStatus()
+  if (pending) {
+    return (
+      <span
+        aria-label="Opening"
+        className="ml-auto inline-block w-3.5 h-3.5 shrink-0 rounded-full border-2 border-[#8fb0cf]/40 border-t-[#0eb28d] animate-spin"
+      />
+    )
+  }
+  if (badge) {
+    return (
+      <span className="ml-auto bg-[#0eb28d] text-[#04291f] text-[11px] font-extrabold rounded-[9px] px-[7px] py-0 leading-tight">
+        {badge}
+      </span>
+    )
+  }
+  return <span className="ml-auto w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+}
 
 export default function AdminSidebar({
   onClose,
@@ -13,12 +33,23 @@ export default function AdminSidebar({
   isMobileDrawer?: boolean
 } = {}) {
   const pathname = usePathname()
+  const router = useRouter()
   const { openLawyerRequestsCount, currentUserEmail, authError, signOut } = useAdmin()
   const [mounted, setMounted] = useState(false)
+  const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null)
+  const prefetchedRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  const activePendingHref = pendingNav && pendingNav.from === pathname ? pendingNav.href : null
+
+  const warmRoute = (href: string) => {
+    if (href === pathname || prefetchedRef.current.has(href)) return
+    prefetchedRef.current.add(href)
+    router.prefetch(href)
+  }
 
   const newRequestsCount = openLawyerRequestsCount
 
@@ -65,9 +96,19 @@ export default function AdminSidebar({
       badge: null,
       isActive: pathname === '/admin/lawyers',
     },
+    {
+      href: '/admin/private-note',
+      label: 'Private note',
+      icon: '🔒',
+      badge: null,
+      isActive: pathname === '/admin/private-note',
+    },
   ]
 
-  const handleLinkClick = () => {
+  const handleLinkClick = (href: string) => {
+    if (href !== pathname) {
+      setPendingNav({ href, from: pathname })
+    }
     if (onClose) onClose()
   }
 
@@ -87,7 +128,9 @@ export default function AdminSidebar({
           <Link
             href="/admin/overview"
             prefetch={false}
-            onClick={handleLinkClick}
+            onMouseEnter={() => warmRoute('/admin/overview')}
+            onFocus={() => warmRoute('/admin/overview')}
+            onClick={() => handleLinkClick('/admin/overview')}
             className="block px-2.5 pt-0 pb-0 text-white hover:opacity-90 transition-opacity"
           >
             <div className="text-[18px] font-extrabold tracking-[-0.2px] leading-tight">
@@ -114,27 +157,29 @@ export default function AdminSidebar({
 
       {/* Navigation items */}
       <nav className="flex flex-col gap-1">
-        {navLinks.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            prefetch={false}
-            onClick={handleLinkClick}
-            className={`flex items-center gap-2.5 py-2 px-2.5 rounded-lg text-[13.5px] font-semibold transition-colors duration-150 ${
-              item.isActive
-                ? 'bg-white/[0.12] text-white'
-                : 'text-[#cfdcea] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            <span className="w-[18px] text-center opacity-85 text-sm">{item.icon}</span>
-            <span>{item.label}</span>
-            {item.badge && (
-              <span className="ml-auto bg-[#0eb28d] text-[#04291f] text-[11px] font-extrabold rounded-[9px] px-[7px] py-0 leading-tight">
-                {item.badge}
-              </span>
-            )}
-          </Link>
-        ))}
+        {navLinks.map((item) => {
+          const highlighted = activePendingHref ? activePendingHref === item.href : item.isActive
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={false}
+              onMouseEnter={() => warmRoute(item.href)}
+              onFocus={() => warmRoute(item.href)}
+              onTouchStart={() => warmRoute(item.href)}
+              onClick={() => handleLinkClick(item.href)}
+              className={`flex items-center gap-2.5 py-2 px-2.5 rounded-lg text-[13.5px] font-semibold transition-colors duration-150 ${
+                highlighted
+                  ? 'bg-white/[0.12] text-white'
+                  : 'text-[#cfdcea] hover:bg-white/[0.06] hover:text-white'
+              }`}
+            >
+              <span className="w-[18px] text-center opacity-85 text-sm">{item.icon}</span>
+              <span>{item.label}</span>
+              <NavPendingSpinner badge={item.badge} />
+            </Link>
+          )
+        })}
       </nav>
 
       {/* Archive link */}
