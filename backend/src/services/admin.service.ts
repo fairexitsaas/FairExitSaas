@@ -132,9 +132,9 @@ export const adminService = {
       allFailedCases,
       lawyers,
     ] = await Promise.all([
-      countCases((q) => q.gte('created_at', start).lt('created_at', end)),
-      countCases((q) => q.gte('created_at', prevStart).lt('created_at', start)),
-      countCases((q) => q.not('paid_at', 'is', null)),
+      countCases((q) => q.gte('created_at', start).lt('created_at', end).or('paid_at.is.null,payment_provider.not.is.null')),
+      countCases((q) => q.gte('created_at', prevStart).lt('created_at', start).or('paid_at.is.null,payment_provider.not.is.null')),
+      countCases((q) => q.not('paid_at', 'is', null).not('payment_provider', 'is', null)),
       fetchAll<any>(
         () => filterCountry(
           db().from('cases').select('id,public_id,amount_cents,currency,status,status_detail,report_id,jurisdiction,country,payment_provider,paid_at') as any,
@@ -142,6 +142,7 @@ export const adminService = {
         )
           .gte('paid_at', start)
           .lt('paid_at', end)
+          .not('payment_provider', 'is', null)
           .order('paid_at', { ascending: false })
           .order('id', { ascending: false }),
         'cases',
@@ -199,6 +200,7 @@ export const adminService = {
           country,
         )
           .eq('status', 'failed')
+          .or('paid_at.is.null,payment_provider.not.is.null')
           .order('updated_at', { ascending: false })
           .order('id', { ascending: false }),
         'cases',
@@ -443,6 +445,7 @@ export const adminService = {
         country,
       )
         .not('paid_at', 'is', null)
+        .not('payment_provider', 'is', null)
         .order('paid_at', { ascending: false })
         .order('id', { ascending: false }),
       'cases',

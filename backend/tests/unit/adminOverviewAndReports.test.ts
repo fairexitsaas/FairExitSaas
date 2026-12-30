@@ -76,6 +76,21 @@ function mockSupabase(tables: Record<string, Row[]>, failTable?: string) {
         if (op === 'is' && val === null) state.filters.push((r) => r[col] !== null && r[col] !== undefined)
         return q
       },
+      or(expr: string) {
+        const clauses = expr.split(',').map((s) => s.trim())
+        state.filters.push((r) => clauses.some((cl) => {
+          if (cl.endsWith('.not.is.null')) {
+            const col = cl.slice(0, -'.not.is.null'.length)
+            return r[col] !== null && r[col] !== undefined
+          }
+          if (cl.endsWith('.is.null')) {
+            const col = cl.slice(0, -'.is.null'.length)
+            return r[col] === null || r[col] === undefined
+          }
+          return false
+        }))
+        return q
+      },
       gte(col: string, val: string) {
         state.filters.push((r) => r[col] != null && String(r[col]) >= val)
         return q
@@ -142,6 +157,9 @@ describe('Admin overview & reports: promos, refunds, failed cases, currencies', 
         { id: 'c6', public_id: 'FX-0006', report_id: 'RPT-6', country: 'CA', currency: 'CAD', amount_cents: 5900, status: 'failed', status_detail: 'validation_failed', payment_provider: 'stripe', paid_at: '2026-11-25T10:00:00.000Z', created_at: '2026-11-25T09:00:00.000Z', updated_at: '2026-11-25T10:05:00.000Z', jurisdiction: { name: 'Ontario' } },
         // Dec CA unpaid free check
         { id: 'c7', public_id: 'FX-0007', report_id: null, country: 'CA', currency: null, amount_cents: null, status: 'free_check', status_detail: null, payment_provider: null, paid_at: null, created_at: '2026-12-15T09:00:00.000Z', updated_at: '2026-12-15T09:00:00.000Z', jurisdiction: { name: 'Ontario' } },
+        // Fake test rows (paid_at set, payment_provider null) — must be excluded from KPIs, failed alerts, and reports
+        { id: 'fake1', public_id: 'FX-9991', report_id: null, country: 'CA', currency: null, amount_cents: null, status: 'checking', status_detail: null, payment_provider: null, paid_at: '2026-12-16T09:00:00.000Z', created_at: '2026-12-16T09:00:00.000Z', updated_at: '2026-12-16T09:00:00.000Z', jurisdiction: { name: 'Ontario' } },
+        { id: 'fake2', public_id: 'FX-9992', report_id: null, country: 'CA', currency: null, amount_cents: null, status: 'failed', status_detail: 'read_failed', payment_provider: null, paid_at: '2026-11-26T09:00:00.000Z', created_at: '2026-11-26T09:00:00.000Z', updated_at: '2026-11-26T09:00:00.000Z', jurisdiction: { name: 'Ontario' } },
       ],
       payments: [
         { id: 'p2', case_id: 'c2', status: 'paid', amount_cents: 3900, currency: 'CAD', raw: { amount_subtotal: 5900, amount_discount: 2000 }, updated_at: '2026-12-08T10:00:00.000Z' },
@@ -174,15 +192,19 @@ describe('Admin overview & reports: promos, refunds, failed cases, currencies', 
     expect(ov.kpis.lawyerRequests).toBe(2)
     expect(ov.kpis.lawyerRequestsNotSent).toBe(1)
     expect(ov.kpis.sentToLawyer).toBe(1)
-    expect(ov.kpis.failedReportsCount).toBe(2) // c2 + c6
+    expect(ov.kpis.failedReportsCount).toBe(2) // c2 + c6 (excludes fake2)
     expect(ov.reportStatus.failed).toBe(1) // c2 paid in Dec
+    expect(ov.reportStatus.processing).toBe(0) // excludes fake1
 
     const texts = ov.needsAttention.map((i) => i.text).join('\n')
     expect(texts).toContain('report generation failed') // claude_failed mapped
     expect(texts).toContain('report validation failed') // validation_failed mapped (Nov c6 included!)
     expect(texts).toContain('REQ-1 confirmation email failed')
+    expect(texts).not.toContain('FX-9992')
 
     const reports = await adminService.reports('all')
+    expect(reports.map((r) => r.user)).not.toContain('FX-9991')
+    expect(reports.map((r) => r.user)).not.toContain('FX-9992')
     const r3 = reports.find((r) => r.caseId === 'c3')
     expect(r3?.amount).toBe('$0 USD')
     expect(r3?.discountCents).toBe(5900)
