@@ -2,8 +2,7 @@ import { Router, Request, Response } from 'express'
 import { ApiResponse } from '../utils/ApiResponse'
 import { asyncHandler as h } from '../utils/asyncHandler'
 import { validate } from '../middleware/validate'
-import { authenticate } from '../middleware/authenticate'
-import { requireAdmin } from '../middleware/caseAccess'
+import { adminAuth } from '../middleware/adminAuth'
 import * as V from '../validators/fairexit.validator'
 import { adminService, toCsv } from '../services/admin.service'
 import { caseService } from '../services/case.service'
@@ -16,7 +15,10 @@ import { promptInfo } from '../fairexit/prompts'
 
 /** Ops dashboard phase 1. Bearer token of a user whose profiles.role = 'ADMIN'. */
 const router = Router()
-router.use(authenticate, requireAdmin)
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store')
+  next()
+}, adminAuth)
 
 function out(req: Request, res: Response, rows: Array<Record<string, unknown>>, name: string) {
   if (req.query.format === 'csv') {
@@ -27,6 +29,8 @@ function out(req: Request, res: Response, rows: Array<Record<string, unknown>>, 
   return ApiResponse.ok(res, rows)
 }
 
+router.get('/bootstrap', validate({ query: V.adminBootstrapQuery }), h(async (req, res) =>
+  ApiResponse.ok(res, await adminService.bootstrap(req.query.country as any, req.query.month as string | undefined, req.query.includeShared !== '0'))))
 router.get('/overview', validate({ query: V.adminListQuery }), h(async (req, res) => ApiResponse.ok(res, await adminService.overview(req.query.country as any, req.query.month as string | undefined))))
 router.get('/users', validate({ query: V.adminListQuery }), h(async (req, res) => out(req, res, await adminService.users(req.query.country as any, Number(req.query.limit), Number(req.query.offset)), 'users')))
 router.get('/leads', validate({ query: V.adminListQuery }), h(async (req, res) => out(req, res, await adminService.leads(req.query.country as any, {

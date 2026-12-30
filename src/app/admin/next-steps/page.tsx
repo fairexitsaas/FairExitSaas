@@ -1,7 +1,7 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import { adminApi, type AdminNextStepsStats } from '@/lib/api/admin'
+import React from 'react'
+import { useAdmin } from '../AdminContext'
 
 function Kpi({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
@@ -41,29 +41,32 @@ function Tally({ title, data }: { title: string; data: Record<string, number> })
 }
 
 export default function NextStepsAdminPage() {
-  const [stats, setStats] = useState<AdminNextStepsStats | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let alive = true
-    adminApi.getNextSteps().then((s) => alive && setStats(s)).catch((e) => alive && setError(e?.message || 'Could not load the Next steps counts'))
-    return () => {
-      alive = false
-    }
-  }, [])
+  const { nextSteps: stats, nextStepsError, error: contextError, loading, refreshData } = useAdmin()
+  const error = nextStepsError || (!stats ? contextError : null)
 
   return (
     <section>
-      <div className="mb-5">
-        <h1 className="font-serif font-semibold text-[30px] text-[#062c55] tracking-[-0.4px] leading-[1.1]">Next steps</h1>
-        <p className="text-[#5a6b78] text-[13.5px] mt-1 max-w-[70ch]">
-          People who said which extra services they would like (career coach, money planning and so on). Interest only: nothing is emailed to them and nothing is shared with a provider.
-          Sign-ups are kept for 12 months.
-        </p>
+      <div className="flex items-end gap-3 flex-wrap mb-5">
+        <div>
+          <h1 className="font-serif font-semibold text-[30px] text-[#062c55] tracking-[-0.4px] leading-[1.1]">Next steps</h1>
+          <p className="text-[#5a6b78] text-[13.5px] mt-1 max-w-[70ch]">
+            People who said which extra services they would like (career coach, money planning and so on). Interest only: nothing is emailed to them and nothing is shared with a provider.
+            Sign-ups are kept for 12 months.
+          </p>
+        </div>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => refreshData()}
+          disabled={loading}
+          className="border border-[#e7e4dd] bg-white text-[#062c55] hover:bg-slate-50 disabled:opacity-60 rounded-[9px] py-1.5 px-3 font-bold text-[12.5px] shadow-xs cursor-pointer transition-colors"
+        >
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>
       </div>
 
-      {error && <p role="alert" className="text-[13.5px] font-semibold text-[#d42e2b] mb-4">{error}</p>}
-      {!stats && !error && <p className="text-[13.5px] text-[#5a6b78]">Loading…</p>}
+      {error && <p role="alert" className="text-[13px] font-semibold text-[#d42e2b] mb-4">{error}</p>}
+      {loading && !stats && !error && <p className="text-[13.5px] text-[#5a6b78]">Loading…</p>}
 
       {stats && (
         <div className="space-y-4">

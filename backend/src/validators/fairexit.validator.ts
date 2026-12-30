@@ -205,6 +205,12 @@ export const adminListQuery = z.object({
   offset: queryInt(0, 0),
 })
 
+export const adminBootstrapQuery = z.object({
+  country: z.enum(['CA', 'US', 'all']).default('all'),
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  includeShared: z.enum(['0', '1']).default('1'),
+})
+
 export const nextStepsSignupsQuery = z.object({
   format: z.enum(['json', 'csv']).default('json'),
   limit: queryInt(500, 1, 1000),

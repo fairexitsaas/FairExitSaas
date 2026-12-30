@@ -128,8 +128,10 @@ export const nextStepsService = {
       }
       return out
     }
-    const signups = await fetchAll<any>('next_steps_signups', 'source,region_name,country,services,created_at', [['created_at', false], ['id', false]])
-    const clicks = await fetchAll<any>('next_steps_clicks', 'source', [['id', true]])
+    const [signups, clicks] = await Promise.all([
+      fetchAll<any>('next_steps_signups', 'source,region_name,country,services,created_at', [['created_at', false], ['id', false]]),
+      fetchAll<any>('next_steps_clicks', 'source', [['id', true]]),
+    ])
     const tally = (items: string[]) => {
       const m: Record<string, number> = {}
       for (const i of items) m[i] = (m[i] || 0) + 1

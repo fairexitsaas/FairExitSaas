@@ -86,6 +86,7 @@ export default function AdminSidebar({
         <div>
           <Link
             href="/admin/overview"
+            prefetch={false}
             onClick={handleLinkClick}
             className="block px-2.5 pt-0 pb-0 text-white hover:opacity-90 transition-opacity"
           >
@@ -117,6 +118,7 @@ export default function AdminSidebar({
           <Link
             key={item.href}
             href={item.href}
+            prefetch={false}
             onClick={handleLinkClick}
             className={`flex items-center gap-2.5 py-2 px-2.5 rounded-lg text-[13.5px] font-semibold transition-colors duration-150 ${
               item.isActive

@@ -38,6 +38,7 @@ function AdminMainContent({ children }: { children: React.ReactNode }) {
           </p>
           <Link
             href="/login?redirectTo=/admin/overview"
+            prefetch={false}
             className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#062c55] hover:bg-[#083b70] text-white font-semibold text-sm transition-colors shadow-sm"
           >
             Sign in as Operator

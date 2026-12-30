@@ -57,6 +57,18 @@ function mockSupabase(tables: Record<string, Row[]>, failTable?: string) {
         return q
       },
       eq(col: string, val: any) {
+        if (col.includes('->')) {
+          const parts = col.split(/->>|->/)
+          state.filters.push((r) => {
+            let cur: any = r
+            for (const p of parts) {
+              if (cur == null || typeof cur !== 'object') return false
+              cur = cur[p]
+            }
+            return cur === val
+          })
+          return q
+        }
         state.filters.push((r) => r[col] === val)
         return q
       },

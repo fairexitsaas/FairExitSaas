@@ -6,6 +6,8 @@ import { db, check } from '../config/db'
 import { env } from '../config/env'
 import { ApiError } from '../utils/ApiError'
 import { leadSummary } from './lead.service'
+import { lawyerEarlyAccessService } from './lawyerEarlyAccess.service'
+import { nextStepsService } from './nextSteps.service'
 
 type CountryFilter = 'CA' | 'US' | 'all'
 
@@ -49,20 +51,24 @@ async function fetchAll<T>(
 }
 
 async function fetchPaymentsForCases(caseIds: string[]) {
-  const out: any[] = []
   const uniqueIds = Array.from(new Set(caseIds.filter(Boolean)))
+  if (!uniqueIds.length) return []
+  const chunks: string[][] = []
   for (let i = 0; i < uniqueIds.length; i += 100) {
-    const chunk = uniqueIds.slice(i, i + 100)
-    const rows = check(
-      await db()
-        .from('payments')
-        .select('id,case_id,provider,status,amount_cents,currency,raw,updated_at,created_at')
-        .in('case_id', chunk),
-      'payments',
-    ) as any[]
-    out.push(...(rows || []))
+    chunks.push(uniqueIds.slice(i, i + 100))
   }
-  return out
+  const results = await Promise.all(
+    chunks.map(async (chunk) =>
+      check(
+        await db()
+          .from('payments')
+          .select('id,case_id,provider,status,amount_cents,currency,raw,updated_at,created_at')
+          .in('case_id', chunk),
+        'payments',
+      ) as any[],
+    ),
+  )
+  return results.flat()
 }
 
 function formatMoney(cents: number, currency?: string | null): string {
@@ -113,24 +119,97 @@ export const adminService = {
       return r.count || 0
     }
 
-    const freeChecks = await countCases((q) => q.gte('created_at', start).lt('created_at', end))
-    const freeChecksPrev = await countCases((q) => q.gte('created_at', prevStart).lt('created_at', start))
-    const allTimePaidReports = await countCases((q) => q.not('paid_at', 'is', null))
+    const [
+      freeChecks,
+      freeChecksPrev,
+      allTimePaidReports,
+      paidWithPayments,
+      refundedRows,
+      pending,
+      leads,
+      openNew,
+      failedEmailLeads,
+      allFailedCases,
+      lawyers,
+    ] = await Promise.all([
+      countCases((q) => q.gte('created_at', start).lt('created_at', end)),
+      countCases((q) => q.gte('created_at', prevStart).lt('created_at', start)),
+      countCases((q) => q.not('paid_at', 'is', null)),
+      fetchAll<any>(
+        () => filterCountry(
+          db().from('cases').select('id,public_id,amount_cents,currency,status,status_detail,report_id,jurisdiction,country,payment_provider,paid_at') as any,
+          country,
+        )
+          .gte('paid_at', start)
+          .lt('paid_at', end)
+          .order('paid_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'cases',
+      ).then(async (paidRows) => ({
+        paid: paidRows,
+        paidCasePayments: paidRows.length ? await fetchPaymentsForCases(paidRows.map((p) => p.id)) : [],
+      })),
+      // Refunds processed in this month (deduplicated per case_id so cs_ + pi_ rows never double-count)
+      fetchAll<any>(
+        () => db()
+          .from('payments')
+          .select('id,case_id,amount_cents,currency,raw,updated_at,created_at,cases!inner(country,amount_cents,currency)')
+          .eq('status', 'refunded')
+          .order('updated_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'payments',
+      ),
+      countCases((q) => q.eq('status', 'pending_payment').gte('updated_at', start).lt('updated_at', end)),
+      fetchAll<any>(
+        () => filterCountry(
+          db().from('leads').select('id,public_id,status,created_at,region_name,jurisdiction_code,summary') as any,
+          country,
+        )
+          .gte('created_at', start)
+          .lt('created_at', end)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'leads',
+      ),
+      fetchAll<any>(
+        () => filterCountry(
+          db().from('leads').select('id,public_id,created_at,region_name,jurisdiction_code') as any,
+          country,
+        )
+          .eq('status', 'new')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'leads',
+      ),
+      // Uses expression index idx_leads_email_delivery_status from migration 006
+      fetchAll<any>(
+        () => filterCountry(
+          db().from('leads').select('id,public_id,region_name,summary') as any,
+          country,
+        )
+          .eq('summary->email_delivery->>status', 'failed')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'leads',
+      ),
+      // All unresolved failed cases (not restricted to current month's paid_at)
+      fetchAll<any>(
+        () => filterCountry(
+          db().from('cases').select('id,public_id,report_id,status,status_detail,paid_at,created_at') as any,
+          country,
+        )
+          .eq('status', 'failed')
+          .order('updated_at', { ascending: false })
+          .order('id', { ascending: false }),
+        'cases',
+      ),
+      fetchAll<any>(
+        () => db().from('lawyers').select('id,jurisdiction_code,status').eq('status', 'active').order('id', { ascending: true }),
+        'lawyers',
+      ),
+    ])
 
-    const paid = await fetchAll<any>(
-      () => filterCountry(
-        db().from('cases').select('id,public_id,amount_cents,currency,status,status_detail,report_id,jurisdiction,country,payment_provider,paid_at') as any,
-        country,
-      )
-        .gte('paid_at', start)
-        .lt('paid_at', end)
-        .order('paid_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'cases',
-    )
-
-    // Payments for this month's paid cases: read actual promo discounts (deduped per case_id)
-    const paidCasePayments = paid.length ? await fetchPaymentsForCases(paid.map((p) => p.id)) : []
+    const { paid, paidCasePayments } = paidWithPayments
     const discountByCase = new Map<string, number>()
     for (const pay of paidCasePayments) {
       const d = Number(pay.raw?.amount_discount)
@@ -157,17 +236,6 @@ export const adminService = {
         promoUsedCount++
       }
     }
-
-    // Refunds processed in this month (deduplicated per case_id so cs_ + pi_ rows never double-count)
-    const refundedRows = await fetchAll<any>(
-      () => db()
-        .from('payments')
-        .select('id,case_id,amount_cents,currency,raw,updated_at,created_at,cases!inner(country,amount_cents,currency)')
-        .eq('status', 'refunded')
-        .order('updated_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'payments',
-    )
 
     const refundByCase = new Map<string, { cents: number; currency: string }>()
     for (const row of refundedRows) {
@@ -206,58 +274,6 @@ export const adminService = {
     }
 
     const statusCount = (s: string) => paid.filter((p) => (REPORT_STATUS[p.status] || p.status) === s).length
-    const pending = await countCases((q) => q.eq('status', 'pending_payment').gte('updated_at', start).lt('updated_at', end))
-
-    const leads = await fetchAll<any>(
-      () => filterCountry(
-        db().from('leads').select('id,public_id,status,created_at,region_name,jurisdiction_code,summary') as any,
-        country,
-      )
-        .gte('created_at', start)
-        .lt('created_at', end)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'leads',
-    )
-
-    const openNew = await fetchAll<any>(
-      () => filterCountry(
-        db().from('leads').select('id,public_id,created_at,region_name,jurisdiction_code') as any,
-        country,
-      )
-        .eq('status', 'new')
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'leads',
-    )
-
-    const failedEmailLeads = await fetchAll<any>(
-      () => filterCountry(
-        db().from('leads').select('id,public_id,region_name,summary') as any,
-        country,
-      )
-        .contains('summary', { email_delivery: { status: 'failed' } })
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'leads',
-    )
-
-    // All unresolved failed cases (not restricted to current month's paid_at)
-    const allFailedCases = await fetchAll<any>(
-      () => filterCountry(
-        db().from('cases').select('id,public_id,report_id,status,status_detail,paid_at,created_at') as any,
-        country,
-      )
-        .eq('status', 'failed')
-        .order('updated_at', { ascending: false })
-        .order('id', { ascending: false }),
-      'cases',
-    )
-
-    const lawyers = await fetchAll<any>(
-      () => db().from('lawyers').select('id,jurisdiction_code,status').eq('status', 'active').order('id', { ascending: true }),
-      'lawyers',
-    )
     const covered = new Set(lawyers.map((l) => l.jurisdiction_code))
 
     const attention: Array<{ type: string; text: string; ref?: string }> = []
@@ -477,10 +493,107 @@ export const adminService = {
     })
   },
 
+  async leadsAll(country: CountryFilter = 'all') {
+    const rows = await fetchAll<any>(
+      () => filterCountry(db().from('leads').select('*, lawyers(name, firm)') as any, country)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false }),
+      'leads',
+    )
+    return rows.map((l) => {
+      const eType = l.enquiry_type || l.summary?.enquiry_type || 'ask_lawyer'
+      const sPage = l.source_page || l.summary?.source_page || null
+      const cStatus = l.consent !== undefined && l.consent !== null ? l.consent : (l.summary?.consent !== undefined ? l.summary.consent : true)
+      return {
+        id: l.id,
+        request: l.public_id,
+        caseId: l.case_id,
+        region: l.region_name,
+        country: l.country,
+        jurisdictionCode: l.jurisdiction_code,
+        name: l.name,
+        email: l.email,
+        phone: l.phone,
+        bestTime: l.best_time,
+        enquiryType: eType,
+        sourcePage: sPage,
+        consent: cStatus,
+        status: l.status,
+        lawyerId: l.lawyer_id,
+        lawyer: l.lawyers ? `${l.lawyers.name}${l.lawyers.firm ? ' · ' + l.lawyers.firm : ''}` : null,
+        dateSent: l.sent_at,
+        how: l.sent_how,
+        by: l.sent_by,
+        whatWeSent: 'Summary · no documents',
+        summary: l.summary,
+        notes: l.notes,
+        createdAt: l.created_at,
+      }
+    })
+  },
+
+  /** Single-request admin bootstrap: verifies auth once and runs all queries in parallel. */
+  async bootstrap(country: CountryFilter, month?: string, includeShared = true) {
+    const countryPromise = Promise.all([
+      this.overview(country, month),
+      this.users(country, 200, 0),
+      this.reports(country),
+    ])
+
+    if (!includeShared) {
+      const [overview, users, reports] = await countryPromise
+      return { country, overview, users, reports }
+    }
+
+    const [
+      [overview, users, reports],
+      leads,
+      lawyers,
+      earlyAccessResult,
+      nextStepsResult,
+    ] = await Promise.all([
+      countryPromise,
+      this.leadsAll('all'),
+      this.lawyers(),
+      lawyerEarlyAccessService
+        .list('all', { limit: 1000 })
+        .then((data) => ({ data, error: null as string | null }))
+        .catch((err: unknown) => ({
+          data: [] as Array<Record<string, unknown>>,
+          error: err instanceof Error ? err.message : 'Failed to load early access requests.',
+        })),
+      nextStepsService
+        .stats()
+        .then((data) => ({ data, error: null as string | null }))
+        .catch((err: unknown) => ({
+          data: null,
+          error: err instanceof Error ? err.message : 'Could not load the Next steps counts.',
+        })),
+    ])
+
+    return {
+      country,
+      overview,
+      users,
+      reports,
+      leads,
+      lawyers,
+      lawyerEarlyAccess: earlyAccessResult.data,
+      lawyerEarlyAccessError: earlyAccessResult.error,
+      nextSteps: nextStepsResult.data,
+      nextStepsError: nextStepsResult.error,
+    }
+  },
+
   async caseDetail(id: string) {
-    const c = check(await db().from('cases').select('*').eq('id', id).single(), 'Case') as any
-    const calls = check(await db().from('ai_calls').select('call,model,status,input_tokens,output_tokens,duration_ms,error,created_at').eq('case_id', id).order('created_at', { ascending: false }).limit(50), 'ai_calls')
-    const payments = check(await db().from('payments').select('provider,provider_ref,status,amount_cents,currency,created_at').eq('case_id', id), 'payments')
+    const [caseRes, callsRes, paymentsRes] = await Promise.all([
+      db().from('cases').select('*').eq('id', id).single(),
+      db().from('ai_calls').select('call,model,status,input_tokens,output_tokens,duration_ms,error,created_at').eq('case_id', id).order('created_at', { ascending: false }).limit(50),
+      db().from('payments').select('provider,provider_ref,status,amount_cents,currency,created_at').eq('case_id', id),
+    ])
+    const c = check(caseRes, 'Case') as any
+    const calls = check(callsRes, 'ai_calls')
+    const payments = check(paymentsRes, 'payments')
     const { token_hashes, email, consent, ...safe } = c
     void token_hashes; void consent
     return { case: { ...safe, email_on_file: !!email }, aiCalls: calls, payments, leadSummary: leadSummary(c) }
@@ -488,11 +601,14 @@ export const adminService = {
 
   // ---- lawyers
   async lawyers() {
-    const rows = check(await db().from('lawyers').select('*').order('created_at', { ascending: true }), 'lawyers') as any[]
-    const sent = await fetchAll<any>(
-      () => db().from('leads').select('id,lawyer_id,sent_at').not('lawyer_id', 'is', null).gte('sent_at', monthBounds().start).order('id', { ascending: true }),
-      'leads',
-    )
+    const [rowsRes, sent] = await Promise.all([
+      db().from('lawyers').select('*').order('created_at', { ascending: true }),
+      fetchAll<any>(
+        () => db().from('leads').select('id,lawyer_id,sent_at').not('lawyer_id', 'is', null).gte('sent_at', monthBounds().start).order('id', { ascending: true }),
+        'leads',
+      ),
+    ])
+    const rows = check(rowsRes, 'lawyers') as any[]
     return rows.map((l) => ({ ...l, sentThisMonth: sent.filter((s) => s.lawyer_id === l.id).length }))
   },
   async createLawyer(input: Record<string, unknown>) {

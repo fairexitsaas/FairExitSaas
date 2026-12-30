@@ -210,9 +210,26 @@ export interface AdminNextStepsStats {
   clicksBySource: Record<string, number>
 }
 
-async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  let token: string | undefined
-  if (typeof window !== 'undefined') {
+export interface AdminBootstrapResponse {
+  country: 'CA' | 'US' | 'all'
+  overview: AdminOverviewResponse
+  users: AdminUserRecord[]
+  reports: AdminReportRecord[]
+  leads?: AdminLeadRecord[]
+  lawyers?: AdminLawyerRecord[]
+  lawyerEarlyAccess?: AdminLawyerEarlyAccessRecord[]
+  lawyerEarlyAccessError?: string | null
+  nextSteps?: AdminNextStepsStats | null
+  nextStepsError?: string | null
+}
+
+async function adminRequest<T>(
+  endpoint: string,
+  options: RequestInit & { accessToken?: string } = {},
+): Promise<T> {
+  const { accessToken, ...fetchOptions } = options
+  let token: string | undefined = accessToken
+  if (!token && typeof window !== 'undefined') {
     try {
       const supabase = createClient()
       const { data: { session } } = await supabase.auth.getSession()
@@ -222,8 +239,8 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
     }
   }
 
-  const headers = new Headers(options.headers)
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+  const headers = new Headers(fetchOptions.headers)
+  if (!headers.has('Content-Type') && !(fetchOptions.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json')
   }
   if (token) {
@@ -232,7 +249,7 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
 
   const base = FAIREXIT_API_URL.replace(/\/$/, '')
   const response = await fetch(`${base}${endpoint}`, {
-    ...options,
+    ...fetchOptions,
     headers,
     cache: 'no-store',
   })
@@ -255,6 +272,21 @@ async function adminRequest<T>(endpoint: string, options: RequestInit = {}): Pro
 }
 
 export const adminApi = {
+  /** Single-request admin load: verifies auth once and fetches all admin data in parallel. */
+  async getBootstrap(
+    country: 'CA' | 'US' | 'all' = 'all',
+    opts: { includeShared?: boolean; month?: string; accessToken?: string } = {},
+  ): Promise<AdminBootstrapResponse> {
+    const query = new URLSearchParams({
+      country,
+      includeShared: opts.includeShared === false ? '0' : '1',
+    })
+    if (opts.month) query.set('month', opts.month)
+    return adminRequest<AdminBootstrapResponse>(`/admin/bootstrap?${query.toString()}`, {
+      accessToken: opts.accessToken,
+    })
+  },
+
   /** "Next steps" early-interest counts: sign-ups by service, region and source, plus button clicks. */
   async getNextSteps(): Promise<AdminNextStepsStats> {
     return adminRequest<AdminNextStepsStats>('/admin/next-steps')
